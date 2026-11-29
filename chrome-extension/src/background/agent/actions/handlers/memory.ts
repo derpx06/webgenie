@@ -6,6 +6,11 @@ import { Actors, ExecutionState } from '../../event/types';
 import { BaseHandler } from './base';
 import { evidenceOnPage } from '../../validation/done-evidence';
 
+/** A credential the user typed in the task must not be copied into the agent's own lists and notes, which are shown in events and traces. */
+export function scrubCredentials(text: string): string {
+  return text.replace(/\b(password|passcode|passphrase)(\s*(?:is|=|:)?\s*)(?!\[redacted\]|(?:the|a|an|and|or|to|of|for|field|input|box|page|form|then|in|on|is)\b)(["'`]?)[^\s"'`,;]+\3/gi, '$1$2[redacted]');
+}
+
 /** The agent's memory of its own work: the scratchpad it keeps for itself, apart from the findings it keeps for the user. */
 export class MemoryHandler extends BaseHandler {
   /**
@@ -14,7 +19,7 @@ export class MemoryHandler extends BaseHandler {
    */
   async handleNotes(input: z.infer<typeof notesActionSchema.schema>): Promise<ActionResult> {
     this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_START, 'Writing a note');
-    const text = input.text?.trim() ?? '';
+    const text = scrubCredentials(input.text?.trim() ?? '');
     if (input.action !== 'clear' && !text) {
       const msg = `Nothing written: notes ${input.action} needs the text of the note.`;
       this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_FAIL, msg);
@@ -40,7 +45,7 @@ export class MemoryHandler extends BaseHandler {
     this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_START, `Updating the to-do list (${input.action})`);
     const todos = this.context.todos;
     // The schema is typed as a plain object schema, so the array's element type is spelled out here.
-    const wanted: string[] = (input.items as string[]).map(item => item.trim()).filter(Boolean);
+    const wanted: string[] = (input.items as string[]).map(item => scrubCredentials(item.trim())).filter(Boolean);
     let msg: string;
 
     if (wanted.length === 0) {
