@@ -1314,5 +1314,46 @@
   },
   "research_noSources": {
     "message": "No sources with checkable facts were found for this research, so there is no report. Try a narrower question or the Deep setting."
+  },
+  "research_mode": {
+    "message": "Research"
+  },
+  "research_planTitle": {
+    "message": "What WebGenie will research"
+  },
+  "research_planHint": {
+    "message": "One question per line. Edit, add or remove any, then press Start. Takes about $MINUTES$ minutes.",
+    "placeholders": {
+      "minutes": {
+        "content": "$1"
+      }
+    }
+  },
+  "research_depth": {
+    "message": "How deep"
+  },
+  "research_depth_quick": {
+    "message": "Quick (about 3 questions)"
+  },
+  "research_depth_standard": {
+    "message": "Standard (about 5 questions)"
+  },
+  "research_depth_deep": {
+    "message": "Deep (about 8 questions)"
+  },
+  "research_cancel": {
+    "message": "Cancel"
+  },
+  "research_start": {
+    "message": "Start"
+  },
+  "answer_copy": {
+    "message": "Copy"
+  },
+  "answer_copied": {
+    "message": "Copied"
+  },
+  "answer_download": {
+    "message": "Download"
   }
 }

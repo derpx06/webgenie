@@ -10,7 +10,7 @@ export interface SwarmPart {
   detail: string;
 }
 
-export type TaskMode = 'normal' | 'auto' | 'swarm';
+export type TaskMode = 'normal' | 'auto' | 'swarm' | 'research';
 
 const TONE: Record<SwarmPart['status'], string> = { waiting: 'idle', working: 'accent', asking: 'wait', done: 'ok', failed: 'err' };
 

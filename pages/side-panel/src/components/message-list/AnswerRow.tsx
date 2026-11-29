@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { t } from '@extension/i18n';
@@ -35,6 +35,38 @@ const OutcomeIcon = ({ outcome }: { outcome: Outcome }) => {
   return <svg {...common}><circle cx="8" cy="8" r="6" /><path d="M8 5v4M8 11h.01" /></svg>;
 };
 
+/** Copy the answer, or save it as a Markdown file: a cited report is something people keep. */
+const AnswerTools = ({ text }: { text: string }) => {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      /* the clipboard is unavailable; the text is still on screen */
+    }
+  };
+  const download = () => {
+    const url = URL.createObjectURL(new Blob([text], { type: 'text/markdown' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `webgenie-${new Date().toISOString().slice(0, 10)}.md`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  return (
+    <span className="wg-answer-tools">
+      <button type="button" className="wg-btn wg-btn-quiet" onClick={copy}>
+        {copied ? t('answer_copied') : t('answer_copy')}
+      </button>
+      <button type="button" className="wg-btn wg-btn-quiet" onClick={download}>
+        {t('answer_download')}
+      </button>
+    </span>
+  );
+};
+
 /**
  * What the agent came back with. An error answer is drawn in the error tone so a failure
  * is visible without reading the prose.
@@ -59,7 +91,10 @@ export const AnswerRow: React.FC<AnswerRowProps> = ({ messages }) => {
     <>
       {messages.map((m, i) => (
         <div key={i} className="wg-answer">
-          <ReactMarkdown remarkPlugins={[remarkGfm]}>{m.content}</ReactMarkdown>
+          {/* Links open in a new tab: inside the panel they would replace the panel itself. */}
+          <ReactMarkdown remarkPlugins={[remarkGfm]} components={{ a: ({ href, children }) => <a href={href} target="_blank" rel="noreferrer noopener">{children}</a> }}>
+            {m.content}
+          </ReactMarkdown>
         </div>
       ))}
       <div className="mt-2 flex items-center gap-2">
@@ -70,6 +105,7 @@ export const AnswerRow: React.FC<AnswerRowProps> = ({ messages }) => {
           </span>
         )}
         <span className="wg-meta wg-num">{formatTimeOnly(lastMsg.timestamp)}</span>
+        {outcome === 'completed' && <AnswerTools text={messages.map(m => m.content).join('\n\n')} />}
       </div>
     </>
   );

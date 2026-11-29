@@ -1314,5 +1314,46 @@
   },
   "research_noSources": {
     "message": "此研究未找到含有可查證事實的來源，因此沒有報告。請嘗試更具體的問題或「深入」設定。"
+  },
+  "research_mode": {
+    "message": "研究"
+  },
+  "research_planTitle": {
+    "message": "WebGenie 將研究的問題"
+  },
+  "research_planHint": {
+    "message": "每行一個問題。可編輯、新增或刪除，然後按「開始」。約需 $MINUTES$ 分鐘。",
+    "placeholders": {
+      "minutes": {
+        "content": "$1"
+      }
+    }
+  },
+  "research_depth": {
+    "message": "深度"
+  },
+  "research_depth_quick": {
+    "message": "快速（約 3 個問題）"
+  },
+  "research_depth_standard": {
+    "message": "標準（約 5 個問題）"
+  },
+  "research_depth_deep": {
+    "message": "深入（約 8 個問題）"
+  },
+  "research_cancel": {
+    "message": "取消"
+  },
+  "research_start": {
+    "message": "開始"
+  },
+  "answer_copy": {
+    "message": "複製"
+  },
+  "answer_copied": {
+    "message": "已複製"
+  },
+  "answer_download": {
+    "message": "下載"
   }
 }

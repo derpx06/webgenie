@@ -1046,3 +1046,42 @@
   outline: 2px solid var(--wg-accent);
   outline-offset: 1px;
 }
+
+/* The research plan: the questions in an editable box, the depth and Start under it. */
+.wg-plan {
+  display: flex;
+  flex-direction: column;
+  gap: var(--wg-s2);
+}
+
+.wg-plan-title {
+  font-size: var(--wg-fs-base);
+  font-weight: var(--wg-w-semibold);
+  color: var(--wg-text);
+}
+
+.wg-plan-questions {
+  width: 100%;
+  padding: var(--wg-s2);
+  border: 1px solid var(--wg-border);
+  border-radius: var(--wg-r-md);
+  background: var(--wg-surface);
+  color: var(--wg-text);
+  font: inherit;
+  font-size: var(--wg-fs-sm);
+  line-height: var(--wg-lh-base);
+  resize: vertical;
+}
+
+.wg-plan-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--wg-s2);
+  flex-wrap: wrap;
+}
+
+.wg-answer-tools {
+  display: inline-flex;
+  gap: var(--wg-s1);
+  margin-left: auto;
+}

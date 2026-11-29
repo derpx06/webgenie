@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useState, useCallback, useRef, useEffect } from 'react';
 import type { SwarmPart, TaskMode } from '../components/SwarmParts';
+import type { ResearchPlan } from '../components/ResearchPlanCard';
 import { chatHistoryStore, type ChatSessionMetadata } from '@extension/storage';
 
 import { IDLE_PROGRESS, type TaskProgress } from '../types/event';
@@ -38,11 +39,12 @@ export const useSidePanelController = () => {
   // What the agent is doing right now, for the status bar. Rebuilt from events, never persisted.
   const [taskProgress, setTaskProgress] = useState<TaskProgress>(IDLE_PROGRESS);
   const [swarmParts, setSwarmParts] = useState<SwarmPart[]>([]);
+  const [researchPlan, setResearchPlan] = useState<ResearchPlan | null>(null);
   // The composer's mode is a per-viewer convenience: remembered in this browser, Normal when storage is unavailable.
   const [taskMode, setTaskModeState] = useState<TaskMode>(() => {
     try {
       const saved = localStorage.getItem('wg.taskMode');
-      return saved === 'auto' || saved === 'swarm' ? saved : 'normal';
+      return saved === 'auto' || saved === 'swarm' || saved === 'research' ? saved : 'normal';
     } catch {
       return 'normal';
     }
@@ -109,6 +111,7 @@ export const useSidePanelController = () => {
     setLastScreenshot,
     setTaskProgress,
     setSwarmParts,
+    setResearchPlan,
     setInputTextRef,
     sessionIdRef,
     isTaskActive: showStopButton || isWaitingForHuman,
@@ -132,6 +135,8 @@ export const useSidePanelController = () => {
     handleResumeTask,
     handleResumeSavedTask: resumeSavedTask,
     handleDiscardSavedTask,
+    handleStartResearch,
+    handleCancelResearch,
   } = useTaskExecution({
     portRef,
     sessionIdRef,
@@ -154,6 +159,8 @@ export const useSidePanelController = () => {
     setResumableTask,
     taskMode,
     setSwarmParts,
+    researchPlan,
+    setResearchPlan,
   });
 
   // Connect as soon as the panel opens. No chat is open yet, so ask about the most recently used session: a task
@@ -276,6 +283,9 @@ export const useSidePanelController = () => {
     lastScreenshot,
     taskProgress,
     swarmParts,
+    researchPlan,
+    handleStartResearch,
+    handleCancelResearch,
     taskMode,
     setTaskMode,
     messagesEndRef,

@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { Actors, type Message } from '@extension/storage';
-import { EventType } from '../types/event';
-import type { AgentEvent, TaskProgress } from '../types/event';
+import { EventType, ExecutionState, type AgentEvent, type TaskProgress } from '../types/event';
 import { t } from '@extension/i18n';
 import { useAgentEventHandler } from './useAgentEventHandler';
 import type { SwarmPart } from '../components/SwarmParts';
-import { ExecutionState } from '../types/event';
+import type { ResearchPlan } from '../components/ResearchPlanCard';
 
 /** A part's status from one of its worker's events, or null when the event does not change it. */
 function partStatus(state: string): SwarmPart['status'] | null {
@@ -41,6 +40,8 @@ interface UseAgentConnectionProps {
     setInputTextRef: React.MutableRefObject<((text: string) => void) | null>;
     /** The parts of a split task and what each is doing. */
     setSwarmParts: (update: SwarmPart[] | ((parts: SwarmPart[]) => SwarmPart[])) => void;
+    /** A research plan to review before it runs. */
+    setResearchPlan: (plan: ResearchPlan | null) => void;
     sessionIdRef: React.MutableRefObject<string | null>;
     /** A task is running or waiting for the user: a dropped port is retried instead of resetting the UI. */
     isTaskActive: boolean;
@@ -86,6 +87,7 @@ export const useAgentConnection = ({
     setLastScreenshot,
     setTaskProgress,
     setSwarmParts,
+    setResearchPlan,
     setInputTextRef,
     sessionIdRef,
     isTaskActive,
@@ -201,6 +203,13 @@ export const useAgentConnection = ({
                         const detail = String(update.event.data?.details ?? '').slice(0, 160);
                         setSwarmParts(parts => parts.map(part => (part.id === update.partId ? { ...part, status: status ?? part.status, detail: detail || part.detail } : part)));
                     }
+                } else if (runtimeMessage.type === 'research_plan') {
+                    const plan = message as Partial<ResearchPlan>;
+                    if (typeof plan.runId === 'string' && Array.isArray(plan.questions)) {
+                        setResearchPlan({ runId: plan.runId, task: plan.task ?? '', depth: plan.depth ?? 'standard', questions: plan.questions, minutes: plan.minutes ?? 0 });
+                    }
+                    // Nothing runs until the user starts the plan.
+                    resetToIdle();
                 } else if (runtimeMessage.type === 'swarm_note') {
                     const note = (message as { note?: string }).note;
                     if (note) appendMessage({ actor: Actors.SYSTEM, content: note, timestamp: Date.now() });
@@ -236,7 +245,7 @@ export const useAgentConnection = ({
             if (reattach) retryOrReset();
             else appendMessage({ actor: Actors.SYSTEM, content: t('errors_conn_serviceWorker'), timestamp: Date.now() });
         }
-    }, [handleTaskState, appendMessage, stopConnection, resetToIdle, setResumableTask, setIsProcessingSpeech, setInputTextRef, sessionIdRef]);
+    }, [handleTaskState, appendMessage, stopConnection, resetToIdle, setResumableTask, setIsProcessingSpeech, setInputTextRef, sessionIdRef, setSwarmParts, setResearchPlan]);
 
     const sendMessage = useCallback((message: Record<string, unknown>) => {
         if (portRef.current?.name !== 'side-panel-connection') throw new Error('No valid connection available');

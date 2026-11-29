@@ -148,6 +148,7 @@ export default function ChatInput({
                 <option value="normal">{t('swarm_mode_normal')}</option>
                 <option value="auto">{t('swarm_mode_auto')}</option>
                 <option value="swarm">{t('swarm_mode_swarm')}</option>
+                <option value="research">{t('research_mode')}</option>
               </select>
             </>
           )}

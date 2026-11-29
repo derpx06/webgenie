@@ -1,4 +1,5 @@
 import SwarmParts from './components/SwarmParts';
+import ResearchPlanCard from './components/ResearchPlanCard';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { t } from '@extension/i18n';
 import { Actors, generalSettingsStore } from '@extension/storage';
@@ -39,6 +40,9 @@ const SidePanel = () => {
     lastScreenshot,
     taskProgress,
     swarmParts,
+    researchPlan,
+    handleStartResearch,
+    handleCancelResearch,
     taskMode,
     setTaskMode,
     setInputTextRef,
@@ -233,6 +237,7 @@ const SidePanel = () => {
                 onResumeSavedTask={handleResumeSavedTask}
                 onDiscardSavedTask={handleDiscardSavedTask}
               />
+              {researchPlan && <ResearchPlanCard key={researchPlan.runId} plan={researchPlan} onStart={handleStartResearch} onCancel={handleCancelResearch} />}
               <div ref={endRef} />
             </div>
 

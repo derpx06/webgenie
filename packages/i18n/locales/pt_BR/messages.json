@@ -1314,5 +1314,46 @@
   },
   "research_noSources": {
     "message": "Nenhuma fonte com fatos verificáveis foi encontrada para esta pesquisa, então não há relatório. Tente uma pergunta mais específica ou a opção Profunda."
+  },
+  "research_mode": {
+    "message": "Pesquisa"
+  },
+  "research_planTitle": {
+    "message": "O que o WebGenie vai pesquisar"
+  },
+  "research_planHint": {
+    "message": "Uma pergunta por linha. Edite, adicione ou remova, depois clique em Iniciar. Leva cerca de $MINUTES$ minutos.",
+    "placeholders": {
+      "minutes": {
+        "content": "$1"
+      }
+    }
+  },
+  "research_depth": {
+    "message": "Profundidade"
+  },
+  "research_depth_quick": {
+    "message": "Rápida (cerca de 3 perguntas)"
+  },
+  "research_depth_standard": {
+    "message": "Padrão (cerca de 5 perguntas)"
+  },
+  "research_depth_deep": {
+    "message": "Profunda (cerca de 8 perguntas)"
+  },
+  "research_cancel": {
+    "message": "Cancelar"
+  },
+  "research_start": {
+    "message": "Iniciar"
+  },
+  "answer_copy": {
+    "message": "Copiar"
+  },
+  "answer_copied": {
+    "message": "Copiado"
+  },
+  "answer_download": {
+    "message": "Baixar"
   }
 }

@@ -1,5 +1,6 @@
 import { useCallback } from 'react';
 import type { SwarmPart, TaskMode } from '../components/SwarmParts';
+import type { ResearchDepth, ResearchPlan } from '../components/ResearchPlanCard';
 import { Actors, type Message } from '@extension/storage';
 import { t } from '@extension/i18n';
 import type { ResumableTask } from './useAgentConnection';
@@ -31,6 +32,8 @@ interface UseTaskExecutionProps {
     /** Normal, Auto (the agent decides whether to split) or Parallel; sent with a new task only. */
     taskMode: TaskMode;
     setSwarmParts: (parts: SwarmPart[]) => void;
+    researchPlan: ResearchPlan | null;
+    setResearchPlan: (plan: ResearchPlan | null) => void;
 }
 
 const getActiveTabId = async (): Promise<number> => {
@@ -69,6 +72,8 @@ export const useTaskExecution = ({
     setResumableTask,
     taskMode,
     setSwarmParts,
+    researchPlan,
+    setResearchPlan,
 }: UseTaskExecutionProps) => {
 
     const reportError = useCallback(
@@ -206,6 +211,7 @@ export const useTaskExecution = ({
 
                 const taskType = isFollowUpMode ? 'follow_up_task' : 'new_task';
                 setSwarmParts([]);
+                setResearchPlan(null);
                 await sendMessage({
                     type: taskType,
                     task: text,
@@ -213,6 +219,7 @@ export const useTaskExecution = ({
                     tabId,
                     files,
                     ...(taskType === 'new_task' && taskMode !== 'normal' ? { mode: taskMode } : {}),
+                    ...(taskType === 'new_task' && taskMode === 'research' ? { depth: 'standard' } : {}),
                 });
             } catch (err) {
                 const errorMessage = err instanceof Error ? err.message : String(err);
@@ -221,7 +228,7 @@ export const useTaskExecution = ({
                 setShowStopButton(false);
             }
         },
-        [appendMessage, handleCommand, isFollowUpMode, isHistoricalSession, isWaitingForHuman, sendMessage, setupConnection, createNewSession, sessionIdRef, portRef, setInputEnabled, setShowStopButton, setIsFollowUpMode, setIsHistoricalSession, setIsWaitingForHuman, setResumableTask],
+        [appendMessage, handleCommand, isFollowUpMode, isHistoricalSession, isWaitingForHuman, sendMessage, setupConnection, createNewSession, sessionIdRef, portRef, setInputEnabled, setShowStopButton, setIsFollowUpMode, setIsHistoricalSession, setIsWaitingForHuman, setResumableTask, taskMode, setSwarmParts, setResearchPlan],
     );
 
     /**
@@ -302,7 +309,30 @@ export const useTaskExecution = ({
         if (postControl({ type: 'discard_saved_task', taskId: resumableTask.taskId })) setResumableTask(null);
     }, [postControl, resumableTask, setResumableTask]);
 
+    /** Starts the research plan the user reviewed, with their edits and depth, in the active tab. */
+    const handleStartResearch = useCallback(
+        async (questions: string[], depth: ResearchDepth) => {
+            if (!researchPlan) return;
+            let tabId: number;
+            try {
+                tabId = await getActiveTabId();
+            } catch (err) {
+                reportError(err);
+                return;
+            }
+            if (!postControl({ type: 'research_start', task: researchPlan.task, taskId: researchPlan.runId, tabId, questions, depth })) return;
+            setResearchPlan(null);
+            setInputEnabled(false);
+            setShowStopButton(true);
+        },
+        [postControl, reportError, researchPlan, setInputEnabled, setResearchPlan, setShowStopButton],
+    );
+
+    const handleCancelResearch = useCallback(() => setResearchPlan(null), [setResearchPlan]);
+
     return {
+        handleStartResearch,
+        handleCancelResearch,
         handleSendMessage,
         handleStopTask,
         handleCommand,
