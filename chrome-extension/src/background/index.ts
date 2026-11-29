@@ -31,6 +31,15 @@ import {
   createWorkerRunner,
   decomposeTask,
   isSingleNode,
+  checkCitations,
+  parseFact,
+  parseResearchPlan,
+  reportPrompt,
+  researchDag,
+  researchPlanPrompt,
+  RESEARCH_DEPTHS,
+  type ResearchDepth,
+  type SourcedFact,
   type AskFn,
   type ModelTier,
   type PlanDag,
@@ -41,7 +50,7 @@ import { invokeLLM } from './agent/agents/base';
 import { HumanMessage } from '@langchain/core/messages';
 import { Actors, EventType, ExecutionState, type AgentEvent } from './agent/event/types';
 import { keepAliveManager } from './services/keepAliveManager';
-import { scrubForDisplay } from './trace';
+import { record, scrubForDisplay } from './trace';
 import { createLogger } from './log';
 import { createChatModel } from './agent/helper';
 import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
@@ -302,7 +311,7 @@ function forwardWorkerEvent(brief: WorkerBrief, label: string, event: AgentEvent
  * claims against the run's blackboard at the end. A task that does not split runs as one worker, exactly as `new_task`
  * runs it. Everything is in this one service worker: the isolation is per tab and per namespace, nothing more.
  */
-async function makeOrchestrator(concurrency?: number, labels: Record<string, string> = {}) {
+async function makeOrchestrator(concurrency?: number, labels: Record<string, string> = {}, mode: { research?: boolean } = {}) {
   const ask = await createAsk();
   const labelOf = (brief: WorkerBrief) => labels[brief.nodeId] ?? brief.nodeId;
   const runner = createWorkerRunner({
@@ -332,6 +341,7 @@ async function makeOrchestrator(concurrency?: number, labels: Record<string, str
         maxSteps: brief.maxSteps,
         useVision: brief.useVision,
         tier: brief.model,
+        research: mode.research,
       }),
     onExecutor: (brief, executor) => {
       if (executor) swarmWorkers.set(brief.nodeId, { executor, label: labelOf(brief) });
@@ -346,6 +356,8 @@ async function makeOrchestrator(concurrency?: number, labels: Record<string, str
     ask,
     concurrency: concurrency ?? 3,
     onEvent: event => currentPort?.postMessage({ type: 'orchestration_event', event }),
+    // A research run writes its own cited report from the findings; a plain split combines the parts' answers.
+    combine: !mode.research,
   });
   return { orchestrator, ask };
 }
@@ -413,6 +425,58 @@ async function runSplitTask(task: string, runId: string, tabId: number, explicit
   }
   currentPort?.postMessage(runEvent(runId, ExecutionState.TASK_OK, result.answer));
   return true;
+}
+
+const DEPTHS = new Set<ResearchDepth>(['quick', 'standard', 'deep']);
+const depthOf = (value: unknown): ResearchDepth => (DEPTHS.has(value as ResearchDepth) ? (value as ResearchDepth) : 'standard');
+
+/** Research, first step: the sub-questions, shown to the user to edit before anything is spent on reading. */
+async function planResearch(task: string, runId: string, depth: ResearchDepth): Promise<string[]> {
+  const ask = await createAsk();
+  const questions = parseResearchPlan(await ask(researchPlanPrompt(task, depth)).catch(() => ''), task, depth);
+  currentPort?.postMessage({ type: 'research_plan', runId, task, depth, questions, minutes: RESEARCH_DEPTHS[depth].minutes });
+  return questions;
+}
+
+/**
+ * Research, second step: a read-only worker per question, then one writer call over every sourced finding, then each
+ * citation checked against the sources the workers read. A report is given only when it rests on sourced findings.
+ */
+async function runResearch(task: string, runId: string, tabId: number, questions: string[], depth: ResearchDepth): Promise<void> {
+  const generalSettings = await generalSettingsStore.getSettings();
+  const dag = researchDag(runId, task, questions.map(q => String(q).trim()).filter(Boolean).slice(0, RESEARCH_DEPTHS[depth].questions), depth);
+  const labels = Object.fromEntries(dag.nodes.map((node, i) => [node.id, `Question ${i + 1}`]));
+  const workers = Math.max(1, Math.min(5, generalSettings.maxParallelWorkers ?? 3));
+  const { orchestrator, ask } = await makeOrchestrator(workers, labels, { research: true });
+  currentPort?.postMessage(runEvent(runId, ExecutionState.TASK_START, runId));
+  currentPort?.postMessage({ type: 'swarm_plan', runId, parts: dag.nodes.map(node => ({ id: node.id, label: labels[node.id], goal: node.goal })) });
+  await tabOrchestrator.beginTask(runId, task, generalSettings, tabId);
+  askingPart = null;
+  askQueue.length = 0;
+  let outcome: RunOutcome | null = null;
+  await driveRun(orchestrator, async () => (outcome = await orchestrator.run(dag)));
+  const result = outcome as RunOutcome | null;
+  if (!result || result.status === 'stopped') {
+    currentPort?.postMessage(runEvent(runId, ExecutionState.TASK_CANCEL, t('exec_task_cancel')));
+    return;
+  }
+  const facts = (result.facts ?? []).map(parseFact).filter((fact): fact is SourcedFact => fact !== null);
+  const answers = dag.nodes.filter(node => result.nodes[node.id]?.answer).map(node => ({ question: node.goal, answer: result.nodes[node.id].answer ?? '' }));
+  if (facts.length === 0) {
+    currentPort?.postMessage(runEvent(runId, ExecutionState.TASK_FAIL, t('research_noSources')));
+    return;
+  }
+  const sources = [...new Set(facts.map(fact => fact.url))];
+  let report: string;
+  try {
+    report = await ask(reportPrompt(task, answers, facts));
+  } catch {
+    // The writer call failed: the findings themselves, with their sources, are still the answer.
+    report = facts.map(fact => `- ${fact.text} [${sources.indexOf(fact.url) + 1}]`).join('\n');
+  }
+  const checked = checkCitations(report, sources);
+  record({ level: 'info', kind: 'span', component: 'Research', msg: 'report', data: { runId, questions: dag.nodes.length, facts: facts.length, sources: sources.length, cited: checked.cited.length, removedCitations: checked.removed } });
+  currentPort?.postMessage(runEvent(runId, ExecutionState.TASK_OK, checked.report));
 }
 
 /** Picks a checkpointed run back up: the plan, the blackboard and every finished part come back, the rest runs again. */
@@ -623,6 +687,13 @@ chrome.runtime.onConnect.addListener(port => {
             if (!(await disclosureAccepted())) return port.postMessage({ type: 'error', error: t('bg_errors_disclosureRequired') });
             logger.info('new_task', message.tabId, message.task, message.mode ?? 'normal');
             await stopRunningTask();
+            if (message.mode === 'research') {
+              const depth = depthOf(message.depth);
+              const questions = await planResearch(message.task, message.taskId, depth);
+              // The panel shows the plan and starts it with research_start; a caller without a panel can start at once.
+              if (message.autoStart) await runResearch(message.task, message.taskId, message.tabId, questions, depth);
+              break;
+            }
             if ((message.mode === 'swarm' || message.mode === 'auto') && !currentOrchestrator) {
               if (await runSplitTask(message.task, message.taskId, message.tabId, message.mode === 'swarm')) break;
             }
@@ -683,6 +754,14 @@ chrome.runtime.onConnect.addListener(port => {
             logger.info('parallel_task', message.tabId, message.task);
             await stopRunningTask();
             await runSplitTask(message.task, message.taskId ?? `run_${Date.now()}`, message.tabId, true);
+            break;
+          }
+
+          case 'research_start': {
+            if (!message.task || !message.tabId || !Array.isArray(message.questions)) return port.postMessage({ type: 'error', error: t('bg_cmd_newTask_noTask') });
+            if (!(await disclosureAccepted())) return port.postMessage({ type: 'error', error: t('bg_errors_disclosureRequired') });
+            await stopRunningTask();
+            await runResearch(message.task, message.taskId ?? `run_${Date.now()}`, message.tabId, message.questions, depthOf(message.depth));
             break;
           }
 
@@ -1023,6 +1102,8 @@ interface ExecutorTuning {
   maxSteps?: number;
   useVision?: boolean;
   tier?: ModelTier;
+  /** A research worker: reads and cites, never acts (agent/types.ts `research`). */
+  research?: boolean;
 }
 
 async function setupExecutor(taskId: string, task: string, browserContext: BrowserContext, tune?: ExecutorTuning) {
@@ -1118,6 +1199,7 @@ async function setupExecutor(taskId: string, task: string, browserContext: Brows
       acceptEvidencedDone: generalSettings.acceptEvidencedDone,
       logDOMSnapshot: advancedSettings.enableDeveloperOptions && advancedSettings.logDOMSnapshot,
       captureSessions: advancedSettings.enableDeveloperOptions && advancedSettings.captureTraces && advancedSettings.captureSessions,
+      research: tune?.research ?? false,
     },
     generalSettings: generalSettings,
   });

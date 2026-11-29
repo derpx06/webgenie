@@ -1311,5 +1311,8 @@
   },
   "swarm_parts": {
     "message": "Partes desta tarefa"
+  },
+  "research_noSources": {
+    "message": "Nenhuma fonte com fatos verificáveis foi encontrada para esta pesquisa, então não há relatório. Tente uma pergunta mais específica ou a opção Profunda."
   }
 }

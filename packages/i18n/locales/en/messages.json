@@ -1311,5 +1311,8 @@
   },
   "swarm_parts": {
     "message": "Parts of this task"
+  },
+  "research_noSources": {
+    "message": "No sources with checkable facts were found for this research, so there is no report. Try a narrower question or the Deep setting."
   }
 }

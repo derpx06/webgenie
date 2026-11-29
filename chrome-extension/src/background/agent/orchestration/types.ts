@@ -140,6 +140,8 @@ export interface RunOutcome {
   verification?: VerificationReport;
   /** The parts' answers could not be confirmed: the caller runs the single agent on the whole task once. */
   needsSingleAgent?: boolean;
+  /** Every finding the parts saved, as they saved it. */
+  facts?: string[];
 }
 
 /** One model call that answers a prompt with text; used for decomposition and verification, never for page work. */

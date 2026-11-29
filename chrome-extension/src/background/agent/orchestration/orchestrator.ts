@@ -47,6 +47,8 @@ export interface OrchestratorDeps {
   verifySingleNode?: boolean;
   /** Verification rounds, each of which may re-dispatch the workers whose claim did not hold. */
   maxVerifyRounds?: number;
+  /** Combine the parts' answers with one writer call (default). Research writes its own report and turns this off. */
+  combine?: boolean;
 }
 
 const wait = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
@@ -257,11 +259,12 @@ export class Orchestrator {
     // Parts that did not all finish, or whose claims could not be confirmed, are not given as the answer: the caller runs
     // the single agent once on the whole task. A split must never be less accurate than not splitting.
     const needsSingleAgent = !isSingleNode(dag) && !stopped && (!finished || verification?.inconclusive === true);
-    const answer = finished && !isSingleNode(dag) ? await this.synthesize(dag, states) : this.answerOf(dag, states);
+    const answer = finished && !isSingleNode(dag) && this.deps.combine !== false ? await this.synthesize(dag, states) : this.answerOf(dag, states);
     await save(status, verification);
     this.emit({ kind: 'run.end', runId: dag.runId, detail: `${status}, ${governor.spentTokens} tokens` });
     logger.info(`run ${dag.runId} ${status} after ${governor.spentTokens} uncached input tokens`);
-    return { runId: dag.runId, status, answer, nodes: states, spentTokens: governor.spentTokens, verification, needsSingleAgent };
+    const facts = blackboard.facts().map(entry => entry.subject);
+    return { runId: dag.runId, status, answer, nodes: states, spentTokens: governor.spentTokens, verification, needsSingleAgent, facts };
   }
 
   /**
