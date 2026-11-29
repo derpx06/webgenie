@@ -139,7 +139,7 @@ function harness() {
   const ask = async (prompt: string) => {
     asked.push(prompt);
     // The writer call: the combined answer is the parts' answers joined, so tests can read every value in it.
-    if (prompt.includes('Write the final answer')) return [...prompt.matchAll(/^  (.+)$/gm)].map(match => match[1]).join('; ');
+    if (prompt.includes('Write the final answer')) return [...prompt.matchAll(/^ {2}(.+)$/gm)].map(match => match[1]).join('; ');
     const ids = [...prompt.matchAll(/^- ([a-z]): /gm)].map(match => match[1]);
     return JSON.stringify({
       verdicts: ids.map(id => ({ nodeId: id, holds: true, reason: `the evidence shows ${id}` })),
