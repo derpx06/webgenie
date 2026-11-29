@@ -1,0 +1,22 @@
+import { describe, expect, it } from 'vitest';
+import { claimedUnavailable, missingRequirements, requirementProblem } from '../done-evidence';
+
+describe('completion gates from the failure analysis', () => {
+  it('flags a constrained task finished with no requirements', () => {
+    expect(missingRequirements('Find apartments in Pune under $4000 sorted by newest', [])).toBe(true);
+    expect(missingRequirements('Find the OIG phone number', [])).toBe(false);
+    expect(missingRequirements('Find apartments under $4000', [{ requirement: 'max $4000', status: 'applied', evidence: 'x' }])).toBe(false);
+  });
+  it('lists not_available claims only', () => {
+    const items = [
+      { requirement: 'a', status: 'applied', evidence: 'x' },
+      { requirement: 'b', status: 'not_available', evidence: '' },
+    ] as never[];
+    expect(claimedUnavailable(items).map((i: { requirement: string }) => i.requirement)).toEqual(['b']);
+  });
+  it('sends back an applied requirement with no evidence', () => {
+    const ctx = {} as never;
+    expect(requirementProblem(ctx, { requirement: 'Samsung', status: 'applied', evidence: '  ' })).toBe('unevidenced');
+    expect(requirementProblem(ctx, { requirement: 'Samsung', status: 'pending', evidence: '' })).toBeNull();
+  });
+});

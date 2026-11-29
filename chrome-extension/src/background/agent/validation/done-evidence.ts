@@ -359,10 +359,11 @@ function isInexact(item: PlannerRequirement): boolean {
 }
 
 /** One thing wrong with an applied requirement's evidence, in the order `requirementProblem` reports them. */
-export type RequirementProblem = 'stale' | 'search-only' | 'inexact';
+export type RequirementProblem = 'stale' | 'search-only' | 'inexact' | 'unevidenced';
 
 /** What one applied requirement is a problem for, on a page already read; null when it is not. */
 function problemOn(page: string | null, item: PlannerRequirement): RequirementProblem | null {
+  if (item.status === 'applied' && !item.evidence?.trim()) return 'unevidenced';
   if (page !== null && isStale(page, item)) return 'stale';
   if (isSearchOnly(item)) return 'search-only';
   if (isInexact(item)) return 'inexact';
@@ -495,4 +496,22 @@ export function answerGaps(task: string, answer: string): string[] {
     if (untouched) gaps.push(`it says nothing about this part of the task: "${untouched}"`);
   }
   return gaps;
+}
+
+/** Words in a task that set a constraint on a result: a filter, a sort, a bound, a superlative, a distance. */
+const CONSTRAINT_CUES =
+  /\b(filter(?:ed|s)?|sort(?:ed)?|order(?:ed)? by|cheapest|lowest|highest|latest|newest|oldest|most (?:popular|viewed|recent|expensive)|between|under|below|over|above|within|at least|at most|up to|no more than|\d+\s?(?:miles?|km|stars?|days?|hours?|bedrooms?|beds?)|rated|rating|and (?:above|up|older|newer))\b/i;
+
+/**
+ * A done with no requirements listed for a task whose words set constraints: the first plan left the list empty, so
+ * nothing was ever checked. 11 of 81 analysed Online-Mind2Web failures had `requirements: []` (a sort, an attribute or
+ * a final action never became a requirement).
+ */
+export function missingRequirements(task: string, requirements: PlannerRequirement[]): boolean {
+  return requirements.length === 0 && CONSTRAINT_CUES.test(task);
+}
+
+/** Requirements the planner closed as impossible, which gets one look-again before the done is accepted. */
+export function claimedUnavailable(requirements: PlannerRequirement[]): PlannerRequirement[] {
+  return requirements.filter(item => item.status === 'not_available');
 }

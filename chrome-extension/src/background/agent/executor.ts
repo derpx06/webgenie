@@ -10,7 +10,7 @@ import { PlannerPrompt } from './prompts/planner';
 import { screenshotParts } from './prompts/base';
 import { createLogger } from '@src/background/log';
 import { record, redactSecrets, registerSecret, setTraceContext } from '@src/background/trace';
-import { absenceUnderexplored, absenceUnread, answerGaps, doneEvidence, givesUpUnseen, type RequirementProblem, requirementProblems, reportedValues, requirementKey, unbackedValues } from './validation/done-evidence';
+import { absenceUnderexplored, claimedUnavailable, missingRequirements, absenceUnread, answerGaps, doneEvidence, givesUpUnseen, type RequirementProblem, requirementProblems, reportedValues, requirementKey, unbackedValues } from './validation/done-evidence';
 import MessageManager from './messages/service';
 import type BrowserContext from '../browser/context';
 import { ActionBuilder } from './actions/builder';
@@ -82,6 +82,7 @@ export function stalledOn(keys: string[]): boolean {
 const REQUIREMENT_PROBLEM_NOTES: Record<RequirementProblem, (named: string) => string> = {
   stale: named => `the current page no longer shows the evidence recorded for these applied requirements: ${named}. Every applied filter or sort must still be in effect on the CURRENT page (the selected option, the checked control, the sort label or the URL parameter); a later go_back, reload or new search can remove it. Check the current page state: apply again what is missing, or mark it pending or not_available.`,
   'search-only': named => `the evidence for these applied requirements is the search or its results, not a filter or sort the site applied: ${named}. Search text does not filter results. Apply each with the site's filter or sort controls (open a collapsed filter section if needed) and record the selected option, chip, sort label or URL parameter as evidence; mark it not_available only when the site offers no such control.`,
+  unevidenced: named => `these requirements are marked applied with no evidence: ${named}. An applied requirement needs the thing the page now shows because of it: a selected filter option, an active filter chip, the sort label, a changed result list or count, or the URL parameter. Look at the current page, quote it, and if it is not there apply the requirement again with the site's own control (a filter that needs Apply or Search is not applied until the results change).`,
   inexact: named => `the evidence for these applied requirements does not show what was applied exactly: ${named}. A range must be evidenced by the bound values the control or the address now holds (the numbers themselves, as the page writes them), and a "cheapest/newest/highest" requirement by the sort control or sort parameter in effect. Check the current page, apply the exact bounds or the sort, and record what it shows; mark it not_available only when the site offers no such control.`,
 };
 
@@ -141,6 +142,8 @@ export class Executor {
   /** A done whose applied requirements the evidence does not back was sent back once, for all of them together. */
   private requirementProblemRefused = false;
   private unseenGiveUpRefused = false;
+  private coverageRefused = false;
+  private unavailableRefused = false;
   /** A done whose answer did not carry what the task asked for was sent back once; once per task. */
   private answerGapRefused = false;
   /** A completion whose claims nothing in the task backed with page evidence was sent back once. */
@@ -241,6 +244,8 @@ export class Executor {
     this.absenceRoutesRefused = false;
     this.requirementProblemRefused = false;
     this.unseenGiveUpRefused = false;
+    this.coverageRefused = false;
+    this.unavailableRefused = false;
     this.answerGapRefused = false;
     this.unevidencedRefused = false;
     this.context.assertions = [];
@@ -308,6 +313,17 @@ export class Executor {
       this.requirementProblemRefused = true;
       record({ level: 'info', kind: 'span', component: 'Executor', msg: 'requirement.problem', data: { problems: problems.map(entry => entry.problem) } });
       return this.refuseCompletion(planOutput, requirementProblemNote(problems));
+    }
+    // A task that sets constraints, finished with none listed: nothing was ever checked against the page.
+    if (!this.coverageRefused && missingRequirements(this.tasks[this.tasks.length - 1] ?? '', requirements)) {
+      this.coverageRefused = true;
+      return this.refuseCompletion(planOutput, 'Not done: the task sets constraints (a filter, a sort, a bound, a count, an attribute or a final action) but no requirement was ever listed. List each one as its own requirement (one constraint per entry, never joined with "and"), check each against the current page, apply what is missing with the site\'s own controls, and finish only when the page shows each one.');
+    }
+    // "Not available" after one look: the control is often in a collapsed section, a "more filters" panel or another menu.
+    const unavailable = claimedUnavailable(requirements);
+    if (!this.unavailableRefused && unavailable.length > 0) {
+      this.unavailableRefused = true;
+      return this.refuseCompletion(planOutput, `Not done: you marked these requirements not_available: ${unavailable.map(item => item.requirement).join('; ')}. Before finishing, look once more: open the filter panel, a "more filters" or "advanced" section, a sort menu, a slider or date control (use keys or a drag when a field takes no text), and relax a filter that gave zero results instead of stopping. Keep not_available only if no control for it exists after that, and say which ones you checked.`);
     }
     // "Not found" said about a results page nobody read.
     if (!context.absenceChecked && absenceUnread(context, answer, this.doneReportedFailure)) {
