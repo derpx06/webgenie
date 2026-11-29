@@ -506,3 +506,15 @@ describe('run checkpoint', () => {
     expect(await store.load('run-1')).toBeNull();
   });
 });
+
+describe('a part starts on its own site', () => {
+  it('opens the site the split named, not the page the task started on', async () => {
+    const dag = await decomposeTask({
+      runId: 'run-1',
+      task: 'compare',
+      startUrl: 'https://example.com/',
+      ask: async () => '{"independent":true,"confidence":0.9,"parts":[{"id":"a","goal":"read A","site":"books.toscrape.com"},{"id":"b","goal":"read B","site":""}]}',
+    });
+    expect(dag.nodes.map(node => node.startUrl)).toEqual(['https://books.toscrape.com/', 'https://example.com/']);
+  });
+});

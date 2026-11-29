@@ -14,6 +14,8 @@
 import type BrowserContext from '../../browser/context';
 import type { Executor } from '../executor';
 import { ExecutionState, type AgentEvent } from '../event/types';
+import type { AgentContext } from '../types';
+import { evidenceOnPage } from '../validation/done-evidence';
 import type { NodeResult, NodeRunner, WorkerBrief } from './types';
 
 export interface WorkerWorkspace {
@@ -33,6 +35,18 @@ export interface WorkerDeps {
   openWorkspace: (brief: WorkerBrief) => Promise<WorkerWorkspace>;
   /** An executor for that workspace; `taskId` is the worker's storage namespace. */
   createExecutor: (params: { taskId: string; brief: WorkerBrief; workspace: WorkerWorkspace }) => Promise<Executor>;
+}
+
+/**
+ * What a part can show for its answer, as evidence the run's check can read: every claim it checked against a page, and
+ * the answer itself when the page it ended on shows it. A part that read its answer straight off the page and saved
+ * nothing had no evidence at all, and the check refused a correct answer twice (live W2).
+ */
+export function workerEvidence(context: AgentContext, answer: string): string[] {
+  const url = context.promptState?.url ?? '';
+  const checked = context.assertions.filter(item => item.passed).map(item => `"${item.evidence}" shown on ${item.url}`);
+  const shown = answer.trim() && evidenceOnPage(context, answer.trim()) ? [`"${answer.trim()}" shown on ${url}`] : [];
+  return [...new Set([...checked, ...shown])];
 }
 
 export function workerTaskId(brief: WorkerBrief): string {
@@ -77,12 +91,13 @@ export function createWorkerRunner(deps: WorkerDeps): NodeRunner {
         0,
         context.messageManager.cumulativeInputTokens - context.messageManager.cumulativeCachedTokens,
       );
+      const answer = context.finalAnswer ?? lastDetail;
       const result: NodeResult = {
         ok: ok && !control.signal.aborted,
-        answer: context.finalAnswer ?? lastDetail,
+        answer,
         tokens,
         urls: [...context.visitedUrls],
-        facts: [...context.findings],
+        facts: [...context.findings, ...workerEvidence(context, answer)],
       };
       if (!result.ok) result.error = context.interruption ?? lastDetail ?? 'the worker did not finish its subtask';
       return result;

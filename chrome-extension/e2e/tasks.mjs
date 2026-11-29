@@ -1942,7 +1942,7 @@ const SWARM = [
     id: 'W3',
     title: 'Independent counts on two sites',
     url: 'https://example.com',
-    task: 'How many quotes are on quotes.toscrape.com/tag/humor/, and how many books are in the Poetry category on books.toscrape.com?',
+    task: 'How many quotes are on the first page of quotes.toscrape.com/tag/humor/, and how many books are in the Poetry category on books.toscrape.com?',
     origins: ['https://books.toscrape.com', 'https://quotes.toscrape.com'],
     expectSplit: true,
     check: async ({ answer, events, fetchText }) => {

@@ -23,8 +23,9 @@ export function verifierPrompt(task: string, claims: Claim[], evidence: string):
     'The evidence gathered while the task ran (this is all you may check against):',
     evidence || '(no evidence was recorded)',
     '',
-    'For each claim say whether the evidence supports it. A claim that the evidence neither shows nor contradicts does',
-    'not hold. Answer with JSON only, in this shape:',
+    'For each claim say whether the evidence supports it. Judge only from the evidence above, never from what you know',
+    'or what is well known: a claim that the evidence neither shows nor contradicts does not hold. Evidence of the form',
+    '"<words>" shown on <address> means a page showed those words. Answer with JSON only, in this shape:',
     '{"verdicts":[{"nodeId":"<id>","holds":true|false,"reason":"<one short sentence>"}]}',
   ].join('\n');
 }

@@ -93,6 +93,18 @@ export function refuseSplit(plan: RawPlan): string | null {
   return null;
 }
 
+/** "books.toscrape.com" or a full address as a page to open, or undefined when the part has no site of its own. */
+function siteUrl(site: unknown): string | undefined {
+  if (typeof site !== 'string' || !site.trim()) return undefined;
+  const value = site.trim();
+  try {
+    const url = new URL(/^https?:\/\//i.test(value) ? value : `https://${value}`);
+    return /\./.test(url.hostname) ? url.href : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** A model's answer as a plan, or null when it is not one this layer can run. */
 export function dagFromParts(
   runId: string,
@@ -117,7 +129,8 @@ export function dagFromParts(
       successCriteria: typeof part.successCriteria === 'string' && part.successCriteria.trim() ? part.successCriteria.trim() : `${goal} is done.`,
       // Each part may spend at most its share of the run, so one runaway part cannot eat the budget of the rest.
       budget: { steps, tokens: Math.floor(budgetTokens / parts.length) },
-      startUrl: typeof part.startUrl === 'string' ? part.startUrl : options.startUrl,
+      // A part starts on its own site, not on the page the whole task started from.
+      startUrl: typeof part.startUrl === 'string' ? part.startUrl : siteUrl(part.site) ?? options.startUrl,
     });
   }
   const dag: PlanDag = { runId, task, nodes, budgetTokens, startUrl: options.startUrl };
