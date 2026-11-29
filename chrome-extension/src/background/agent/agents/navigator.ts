@@ -865,6 +865,25 @@ export class NavigatorAgent extends BaseAgent<NavigatorResult> {
           callArgs = { ...(actionArgs as Record<string, unknown>), text: text.replace(SECRET_PLACEHOLDER, placeholder => this.context.secrets.get(placeholder)?.value ?? placeholder) };
         }
 
+        // A password field takes only a password that has a source: the user's own words (the task, or an answer, which
+        // arrives as a placeholder handled above) or the page itself (a demo login page that prints its password). A live
+        // run made up a username and password and signed in instead of asking.
+        const passwordValues = (actionName === 'input_text' && indexedNode?.attributes.type === 'password'
+          ? [String((actionArgs as { text?: unknown }).text ?? '')]
+          : actionName === 'fill_form'
+            ? ((actionArgs as { fields?: Array<{ index?: number; value?: unknown }> }).fields ?? [])
+                .filter(field => typeof field.index === 'number' && beforeState.selectorMap.get(field.index)?.attributes.type === 'password')
+                .map(field => String(field.value ?? ''))
+            : []
+        ).filter(value => value.trim() && !/\{\{secret_\d+\}\}/.test(value));
+        const userWords = this.userText();
+        const pageWords = visibleText(beforeState);
+        const invented = passwordValues.find(value => !userWords.includes(value) && !pageWords.includes(value));
+        if (invented !== undefined) {
+          refuse('invented-credential', 'Not done: neither the user nor this page gave that password. Never make up a username or password: ask_human for the sign-in details, with a field of type "password".');
+          break;
+        }
+
         // The user's email, phone or card number goes only where the user's own request sends it. The check sees what the
         // user wrote and never the page, so text on a page cannot talk the agent into it.
         // Both forms: the exact address answers a query-carrying candidate, the path answers a plain one.
