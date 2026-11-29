@@ -1953,6 +1953,22 @@ const SWARM = [
     },
   },
   {
+    id: 'W4',
+    title: 'A large task: several values from each of four sites',
+    url: 'https://example.com',
+    task: 'Gather these four things: (1) the price and the stock availability of the book "A Light in the Attic" on books.toscrape.com; (2) the authors of the first three quotes on quotes.toscrape.com, in order; (3) the main heading of example.com; (4) the main heading of httpbin.org/html.',
+    origins: ['https://books.toscrape.com', 'https://quotes.toscrape.com', 'https://httpbin.org'],
+    expectSplit: true,
+    maxSeconds: 420,
+    check: async ({ answer, events, fetchText }) => {
+      const html = await fetchText('https://quotes.toscrape.com/');
+      const authors = [...html.matchAll(/<small class="author" itemprop="author">([^<]+)<\/small>/g)].slice(0, 3).map(m => decodeEntities(m[1]));
+      const heading = decodeEntities(/<h1>([^<]+)<\/h1>/.exec(await fetchText('https://httpbin.org/html'))?.[1] ?? '');
+      const missing = ['£51.77', 'In stock', 'Example Domain', heading, ...authors].filter(value => !has(answer, value));
+      return { pass: missing.length === 0, detail: `split=${split(events)} missing ${JSON.stringify(missing)}: ${answer.slice(0, 200)}` };
+    },
+  },
+  {
     id: 'D1',
     title: 'One part needs the other: must not split',
     url: 'https://example.com',
@@ -2013,6 +2029,18 @@ const RESEARCH = [
     check: ({ answer }) => {
       const sources = sourcesOf(answer);
       return { pass: answer.includes('1889') && has(answer, 'Paris') && sources.length >= 2, detail: `${sources.length} sources: ${answer.slice(0, 200)}` };
+    },
+  },
+  {
+    id: 'RS4',
+    title: 'Research, Standard depth: two subjects compared',
+    url: 'https://example.com',
+    message: { autoStart: true, depth: 'standard' },
+    task: 'Compare the Python and JavaScript programming languages: who created each one, and in what year was each first released?',
+    check: ({ answer }) => {
+      const sources = sourcesOf(answer);
+      const missing = ['Guido van Rossum', '1991', 'Brendan Eich', '1995'].filter(value => !has(answer, value));
+      return { pass: missing.length === 0 && sources.length >= 3, detail: `${sources.length} sources, missing ${JSON.stringify(missing)}: ${answer.slice(0, 200)}` };
     },
   },
 ];
