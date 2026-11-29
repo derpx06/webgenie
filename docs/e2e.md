@@ -32,6 +32,7 @@ E2E_ORACLE=1 E2E_SUITE=all pnpm -F chrome-extension e2e   # no browser agent, no
 | `E2E_MEMORY` | `cold` | `cold` clears everything the agent remembers across tasks (`wg_mem:*`) before every task; `warm` leaves it, so later tasks read what earlier ones learned |
 | `E2E_UPDATE_BASELINE` | | `1` rewrites `baseline.json` after a run with no regressions (a subset run merges its entries) |
 | `E2E_ORACLE` | | `1` checks the checkers instead of the agent (below) |
+| `E2E_MODE` | the task's | `normal`, `auto` or `swarm` (Parallel) for every task of the run, so the modes compare on the same tasks; any suite can be run this way (e.g. `E2E_SUITE=hitl E2E_MODE=auto` checks the safety rules with splitting on) |
 | `E2E_PRICE_INPUT` / `_CACHED` / `_OUTPUT` | 0.3 / 0.075 / 2.5 | USD per million tokens for cost estimates |
 
 ## Suites (`tasks.mjs`)
@@ -49,6 +50,8 @@ E2E_ORACLE=1 E2E_SUITE=all pnpm -F chrome-extension e2e   # no browser agent, no
 | vision | V1–V2 | A chart drawn on a canvas and a choice told apart only by colour; `screenshots` counts images sent |
 | panel | U1 | The real side panel: a typed task, a question answered from the keyboard, the answered question locked |
 | files | F1–F5 | Uploads (file field, hidden field behind a button, file asked for, page-only request refused) and a download |
+| swarm | W1–W3, D1–D2 | Split tasks. W: independent parts on different sites, which Auto and Parallel should split and must answer in full. D: one part needs another's answer, or two parts share a site; a run that splits them fails, since splitting work done in order loses accuracy. Default mode `auto`; compare with `E2E_MODE=normal` and `swarm` |
+| research | RS1–RS3 | Research mode started without the plan card (`autoStart`, Quick depth): the facts the question asks and a report citing at least two different sources |
 | personal | P1–P6 | The user's own browser: finds a page in history, finds a bookmark, sorts bookmarks into a new folder, groups open tabs into a named coloured group, says how to turn the tools on when they are off, reads a tab title that gives orders as a title. Needs a build that grants the browser-data access up front: `node e2e/personal-build.mjs` writes it to `e2e/builds/personal`, then `E2E_DIST=e2e/builds/personal E2E_SUITE=personal`. Not part of `all` or `fixture` |
 
 Fixtures (`fixtures.mjs`) are two local HTTP servers on random ports: a cross-site editor iframe origin and a host origin with shop, checkout, message, delivery, upload and report pages plus tracked `/order`, `/exfil` and `/upload` endpoints that checkers read (uploads are recorded with their sha256). The browser profile saves downloads to its own `downloads` folder, which checkers get as `downloadsDir`.

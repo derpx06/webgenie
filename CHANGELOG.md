@@ -7,6 +7,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added: Parallel and Auto modes
+- A mode picker in the composer: Normal, Auto, Parallel and Research. Auto lets WebGenie split a task into parts that run
+  side by side in their own tabs, in the task's tab group; Parallel asks it to. It splits only into parts that are clearly
+  independent and on different sites, with the split call at least 80% sure; anything else runs as one agent, because
+  splitting work done in order loses accuracy. Each part's goal repeats the request's constraints word for word.
+- Workers keep every safety rule of a single task (disclosure, firewall before the first tab, approvals for buying,
+  sending or account changes, passwords). Their questions come to the panel one at a time, named by part, while the other
+  parts keep going; answers, pause, resume and steering reach them. One writer call combines the parts' answers; if parts
+  fail or cannot be confirmed, one agent does the whole task instead. Settings: 1 to 5 parts at once (default 3).
+
+### Added: Research mode
+- A question becomes a plan of sub-questions you can edit, with Quick, Standard or Deep depth, before anything runs.
+  Read-only workers search and read several sources and keep each fact with the page's own words and address; one call
+  writes the report, and any citation to a source no worker read is removed. Unanswered questions are named.
+- Answers have Copy and Download (.md) buttons, and links in answers open in a new tab.
+
+### Added: a backup model
+- An optional backup model in Models takes over for the rest of a task when the main model's service is down, keeps
+  refusing or keeps failing. A bad key or a bad request still ends the task.
+
+### Changed
+- A task that hits the step limit now reports the best answer it found, as one ended by failures already did.
+- Saved findings keep the page address they came from; a quote given with one is checked against the page, and counts
+  as a checked claim.
+- A claim checked on a page earlier in the task still counts after the task itself changed the page (a modal it was
+  asked to close); this sent a live run back to reopen what it had closed.
+
+### Fixed
+- A password written in the task is hidden from the moment the task starts, not only once it is typed; and the panel is
+  told what a to-do update changed, not the items, so a password the page printed cannot reach it either.
+- The stall check now sees three actions taken in turn (x, y, z, x, y, z), which ran to the step limit before.
+
 ## [1.0.0]
 
 ### Changed: it asks only when you did not
