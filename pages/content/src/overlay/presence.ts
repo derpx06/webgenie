@@ -801,56 +801,13 @@ export class Presence {
   }
 
   /**
-   * Typing: the caret walks the field and the cursor walks with it, both driven from the same list of
-   * burst-and-pause positions, on the same clock, so they can never drift apart. The caret's fade is a
-   * second animation on the same element rather than extra keyframes, because squeezing the fades into
-   * the walk would slide the caret ahead of the hand that is supposed to be writing it.
-   *
-   * It decorates typing the page already received over CDP — it never carries the typed text and never
-   * touches the field.
+   * Typing: the page receives real, paced keystrokes (see `typingDelayMs` in the background), so the field fills as it
+   * is typed and carries its own caret. The overlay adds nothing that imitates it: the pointer rests at the head of
+   * the field, where the halo already is, and stays there while the text appears.
    */
-  private type(track: ReturnType<typeof caretTrack>): void {
-    const sweep = typingSweep(track.travel);
-    const viewport = this.viewport;
-    const walk = (at: (x: number) => string): Keyframe[] =>
-      sweep.map(frame => ({ transform: at(frame.x), offset: frame.offset, easing: 'ease-in-out' }));
-
-    this.caret.style.left = `${track.x}px`;
-    this.caret.style.top = `${track.y - track.height / 2}px`;
-    this.caret.style.height = `${track.height}px`;
-
-    const write = () => {
-      if (!this.host.isConnected) return;
-      this.caret.classList.add('on');
-      this.play(
-        this.caret,
-        walk(x => `translate3d(${x}px, 0, 0)`),
-        TYPE_MS,
-        'linear',
-        null,
-      );
-      this.play(
-        this.caret,
-        [{ opacity: 0 }, { opacity: 1, offset: 0.05 }, { opacity: 1, offset: 0.92 }, { opacity: 0 }],
-        TYPE_MS,
-        'linear',
-      );
-
-      // The same walk for the pointer, so the hand looks like it is writing the text.
-      this.glide(
-        clampPoint(typingCursorPoint(track, track.travel), viewport),
-        TYPE_MS,
-        walk(x => {
-          const at = clampPoint(typingCursorPoint(track, x), viewport);
-          return `translate3d(${at.x}px, ${at.y}px, 0)`;
-        }),
-      );
-      this.typeTimer = setTimeout(() => this.caret.classList.remove('on'), motion(this.reduced, TYPE_MS));
-    };
-
-    // The pointer has to arrive before it can write.
-    if (this.reduced) write();
-    else this.typeTimer = setTimeout(write, TRAVEL_MS);
+  private type(_track: ReturnType<typeof caretTrack>): void {
+    this.caret.classList.remove('on');
+    this.caret.style.opacity = '0';
   }
 
   destroy(): void {

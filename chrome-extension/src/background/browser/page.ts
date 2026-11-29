@@ -577,6 +577,15 @@ const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
  * what was typed from keyboard events and can overwrite a value that arrived without them. One insert for very
  * long text (speed), and for line breaks in a single-line input (Enter would submit the form).
  */
+/**
+ * The pause between keystrokes: the text appears as it is typed, over about a second and a half at most, so what the
+ * person watches is the typing itself and not a caret animation laid over text that arrived at once. Short texts type at
+ * a human pace; long ones are not slowed beyond the budget (over 300 characters they are inserted in one go).
+ */
+export function typingDelayMs(length: number): number {
+  return length <= 0 ? 0 : Math.min(45, Math.floor(1500 / length));
+}
+
 export function typingMethod(text: string, fieldType: string): 'keys' | 'insert' {
   if (text.length > 300) return 'insert';
   const multiline = fieldType === 'textarea' || fieldType === 'contenteditable';
@@ -2287,7 +2296,8 @@ export default class Page {
       if (!text) {
         await withTimeout(keyboard.press('Backspace'), 2000, 'typing');
       } else if (typingMethod(text, field.type) === 'keys') {
-        await withTimeout(keyboard.type(text), 2000 + text.length * 50, 'typing');
+        const delay = typingDelayMs(text.length);
+        await withTimeout(keyboard.type(text, { delay }), 2000 + text.length * (50 + delay), 'typing');
       } else {
         await withTimeout(this._pageClient().send('Input.insertText', { text }), 2000, 'typing');
         // Key listeners still see input: End moves the caret without changing the text.

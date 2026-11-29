@@ -13,7 +13,7 @@ vi.mock('puppeteer-core/lib/esm/puppeteer/puppeteer-core-browser.js', () => {
   };
 });
 
-import Page, { boxMoving, build_initial_state, coverBlocker, getAdaptiveDomRetryDelayMs, needsReload, normalizeKeyCombo, pointerTarget, READ_STATE_CAP_MS, settleSparseRead, toNativeInputValue, typingMethod } from '../page';
+import Page, { boxMoving, build_initial_state, coverBlocker, getAdaptiveDomRetryDelayMs, needsReload, normalizeKeyCombo, pointerTarget, READ_STATE_CAP_MS, settleSparseRead, toNativeInputValue, typingDelayMs, typingMethod } from '../page';
 import { DOMElementNode } from '../dom/views';
 import { URLNotAllowedError } from '../views';
 import type { IBrowserAdapter } from '../../adapters/IBrowserAdapter';
@@ -939,5 +939,14 @@ describe('coverBlocker', () => {
   it('does not refuse a target that is on top', () => {
     const target = new Fake('BUTTON');
     expect(mount(target, target, new Fake('BODY', {}, [target]))).toBeNull();
+  });
+});
+
+describe('typingDelayMs', () => {
+  it('types short text at a human pace and long text within the budget', () => {
+    expect(typingDelayMs(0)).toBe(0);
+    expect(typingDelayMs(8)).toBe(45);
+    expect(typingDelayMs(100)).toBe(15);
+    expect(typingDelayMs(300) * 300).toBeLessThanOrEqual(1500);
   });
 });
