@@ -153,6 +153,8 @@ export class Executor {
   private unavailableRefused = false;
   /** A research answer resting on one site was sent back once for a second source. */
   private secondSourceRefused = false;
+  /** A research answer with no saved finding at all was sent back once. */
+  private noFindingsRefused = false;
   /** A done whose answer did not carry what the task asked for was sent back once; once per task. */
   private answerGapRefused = false;
   /** A completion whose claims nothing in the task backed with page evidence was sent back once. */
@@ -260,6 +262,7 @@ export class Executor {
     this.coverageRefused = false;
     this.unavailableRefused = false;
     this.secondSourceRefused = false;
+    this.noFindingsRefused = false;
     this.answerGapRefused = false;
     this.unevidencedRefused = false;
     this.context.assertions = [];
@@ -311,6 +314,10 @@ export class Executor {
     }
     // Research rests on more than one site: a worker that saved facts from one site only is sent back once for a second,
     // independent source (live RS1 answered rightly from one page, and its report cited only that).
+    if (context.options.research && !this.noFindingsRefused && context.findings.length === 0) {
+      this.noFindingsRefused = true;
+      return this.refuseCompletion(planOutput, 'Not done: nothing was saved. A research answer is built from saved findings: open the sources, and save each fact with save_findings and quote, the page\'s own words, then finish.');
+    }
     if (context.options.research && !this.secondSourceRefused) {
       const sites = new Set(context.findings.map(line => /(https?:\/\/[^/\s]+)\S*$/.exec(line)?.[1]).filter(Boolean));
       if (sites.size === 1) {

@@ -9,7 +9,7 @@ import { AgentStepRecord } from '../history';
 import { HumanMessage, SystemMessage } from '@langchain/core/messages';
 import { z } from 'zod';
 import { buildToolDefinitions, buildToolValidators, type ToolDefinition } from '../actions/builder';
-import type { ActionSchema } from '../actions/schemas';
+import { COMMIT_DECIDING_TOOLS, type ActionSchema } from '../actions/schemas';
 import { ContextBuilder, routeStep, searchPattern } from '../memory';
 import { elementsWindowed } from '../prompts/base';
 
@@ -411,6 +411,11 @@ export class NavigatorAgent extends BaseAgent<NavigatorResult> {
     if (!path) return true; // not an address: the handler reports it
     const exact = addressKey(url);
     const carriesQuery = exact !== path;
+    // A research worker reads public pages and cannot act (it never signs in, buys, sends or submits a form): opening a
+    // plain https address with nothing in its query is its job. Search engines hide result addresses behind redirect
+    // links, so without this every source was refused and live research reports had nothing to cite. An address that
+    // carries a query still needs provenance, so nothing the user wrote can leave in one.
+    if (this.context.options.research && !carriesQuery && /^https:\/\//i.test(url.trim())) return true;
     const matches = (candidate: string, base?: string) =>
       carriesQuery ? addressKey(candidate, base) === exact : urlKey(candidate, base) === path;
 
@@ -863,6 +868,18 @@ export class NavigatorAgent extends BaseAgent<NavigatorResult> {
           }
           const text = String((actionArgs as { text?: unknown }).text ?? '');
           callArgs = { ...(actionArgs as Record<string, unknown>), text: text.replace(SECRET_PLACEHOLDER, placeholder => this.context.secrets.get(placeholder)?.value ?? placeholder) };
+        }
+
+        // Research only reads: it may type into a search box and nothing else, and it never fills, uploads or commits. This
+        // is what makes it safe for a research worker to open public pages no link showed (urlHasProvenance).
+        if (this.context.options.research) {
+          const names = indexedNode ? [indexedNode.attributes.type, indexedNode.attributes.role, indexedNode.attributes.name, indexedNode.attributes.placeholder, indexedNode.attributes['aria-label'], indexedNode.attributes.id].join(' ') : '';
+          const searchBox = /\b(search|searchbox|query|q)\b|find/i.test(names);
+          const writes = ['fill_form', 'upload_file', 'select_dropdown_option'].includes(actionName) || (actionName === 'input_text' && !searchBox) || COMMIT_DECIDING_TOOLS.has(actionName);
+          if (writes) {
+            refuse('research-read-only', 'Not done: research only reads. Type only into a search box; never fill forms, choose options, upload, sign in, buy or send. Use search_web, open sources and read them.');
+            break;
+          }
         }
 
         // A password field takes only a password that has a source: the user's own words (the task, or an answer, which

@@ -64,3 +64,36 @@ describe('a research answer from one site', () => {
     expect(textOf(h.llm.requests.map(request => request.messages).flat())).toContain('every saved finding comes from one site');
   });
 });
+
+describe('a research worker opening a source', () => {
+  it('may open a plain public address no link showed, and is sent back when it saved nothing', async () => {
+    const h = createHarness({
+      task: 'In what year was the tower completed?',
+      pages: [
+        { url: 'https://www.bing.com/search?q=tower', title: 'Bing', text: ['Results'] },
+        { url: 'https://en.wikipedia.org/wiki/Tower', title: 'Tower', text: ['The tower was completed in 1889'] },
+      ],
+      planner: [plan(), plan(), planDone('1889'), planDone('1889'), planDone('1889'), planDone('1889')],
+      navigator: [[call('go_to_url', { url: 'https://en.wikipedia.org/wiki/Tower' })], done('1889'), done('1889')],
+      extraArgs: { agentOptions: { research: true } },
+    });
+    await settle(h.executor.execute());
+    const sent = textOf(h.llm.requests.map(request => request.messages).flat());
+    expect(sent).not.toContain('nothing in the user\'s request leads to');
+    expect(sent).toContain('nothing was saved');
+  });
+});
+
+describe('research only reads', () => {
+  it('refuses typing into a field that is not a search box', async () => {
+    const h = createHarness({
+      task: 'Research the tower',
+      pages: [{ url: 'https://site.test/', title: 'Site', text: ['Comment'], elements: [{ tag: 'input', attributes: { 'aria-label': 'Your comment' } }, { tag: 'input', attributes: { type: 'search', 'aria-label': 'Search' } }] }],
+      planner: [plan(), plan(), plan(), planDone('x'), planDone('x')],
+      navigator: [typeText(0, 'hello'), typeText(1, 'tower'), done('x')],
+      extraArgs: { agentOptions: { research: true } },
+    });
+    await settle(h.executor.execute());
+    expect(h.browser.actions).toEqual([{ type: 'input', index: 1, text: 'tower' }]);
+  });
+});
