@@ -1358,5 +1358,45 @@
   },
   "research_unanswered": {
     "message": "Not answered (no checkable source found):"
+  },
+  "options_search_title": {
+    "message": "Web search"
+  },
+  "options_search_subtitle": {
+    "message": "Optional: where the agent searches"
+  },
+  "options_search_provider": {
+    "message": "Search with"
+  },
+  "options_search_builtin": {
+    "message": "Built-in (no key needed)"
+  },
+  "options_search_browser": {
+    "message": "Your browser's search engine"
+  },
+  "options_search_key": {
+    "message": "$SERVICE$ API key",
+    "placeholders": {
+      "service": {
+        "content": "$1"
+      }
+    }
+  },
+  "options_search_privacy": {
+    "message": "Your searches are sent to $SERVICE$ with this key, and it may charge for them. The key stays on this computer.",
+    "placeholders": {
+      "service": {
+        "content": "$1"
+      }
+    }
+  },
+  "options_search_getKey": {
+    "message": "Get a key"
+  },
+  "options_search_fallback": {
+    "message": "If the chosen search fails (a wrong key, a used-up quota, an outage), WebGenie uses the built-in search, so searching never stops working."
+  },
+  "options_search_permissionDenied": {
+    "message": "Chrome did not allow searching with your default engine, so the built-in search stays on."
   }
 }

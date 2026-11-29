@@ -1358,5 +1358,45 @@
   },
   "research_unanswered": {
     "message": "Sem resposta (nenhuma fonte verificável encontrada):"
+  },
+  "options_search_title": {
+    "message": "Pesquisa na web"
+  },
+  "options_search_subtitle": {
+    "message": "Opcional: onde o agente pesquisa"
+  },
+  "options_search_provider": {
+    "message": "Pesquisar com"
+  },
+  "options_search_builtin": {
+    "message": "Integrada (sem chave)"
+  },
+  "options_search_browser": {
+    "message": "O mecanismo de busca do seu navegador"
+  },
+  "options_search_key": {
+    "message": "Chave de API do $SERVICE$",
+    "placeholders": {
+      "service": {
+        "content": "$1"
+      }
+    }
+  },
+  "options_search_privacy": {
+    "message": "Suas pesquisas são enviadas ao $SERVICE$ com esta chave, que pode cobrar por elas. A chave fica neste computador.",
+    "placeholders": {
+      "service": {
+        "content": "$1"
+      }
+    }
+  },
+  "options_search_getKey": {
+    "message": "Obter uma chave"
+  },
+  "options_search_fallback": {
+    "message": "Se a pesquisa escolhida falhar (chave errada, cota esgotada, serviço fora do ar), o WebGenie usa a pesquisa integrada, então a pesquisa nunca para."
+  },
+  "options_search_permissionDenied": {
+    "message": "O Chrome não permitiu pesquisar com seu mecanismo padrão, então a pesquisa integrada continua ativa."
   }
 }

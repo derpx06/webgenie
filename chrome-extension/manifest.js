@@ -106,6 +106,8 @@ const manifest = withOperaSidebar(
       'management',
       'system.cpu',
       'system.memory',
+      // Asked for only when the user picks "your browser's search engine" under Web search.
+      'search',
     ],
     /** `offscreen`, `sidePanel` and `readingList` all need it; `getContexts` wants it too. */
     minimum_chrome_version: '120',

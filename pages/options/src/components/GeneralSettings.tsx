@@ -5,6 +5,7 @@ import { t } from '@extension/i18n';
 import { FiActivity, FiMessageCircle, FiTrash2, FiZap } from 'react-icons/fi';
 import { DashboardSection } from './shared/DashboardSection';
 import { SettingToggle, SettingStepperInput, SettingInlineUnitInput, SettingChoice } from './GeneralSettingsComponents';
+import { WebSearchSettings } from './WebSearchSettings';
 
 interface GeneralSettingsProps {
   isDarkMode?: boolean;
@@ -102,6 +103,8 @@ export const GeneralSettings = ({ isDarkMode = false }: GeneralSettingsProps) =>
       </DashboardSection>
 
       {/* 3. SITE MEMORY MODULE */}
+      <WebSearchSettings isDarkMode={isDarkMode} />
+
       <DashboardSection
         title={t('options_memory_title')}
         subtitle={t('options_memory_subtitle')}

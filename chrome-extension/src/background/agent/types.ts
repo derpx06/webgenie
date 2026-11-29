@@ -137,6 +137,8 @@ export class AgentContext {
   intentRefusals = new Set<string>();
   /** Pages this task has been on (host and path), so going back to one needs no check. */
   visitedUrls = new Set<string>();
+  /** Addresses a search service returned this task: they may be opened like links on a page (path and exact forms). */
+  offeredUrls = new Set<string>();
   /** Passwords from the user's answers by placeholder, with the host they were given on; never sent to a model. */
   secrets = new Map<string, { value: string; host: string }>();
   /** Scroll actions in a row; a long run gets a note pointing back to the element list. */

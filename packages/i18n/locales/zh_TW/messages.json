@@ -1358,5 +1358,45 @@
   },
   "research_unanswered": {
     "message": "未能回答（找不到可查證的來源）："
+  },
+  "options_search_title": {
+    "message": "網路搜尋"
+  },
+  "options_search_subtitle": {
+    "message": "選用：代理在哪裡搜尋"
+  },
+  "options_search_provider": {
+    "message": "搜尋方式"
+  },
+  "options_search_builtin": {
+    "message": "內建（不需金鑰）"
+  },
+  "options_search_browser": {
+    "message": "瀏覽器的搜尋引擎"
+  },
+  "options_search_key": {
+    "message": "$SERVICE$ API 金鑰",
+    "placeholders": {
+      "service": {
+        "content": "$1"
+      }
+    }
+  },
+  "options_search_privacy": {
+    "message": "你的搜尋會以此金鑰傳送至 $SERVICE$，該服務可能收費。金鑰只保存在這台電腦上。",
+    "placeholders": {
+      "service": {
+        "content": "$1"
+      }
+    }
+  },
+  "options_search_getKey": {
+    "message": "取得金鑰"
+  },
+  "options_search_fallback": {
+    "message": "若所選搜尋失敗（金鑰錯誤、額度用完或服務中斷），WebGenie 會改用內建搜尋，搜尋永遠不會中斷。"
+  },
+  "options_search_permissionDenied": {
+    "message": "Chrome 未允許使用你的預設引擎搜尋，因此繼續使用內建搜尋。"
   }
 }

@@ -432,6 +432,7 @@ export class NavigatorAgent extends BaseAgent<NavigatorResult> {
     };
     if (atBoundary(carriesQuery ? exact.toLowerCase() : path)) return true;
     if (this.context.visitedUrls.has(carriesQuery ? exact : path)) return true;
+    if (this.context.offeredUrls?.has(carriesQuery ? exact : path)) return true;
     for (const node of state.selectorMap.values()) {
       const href = node.attributes.href;
       if (href && matches(href, state.url)) return true;

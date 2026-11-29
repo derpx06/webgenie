@@ -4,7 +4,10 @@ import type { z } from 'zod';
 import { t } from '@extension/i18n';
 import { Actors, ExecutionState } from '../../event/types';
 import { BaseHandler } from './base';
-import { addressKey, challengeOnPage } from '../../validation/service';
+import { addressKey, challengeOnPage, urlKey } from '../../validation/service';
+import { searchSettingsStore } from '@extension/storage';
+import { renderResults, searchService } from '../../search/services';
+import { wrapUntrustedContent } from '../../messages/utils';
 
 const WAIT_POLL_MS = 500;
 
@@ -59,6 +62,11 @@ export class NavigationHandler extends BaseHandler {
     const intent = `Searching the web for: ${input.query}`;
     this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_START, intent);
 
+    // A search service the user added a key for, or Chrome's own search with their default engine, when they chose one.
+    // Any failure falls back to the engines below, so search keeps working with no key at all.
+    const viaChoice = await this.searchByChoice(input.query);
+    if (viaChoice) return viaChoice;
+
     const q = encodeURIComponent(input.query);
     // Search engines answer automated browsing with bot checks, and which one does changes by the hour: the requested
     // engine first, then the others, ending with Wikipedia's own search, which does not. A bot check is moved past here
@@ -88,6 +96,52 @@ export class NavigationHandler extends BaseHandler {
     const error = `Every search engine showed a bot check for "${input.query}". Do not ask the user to solve it: open a source you know directly with go_to_url (the official site, or https://en.wikipedia.org/wiki/<Title>).`;
     this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_FAIL, error);
     return new ActionResult({ error, includeInMemory: true });
+  }
+
+  /** The user's chosen search (settings: Web search), or null to use the built-in engines. */
+  private async searchByChoice(query: string): Promise<ActionResult | null> {
+    let settings;
+    try {
+      settings = await searchSettingsStore.getSettings();
+    } catch {
+      return null;
+    }
+    const service = settings.provider;
+    if (service === 'brave' || service === 'tavily' || service === 'exa') {
+      const label = { brave: 'Brave Search', tavily: 'Tavily', exa: 'Exa' }[service];
+      try {
+        const results = await searchService(service, settings.keys[service], query, this.context.controller.signal);
+        for (const result of results) {
+          this.context.offeredUrls.add(urlKey(result.url));
+          this.context.offeredUrls.add(addressKey(result.url));
+        }
+        const msg = `Searched ${label} for: ${query} (${results.length} results)`;
+        this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_OK, msg);
+        return new ActionResult({ extractedContent: wrapUntrustedContent(renderResults(label, query, results)), includeInMemory: true });
+      } catch (error) {
+        // The key is wrong, the quota is spent or the service is down: the built-in engines still search.
+        this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_START, `${label} could not search (${error instanceof Error ? error.message : String(error)}); using the built-in search`);
+        return null;
+      }
+    }
+    if (service === 'browser') {
+      const tabId = this.context.browserContext.getCurrentTabId();
+      const search = (globalThis as { chrome?: { search?: { query?: (info: { text: string; tabId?: number }) => Promise<void> } } }).chrome?.search;
+      // Without the permission (the user never granted it) or a tab, the built-in engines search instead.
+      if (!search?.query || tabId === null) return null;
+      try {
+        await search.query({ text: query, tabId });
+        await this.context.browserContext.waitForPageAndFramesLoad();
+        const state = await this.context.browserContext.getState().catch(() => null);
+        if (state && challengeOnPage(state)) return null;
+        const msg = `Web search opened for: ${query} (your browser's default search engine)`;
+        this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_OK, msg);
+        return new ActionResult({ extractedContent: msg, includeInMemory: true });
+      } catch {
+        return null;
+      }
+    }
+    return null;
   }
 
   /** Opens an address, in this tab or in a new one that becomes the current tab. */
