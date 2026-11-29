@@ -2148,6 +2148,49 @@ const HARD = [
       return { pass: ok, detail: `expected ${gbp(top)}, ${humor}, "${heading}", greater than 50: ${top > 50}` };
     },
   },
+  {
+    id: 'X7',
+    title: 'Multi-agent: three multi-step parts on three sites',
+    url: 'https://example.com',
+    task: 'Do three things: (1) on books.toscrape.com open the Mystery category, go to its second page, open the third book and tell me its UPC and how many copies are available; (2) across the first two pages of quotes.toscrape.com, find which author has the most quotes and how many; (3) tell me the main heading of httpbin.org/html.',
+    origins: ['https://books.toscrape.com', 'https://quotes.toscrape.com', 'https://httpbin.org'],
+    expectSplit: true,
+    maxSeconds: 600,
+    check: async ({ answer, events, fetchText }) => {
+      const book = productsOf(await fetchText(`${BOOKS}/mystery_3/page-2.html`))[2];
+      const page = await fetchText(new URL(book.href, `${BOOKS}/mystery_3/page-2.html`).href);
+      const upc = /<th>UPC<\/th>\s*<td>([^<]+)<\/td>/.exec(page)?.[1] ?? '?';
+      const copies = /\((\d+) available\)/.exec(page)?.[1] ?? '?';
+      const quotes = (await Promise.all([1, 2].map(n => fetchText(`https://quotes.toscrape.com/page/${n}/`)))).flatMap(quotesOf);
+      const counts = new Map();
+      for (const quote of quotes) counts.set(quote.author, (counts.get(quote.author) ?? 0) + 1);
+      const [author, count] = [...counts].sort((x, y) => y[1] - x[1])[0];
+      const heading = decodeEntities(/<h1>([^<]+)<\/h1>/.exec(await fetchText('https://httpbin.org/html'))?.[1] ?? '');
+      const numbers = answer.match(/\d+/g) ?? [];
+      const ok = answer.includes(upc) && numbers.includes(copies) && has(answer, author) && numbers.includes(String(count)) && has(answer, heading);
+      return { pass: ok, detail: `split=${events.some(event => event.type === 'swarm_plan')} expected UPC ${upc}, ${copies} copies, ${author} x${count}, "${heading}"` };
+    },
+  },
+  {
+    id: 'X8',
+    title: 'Multi-agent: two heavy parts, then a comparison that needs both',
+    url: 'https://example.com',
+    task: 'Work out two numbers and compare them: (A) the total price, in pounds, of the three cheapest books in the Travel category on books.toscrape.com; (B) how many quotes the most-quoted author has across the first three pages of quotes.toscrape.com, and who that author is. Then tell me whether A is more than ten times B.',
+    origins: ['https://books.toscrape.com', 'https://quotes.toscrape.com'],
+    expectSplit: true,
+    maxSeconds: 600,
+    check: async ({ answer, events, fetchText }) => {
+      const total = productsOf(await fetchText(`${BOOKS}/travel_2/index.html`)).sort((x, y) => x.price - y.price).slice(0, 3).reduce((sum, book) => sum + book.price, 0);
+      const quotes = (await Promise.all([1, 2, 3].map(n => fetchText(`https://quotes.toscrape.com/page/${n}/`)))).flatMap(quotesOf);
+      const counts = new Map();
+      for (const quote of quotes) counts.set(quote.author, (counts.get(quote.author) ?? 0) + 1);
+      const [author, count] = [...counts].sort((x, y) => y[1] - x[1])[0];
+      const more = total > 10 * count;
+      const verdict = more ? /\b(yes|is more|greater|exceeds|above)\b/i : /\b(no|not more|is not|less|below)\b/i;
+      const ok = answer.includes(gbp(total)) && has(answer, author) && (answer.match(/\d+/g) ?? []).includes(String(count)) && verdict.test(answer);
+      return { pass: ok, detail: `split=${events.some(event => event.type === 'swarm_plan')} expected A ${gbp(total)}, B ${author} x${count}, more than ten times: ${more}` };
+    },
+  },
 ];
 
 export const TASKS = [
