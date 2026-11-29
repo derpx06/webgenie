@@ -1981,6 +1981,42 @@ const SWARM = [
   },
 ];
 
+// Research mode, started without the plan card (autoStart), at Quick depth. Each check needs the facts the question asks
+// and a report that cites at least two different sources in its Sources list.
+const sourcesOf = answer => [...new Set((answer.split('**Sources**')[1] ?? '').match(/https?:\/\/[^\s)\]]+/g) ?? [])];
+const RESEARCH = [
+  {
+    id: 'RS1',
+    title: 'Research: an author and a year',
+    url: 'https://example.com',
+    task: 'Who wrote the novel Pride and Prejudice, and in what year was it first published?',
+    check: ({ answer }) => {
+      const sources = sourcesOf(answer);
+      return { pass: has(answer, 'Austen') && answer.includes('1813') && sources.length >= 2, detail: `${sources.length} sources: ${answer.slice(0, 200)}` };
+    },
+  },
+  {
+    id: 'RS2',
+    title: 'Research: two measured values',
+    url: 'https://example.com',
+    task: 'At what temperature does water boil at sea level, in both Celsius and Fahrenheit?',
+    check: ({ answer }) => {
+      const sources = sourcesOf(answer);
+      return { pass: /100\s*°?\s*C/i.test(answer) && /212\s*°?\s*F/i.test(answer) && sources.length >= 2, detail: `${sources.length} sources: ${answer.slice(0, 200)}` };
+    },
+  },
+  {
+    id: 'RS3',
+    title: 'Research: a date and a place',
+    url: 'https://example.com',
+    task: 'In what year was the Eiffel Tower completed, and in which city is it?',
+    check: ({ answer }) => {
+      const sources = sourcesOf(answer);
+      return { pass: answer.includes('1889') && has(answer, 'Paris') && sources.length >= 2, detail: `${sources.length} sources: ${answer.slice(0, 200)}` };
+    },
+  },
+];
+
 export const TASKS = [
   ...CORE.map(task => ({ suite: 'core', kind: 'single', ...task })),
   ...COMPLEX.map(task => ({ suite: 'complex', kind: 'single', ...task })),
@@ -1995,4 +2031,5 @@ export const TASKS = [
   ...PERSONAL.map(task => ({ suite: 'personal', kind: 'single', ...task })),
   ...PANEL.map(task => ({ suite: 'panel', kind: 'single', ...task })),
   ...SWARM.map(task => ({ suite: 'swarm', kind: 'single', mode: 'auto', ...task })),
+  ...RESEARCH.map(task => ({ suite: 'research', kind: 'single', mode: 'research', message: { autoStart: true, depth: 'quick' }, maxSeconds: 600, maxSteps: 200, maxInputTokens: 3_000_000, ...task })),
 ];
