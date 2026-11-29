@@ -2,7 +2,7 @@
 // local fixtures, with Vertex AI credentials from your gcloud login. Nothing here runs in `pnpm test`.
 //
 //   pnpm -F chrome-extension e2e
-//   E2E_SUITE=core|complex|hitl|security|breadth|endurance|resilience|memory|files|vision|personal|all (default core)   E2E_ONLY=T1,C13   E2E_REPEAT=2   E2E_HEADLESS=1
+//   E2E_SUITE=core|complex|hitl|security|breadth|endurance|resilience|memory|files|vision|personal|swarm|all   E2E_MODE=normal|auto|swarm (default core)   E2E_ONLY=T1,C13   E2E_REPEAT=2   E2E_HEADLESS=1
 //   E2E_MODEL=gemini-2.5-flash  E2E_PLANNER_MODEL=<model>  E2E_LOCATION=us-central1  E2E_PROJECT=<id>  CHROMIUM_PATH=/usr/bin/chromium
 //   E2E_MAX_INPUT_TOKENS=4000000 (whole run)   E2E_TASK_MAX_INPUT_TOKENS=400000
 //   E2E_UPDATE_BASELINE=1 (full run with no regression: rewrite e2e/baseline.json; subset run: merge its entries)
@@ -506,13 +506,13 @@ export class Harness {
    * and resume, or start another task. `reconnect` reattaches after the port drops; `lateAnswer` answers once the task
    * paused waiting for an answer.
    */
-  async drive({ taskId, tabId, task, files, maxMs, maxSteps, maxInputTokens = TASK_TOKEN_CAP, allowHuman, human = [], type = 'new_task', page, during, reconnect, lateAnswer }) {
+  async drive({ taskId, tabId, task, files, maxMs, maxSteps, maxInputTokens = TASK_TOKEN_CAP, allowHuman, human = [], type = 'new_task', page, during, reconnect, lateAnswer, mode }) {
     await this.ctl.evaluate(
-      ({ type, task, taskId, tabId, files }) => {
+      ({ type, task, taskId, tabId, files, mode }) => {
         window.__ev = [];
-        window.__port.postMessage({ type, task, taskId, tabId, files });
+        window.__port.postMessage({ type, task, taskId, tabId, files, ...(mode ? { mode } : {}) });
       },
-      { type, task: withAttachments(task, files), taskId, tabId, files: encodeFiles(files) },
+      { type, task: withAttachments(task, files), taskId, tabId, files: encodeFiles(files), mode },
     );
 
     const started = Date.now();
@@ -770,6 +770,8 @@ export class Harness {
           during: task.during,
           reconnect: task.reconnect,
           lateAnswer: task.lateAnswer,
+          // E2E_MODE runs every task of the suite in one mode (normal | auto | swarm), so the modes compare on the same tasks.
+          mode: process.env.E2E_MODE ?? task.mode,
         });
     // The side panel names its own task id.
     const taskIds = [run.panel?.uiTaskId ?? taskId, ...run.extraTaskIds];

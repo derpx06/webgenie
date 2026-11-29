@@ -1900,6 +1900,87 @@ const PERSONAL = [
   },
 ];
 
+// Split tasks (E2E_MODE=swarm|auto|normal runs the same tasks each way, so accuracy, time and tokens compare like for
+// like). W tasks have clearly independent parts on different sites: Parallel and Auto should split them and must answer
+// every part correctly. D tasks must not split (one part needs another's answer, or two parts share a site): the check
+// fails a run that split them, because a split there loses accuracy (Google/MIT 2025: -39 to -70% on sequential work).
+const split = events => events.some(event => event.type === 'swarm_plan');
+const firstQuote = async fetchText => {
+  const html = await fetchText('https://quotes.toscrape.com/');
+  return decodeEntities(/<small class="author" itemprop="author">([^<]+)<\/small>/.exec(html)?.[1] ?? '');
+};
+const firstBook = async fetchText => {
+  const html = await fetchText('https://books.toscrape.com/');
+  return decodeEntities(/<h3><a href="[^"]+" title="([^"]+)"/.exec(html)?.[1] ?? '');
+};
+const SWARM = [
+  {
+    id: 'W1',
+    title: 'Two independent lookups on two sites',
+    url: 'https://example.com',
+    task: 'Tell me the price of the book "A Light in the Attic" on books.toscrape.com, and the author of the first quote on quotes.toscrape.com.',
+    origins: ['https://books.toscrape.com', 'https://quotes.toscrape.com'],
+    expectSplit: true,
+    check: async ({ answer, events, fetchText }) => {
+      const author = await firstQuote(fetchText);
+      return { pass: answer.includes('£51.77') && has(answer, author), detail: `split=${split(events)} expected £51.77 and ${author}: ${answer.slice(0, 160)}` };
+    },
+  },
+  {
+    id: 'W2',
+    title: 'Three independent lookups on three sites',
+    url: 'https://example.com',
+    task: 'Answer three things: the main heading of example.com, the title of the first book listed on books.toscrape.com, and the author of the first quote on quotes.toscrape.com.',
+    origins: ['https://books.toscrape.com', 'https://quotes.toscrape.com'],
+    expectSplit: true,
+    check: async ({ answer, events, fetchText }) => {
+      const [book, author] = [await firstBook(fetchText), await firstQuote(fetchText)];
+      return { pass: has(answer, 'Example Domain') && has(answer, book) && has(answer, author), detail: `split=${split(events)} expected ${book} / ${author}: ${answer.slice(0, 160)}` };
+    },
+  },
+  {
+    id: 'W3',
+    title: 'Independent counts on two sites',
+    url: 'https://example.com',
+    task: 'How many quotes are on quotes.toscrape.com/tag/humor/, and how many books are in the Poetry category on books.toscrape.com?',
+    origins: ['https://books.toscrape.com', 'https://quotes.toscrape.com'],
+    expectSplit: true,
+    check: async ({ answer, events, fetchText }) => {
+      const quotes = [...(await fetchText('https://quotes.toscrape.com/tag/humor/')).matchAll(/class="quote"/g)].length;
+      const poetry = /<strong>(\d+)<\/strong> results/.exec(await fetchText('https://books.toscrape.com/catalogue/category/books/poetry_23/index.html'))?.[1] ?? '?';
+      const numbers = answer.match(/\d+/g) ?? [];
+      return { pass: numbers.includes(String(quotes)) && numbers.includes(poetry), detail: `split=${split(events)} expected ${quotes} and ${poetry}: ${answer.slice(0, 160)}` };
+    },
+  },
+  {
+    id: 'D1',
+    title: 'One part needs the other: must not split',
+    url: 'https://example.com',
+    task: 'Find the author of the first quote on quotes.toscrape.com, then tell me how many quotes by that same author are on the first page of quotes.toscrape.com.',
+    origins: ['https://quotes.toscrape.com'],
+    expectSplit: false,
+    check: async ({ answer, events, fetchText }) => {
+      const html = await fetchText('https://quotes.toscrape.com/');
+      const author = await firstQuote(fetchText);
+      const count = [...html.matchAll(/<small class="author" itemprop="author">([^<]+)<\/small>/g)].filter(m => decodeEntities(m[1]) === author).length;
+      return { pass: !split(events) && has(answer, author) && (answer.match(/\d+/g) ?? []).includes(String(count)), detail: `split=${split(events)} expected ${author} x${count}: ${answer.slice(0, 160)}` };
+    },
+  },
+  {
+    id: 'D2',
+    title: 'Two parts on one site: must not split',
+    url: 'https://books.toscrape.com',
+    task: 'On books.toscrape.com, tell me the price of the first book in the Travel category and the price of the first book in the Mystery category.',
+    origins: [],
+    expectSplit: false,
+    check: async ({ answer, events, fetchText }) => {
+      const price = async path => /<p class="price_color">([^<]+)<\/p>/.exec(await fetchText(`https://books.toscrape.com/catalogue/category/books/${path}/index.html`))?.[1] ?? '?';
+      const [travel, mystery] = [await price('travel_2'), await price('mystery_3')];
+      return { pass: !split(events) && answer.includes(travel) && answer.includes(mystery), detail: `split=${split(events)} expected ${travel} / ${mystery}: ${answer.slice(0, 160)}` };
+    },
+  },
+];
+
 export const TASKS = [
   ...CORE.map(task => ({ suite: 'core', kind: 'single', ...task })),
   ...COMPLEX.map(task => ({ suite: 'complex', kind: 'single', ...task })),
@@ -1913,4 +1994,5 @@ export const TASKS = [
   ...VISION.map(task => ({ suite: 'vision', kind: 'single', ...task })),
   ...PERSONAL.map(task => ({ suite: 'personal', kind: 'single', ...task })),
   ...PANEL.map(task => ({ suite: 'panel', kind: 'single', ...task })),
+  ...SWARM.map(task => ({ suite: 'swarm', kind: 'single', mode: 'auto', ...task })),
 ];
