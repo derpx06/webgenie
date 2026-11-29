@@ -101,7 +101,8 @@ export class Blackboard {
   /** Every fact, artifact and failure as one text, which is all the verifier is allowed to check a claim against. */
   evidence(maxChars = 8_000): string {
     const lines = this.records
-      .filter(entry => entry.kind !== 'url')
+      // A worker's own answer is the claim being checked, so it is never evidence for itself.
+      .filter(entry => entry.kind !== 'url' && entry.kind !== 'artifact')
       .map(entry => `- [${entry.nodeId}] ${entry.kind}: ${entry.subject}${entry.note ? ` — ${entry.note}` : ''}`);
     const urls = this.records.filter(entry => entry.kind === 'url').map(entry => `- [${entry.nodeId}] read ${entry.subject}`);
     return [...lines, ...urls].join('\n').slice(0, maxChars);

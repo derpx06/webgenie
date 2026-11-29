@@ -248,7 +248,9 @@ export class Orchestrator {
       await pump();
     }
 
-    const finished = Object.values(states).every(state => state.status === 'done');
+    // A plan whose claims the verifier refuted is not completed: the caller runs the single agent on the original task.
+    const refuted = verification !== undefined && !verification.passed && !verification.inconclusive;
+    const finished = Object.values(states).every(state => state.status === 'done') && !refuted;
     const status: RunCheckpoint['status'] = this.stopping.signal.aborted ? 'stopped' : finished ? 'completed' : 'failed';
     const answer = this.answerOf(dag, states);
     await save(status, verification);
