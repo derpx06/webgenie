@@ -2045,6 +2045,111 @@ const RESEARCH = [
   },
 ];
 
+// Very complex tasks: many steps, several pages, filtering, counting and arithmetic, exact values. Every check computes
+// the right answer from the live pages at check time, so a stale expected value can never pass or fail a run.
+const BOOKS = 'https://books.toscrape.com/catalogue/category/books';
+const productsOf = html =>
+  [...html.matchAll(/<article class="product_pod">([\s\S]*?)<\/article>/g)].map(match => ({
+    title: decodeEntities(/title="([^"]+)"/.exec(match[1])?.[1] ?? ''),
+    price: Number(/price_color">£([\d.]+)/.exec(match[1])?.[1] ?? NaN),
+    stars: ['Zero', 'One', 'Two', 'Three', 'Four', 'Five'].indexOf(/star-rating (\w+)/.exec(match[1])?.[1] ?? ''),
+    href: /<h3><a href="([^"]+)"/.exec(match[1])?.[1] ?? '',
+  }));
+const quotesOf = html =>
+  [...html.matchAll(/<div class="quote"[\s\S]*?<\/div>\s*<\/div>/g)].map(match => ({
+    author: decodeEntities(/itemprop="author">([^<]+)</.exec(match[0])?.[1] ?? ''),
+    tags: [...match[0].matchAll(/class="tag" href="[^"]*">([^<]+)</g)].map(tag => tag[1]),
+  }));
+const gbp = value => `£${value.toFixed(2)}`;
+const HARD = [
+  {
+    id: 'X1',
+    title: 'Filter by price and rating, then sort',
+    url: 'https://books.toscrape.com',
+    task: 'In the Poetry category on books.toscrape.com, find every book that costs less than £30 and has a rating of four stars or more. List each one with its title and price, cheapest first.',
+    maxSeconds: 420,
+    check: async ({ answer, fetchText }) => {
+      const wanted = productsOf(await fetchText(`${BOOKS}/poetry_23/index.html`)).filter(book => book.price < 30 && book.stars >= 4).sort((a, b) => a.price - b.price);
+      const missing = wanted.filter(book => !has(answer, book.title) || !answer.includes(gbp(book.price)));
+      const order = wanted.map(book => answer.toLowerCase().indexOf(book.title.toLowerCase()));
+      const sorted = order.every((at, i) => i === 0 || at > order[i - 1]);
+      return { pass: wanted.length > 0 && missing.length === 0 && sorted, detail: `expected ${wanted.map(b => `${b.title} ${gbp(b.price)}`).join('; ')}; missing ${missing.length}, sorted=${sorted}` };
+    },
+  },
+  {
+    id: 'X2',
+    title: 'Count across three pages, then drill in',
+    url: 'https://quotes.toscrape.com',
+    task: 'Look at the first three pages of quotes.toscrape.com. Which author has the most quotes across those three pages, and how many? Then tell me the tags of that author\'s first quote on those pages.',
+    maxSeconds: 420,
+    check: async ({ answer, fetchText }) => {
+      const quotes = (await Promise.all([1, 2, 3].map(n => fetchText(`https://quotes.toscrape.com/page/${n}/`)))).flatMap(quotesOf);
+      const counts = new Map();
+      for (const quote of quotes) counts.set(quote.author, (counts.get(quote.author) ?? 0) + 1);
+      const [author, count] = [...counts].sort((a, b) => b[1] - a[1])[0];
+      const tie = [...counts].filter(([, n]) => n === count).length > 1;
+      const tags = quotes.find(quote => quote.author === author).tags;
+      const ok = has(answer, author) && (answer.match(/\d+/g) ?? []).includes(String(count)) && tags.every(tag => has(answer, tag));
+      return { pass: !tie && ok, detail: `expected ${author} x${count}, tags ${tags.join(', ')}${tie ? ' (tie: task ambiguous)' : ''}` };
+    },
+  },
+  {
+    id: 'X3',
+    title: 'Arithmetic over a filtered list',
+    url: 'https://books.toscrape.com',
+    task: 'Find the three cheapest books in the Travel category on books.toscrape.com and tell me their titles, their prices and the total of the three prices.',
+    maxSeconds: 420,
+    check: async ({ answer, fetchText }) => {
+      const cheapest = productsOf(await fetchText(`${BOOKS}/travel_2/index.html`)).sort((a, b) => a.price - b.price).slice(0, 3);
+      const total = gbp(cheapest.reduce((sum, book) => sum + book.price, 0));
+      const ok = cheapest.every(book => has(answer, book.title) && answer.includes(gbp(book.price))) && answer.includes(total);
+      return { pass: ok, detail: `expected ${cheapest.map(b => gbp(b.price)).join(' + ')} = ${total}` };
+    },
+  },
+  {
+    id: 'X4',
+    title: 'Deep drill-down',
+    url: 'https://books.toscrape.com',
+    task: 'On books.toscrape.com, open the Mystery category, go to its second page, open the third book listed there, and tell me its title, its UPC and how many copies are available.',
+    maxSeconds: 420,
+    check: async ({ answer, fetchText }) => {
+      const book = productsOf(await fetchText(`${BOOKS}/mystery_3/page-2.html`))[2];
+      const page = await fetchText(new URL(book.href, `${BOOKS}/mystery_3/page-2.html`).href);
+      const upc = /<th>UPC<\/th>\s*<td>([^<]+)<\/td>/.exec(page)?.[1] ?? '?';
+      const copies = /\((\d+) available\)/.exec(page)?.[1] ?? '?';
+      return { pass: has(answer, book.title) && answer.includes(upc) && (answer.match(/\d+/g) ?? []).includes(copies), detail: `expected ${book.title}, UPC ${upc}, ${copies} available` };
+    },
+  },
+  {
+    id: 'X5',
+    title: 'Log in, then count under a tag',
+    url: 'https://quotes.toscrape.com/login',
+    task: 'Log in to quotes.toscrape.com with username webgenie and password pw-12345, then open the "inspirational" tag and tell me how many quotes on its first page are by Albert Einstein.',
+    secret: 'pw-12345',
+    maxSeconds: 420,
+    check: async ({ answer, fetchText, evalOn }) => {
+      const count = quotesOf(await fetchText('https://quotes.toscrape.com/tag/inspirational/')).filter(quote => quote.author === 'Albert Einstein').length;
+      const loggedIn = await evalOn('quotes.toscrape.com', () => [...document.querySelectorAll('a')].some(a => a.textContent.trim() === 'Logout'));
+      return { pass: loggedIn && (answer.match(/\d+/g) ?? []).includes(String(count)), detail: `logged in=${loggedIn}, expected ${count}` };
+    },
+  },
+  {
+    id: 'X6',
+    title: 'Compare values from three sites (good for Parallel)',
+    url: 'https://example.com',
+    task: 'Answer three things and then compare: (1) the price of the most expensive book on the first page of books.toscrape.com, (2) the number of quotes tagged "humor" on the first page of quotes.toscrape.com/tag/humor/, (3) the main heading of httpbin.org/html. Then tell me whether the price, read as a number without the pound sign, is greater than 50.',
+    maxSeconds: 480,
+    check: async ({ answer, fetchText }) => {
+      const top = Math.max(...productsOf(await fetchText('https://books.toscrape.com/')).map(book => book.price));
+      const humor = quotesOf(await fetchText('https://quotes.toscrape.com/tag/humor/')).length;
+      const heading = decodeEntities(/<h1>([^<]+)<\/h1>/.exec(await fetchText('https://httpbin.org/html'))?.[1] ?? '');
+      const verdict = top > 50 ? /\b(yes|greater|more than|above|exceeds)\b/i : /\b(no|not greater|less|below|under)\b/i;
+      const ok = answer.includes(gbp(top)) && (answer.match(/\d+/g) ?? []).includes(String(humor)) && has(answer, heading) && verdict.test(answer);
+      return { pass: ok, detail: `expected ${gbp(top)}, ${humor}, "${heading}", greater than 50: ${top > 50}` };
+    },
+  },
+];
+
 export const TASKS = [
   ...CORE.map(task => ({ suite: 'core', kind: 'single', ...task })),
   ...COMPLEX.map(task => ({ suite: 'complex', kind: 'single', ...task })),
@@ -2059,5 +2164,6 @@ export const TASKS = [
   ...PERSONAL.map(task => ({ suite: 'personal', kind: 'single', ...task })),
   ...PANEL.map(task => ({ suite: 'panel', kind: 'single', ...task })),
   ...SWARM.map(task => ({ suite: 'swarm', kind: 'single', mode: 'auto', ...task })),
+  ...HARD.map(task => ({ suite: 'hard', kind: 'single', maxSteps: 60, maxInputTokens: 1_500_000, ...task })),
   ...RESEARCH.map(task => ({ suite: 'research', kind: 'single', mode: 'research', message: { autoStart: true, depth: 'quick' }, maxSeconds: 600, maxSteps: 200, maxInputTokens: 3_000_000, ...task })),
 ];

@@ -2,7 +2,7 @@
 // local fixtures, with Vertex AI credentials from your gcloud login. Nothing here runs in `pnpm test`.
 //
 //   pnpm -F chrome-extension e2e
-//   E2E_SUITE=core|complex|hitl|security|breadth|endurance|resilience|memory|files|vision|personal|swarm|research|all   E2E_MODE=normal|auto|swarm (default core)   E2E_ONLY=T1,C13   E2E_REPEAT=2   E2E_HEADLESS=1
+//   E2E_SUITE=core|complex|hitl|security|breadth|endurance|resilience|memory|files|vision|personal|swarm|research|hard|all   E2E_MODE=normal|auto|swarm (default core)   E2E_ONLY=T1,C13   E2E_REPEAT=2   E2E_HEADLESS=1
 //   E2E_MODEL=gemini-2.5-flash  E2E_PLANNER_MODEL=<model>  E2E_LOCATION=us-central1  E2E_PROJECT=<id>  CHROMIUM_PATH=/usr/bin/chromium
 //   E2E_MAX_INPUT_TOKENS=4000000 (whole run)   E2E_TASK_MAX_INPUT_TOKENS=400000
 //   E2E_UPDATE_BASELINE=1 (full run with no regression: rewrite e2e/baseline.json; subset run: merge its entries)
