@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import '@src/Options.css';
 import { withErrorBoundary, withSuspense } from '@extension/shared';
 import { t } from '@extension/i18n';
-import { FiSettings, FiCpu, FiShield, FiTrendingUp, FiHelpCircle, FiSliders, FiTerminal, FiActivity } from 'react-icons/fi';
+import { FiSettings, FiCpu, FiShield, FiHelpCircle, FiSliders } from 'react-icons/fi';
 import { GeneralSettings } from './components/GeneralSettings';
 import { ModelSettings } from './components/ModelSettings';
 import { FirewallSettings } from './components/FirewallSettings';
@@ -12,29 +12,36 @@ import { DeveloperSettings } from './components/DeveloperSettings';
 import { TraceDashboard } from './components/TraceDashboard';
 import { OptionsSidebar, OptionsBackground, OptionsHeader } from './components/Layout';
 
-export type TabTypes = 'general' | 'models' | 'firewall' | 'analytics' | 'traces' | 'advanced' | 'developer' | 'help';
+// Four places, named by what people come to change. Analytics, traces and developer options live under Advanced.
+export type TabTypes = 'models' | 'general' | 'firewall' | 'advanced' | 'help';
 
 export const TABS: { id: TabTypes; icon: React.ComponentType<{ className?: string; size?: number }>; label: string }[] = [
-  { id: 'general', icon: FiSettings, label: t('options_tabs_general') },
   { id: 'models', icon: FiCpu, label: t('options_tabs_models') },
-  { id: 'firewall', icon: FiShield, label: t('options_tabs_firewall') },
-  { id: 'analytics', icon: FiTrendingUp, label: 'Analytics' },
-  { id: 'traces', icon: FiActivity, label: t('options_tabs_traces') },
-  { id: 'advanced', icon: FiSliders, label: 'Advanced' },
-  { id: 'developer', icon: FiTerminal, label: 'Developer Options' },
+  { id: 'general', icon: FiSettings, label: t('options_tabs_general') },
+  { id: 'firewall', icon: FiShield, label: t('options_tabs_sites') },
+  { id: 'advanced', icon: FiSliders, label: t('options_tabs_advanced') },
   { id: 'help', icon: FiHelpCircle, label: t('options_tabs_help') },
 ];
 
 const SUBTITLES: Record<TabTypes, string> = {
-  general: 'Configure autonomous execution constraints, safety thresholds, and visual highlight protocols.',
-  models: 'Calibrate agent cognitive models, adjust parameters like temperature, and manage provider connections.',
-  firewall: 'Configure network permissions and restrict domains to secure the automation runtime.',
-  analytics: 'Monitor system telemetry, token usage, performance logs, and command execution metrics.',
-  traces: t('traces_subtitle'),
-  advanced: 'Tune low-level network limits, latency parameters, and experimental browser features.',
-  developer: 'Access sandbox bypass configurations, diagnostic logs, and verbose runtime debugging.',
-  help: 'Access documentation and user guides for WebGenie.'
+  models: t('options_sub_models'),
+  general: t('options_sub_general'),
+  firewall: t('options_sub_sites'),
+  advanced: t('options_sub_advanced'),
+  help: '',
 };
+
+/** Old addresses (#analytics, #traces, #developer) still open the tab that now holds them. */
+const tabFromHash = (hash: string): TabTypes | null =>
+  TABS.some(tab => tab.id === hash) ? (hash as TabTypes) : ['analytics', 'traces', 'developer'].includes(hash) ? 'advanced' : null;
+
+/** One part of Advanced, closed until opened, so the page shows four headings instead of every control at once. */
+const Fold = ({ title, children, isDarkMode }: { title: string; children: React.ReactNode; isDarkMode: boolean }) => (
+  <details className={`group rounded-2xl border ${isDarkMode ? 'border-white/10' : 'border-slate-200'}`}>
+    <summary className="cursor-pointer select-none px-6 py-4 font-sans text-[15px] font-semibold">{title}</summary>
+    <div className="px-2 pb-6">{children}</div>
+  </details>
+);
 
 /**
  * The Options component is the main entry point for the extension's configuration page.
@@ -43,8 +50,7 @@ const SUBTITLES: Record<TabTypes, string> = {
  */
 const Options = () => {
   const [activeTab, setActiveTab] = useState<TabTypes>(() => {
-    const hash = window.location.hash.replace('#', '') as TabTypes;
-    return TABS.some(t => t.id === hash) ? hash : 'models';
+    return tabFromHash(window.location.hash.replace('#', '')) ?? 'models';
   });
   const [isDarkMode, setIsDarkMode] = useState(true);
 
@@ -55,10 +61,8 @@ const Options = () => {
     darkModeMediaQuery.addEventListener('change', handleChange);
     
     const handleHashChange = () => {
-      const hash = window.location.hash.replace('#', '') as TabTypes;
-      if (TABS.some(t => t.id === hash)) {
-        setActiveTab(hash);
-      }
+      const tab = tabFromHash(window.location.hash.replace('#', ''));
+      if (tab) setActiveTab(tab);
     };
     window.addEventListener('hashchange', handleHashChange);
     
@@ -82,10 +86,15 @@ const Options = () => {
       case 'general': return <GeneralSettings isDarkMode={isDarkMode} />;
       case 'models': return <ModelSettings isDarkMode={isDarkMode} />;
       case 'firewall': return <FirewallSettings isDarkMode={isDarkMode} />;
-      case 'analytics': return <AnalyticsSettings isDarkMode={isDarkMode} />;
-      case 'traces': return <TraceDashboard isDarkMode={isDarkMode} />;
-      case 'advanced': return <AdvancedSettings isDarkMode={isDarkMode} />;
-      case 'developer': return <DeveloperSettings isDarkMode={isDarkMode} />;
+      case 'advanced':
+        return (
+          <div className="flex flex-col gap-4">
+            <Fold title={t('options_fold_tools')} isDarkMode={isDarkMode}><AdvancedSettings isDarkMode={isDarkMode} /></Fold>
+            <Fold title={t('options_fold_usage')} isDarkMode={isDarkMode}><AnalyticsSettings isDarkMode={isDarkMode} /></Fold>
+            <Fold title={t('options_fold_developer')} isDarkMode={isDarkMode}><DeveloperSettings isDarkMode={isDarkMode} /></Fold>
+            <Fold title={t('options_tabs_traces')} isDarkMode={isDarkMode}><TraceDashboard isDarkMode={isDarkMode} /></Fold>
+          </div>
+        );
       default: return null;
     }
   };

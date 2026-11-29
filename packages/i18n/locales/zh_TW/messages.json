@@ -1398,5 +1398,32 @@
   },
   "options_search_permissionDenied": {
     "message": "Chrome 未允許使用你的預設引擎搜尋，因此繼續使用內建搜尋。"
+  },
+  "options_tabs_sites": {
+    "message": "可使用的網站"
+  },
+  "options_tabs_advanced": {
+    "message": "進階"
+  },
+  "options_sub_models": {
+    "message": "連接 AI 服務，並選擇負責規劃與執行的模型。"
+  },
+  "options_sub_general": {
+    "message": "多久詢問你一次、能做多少，以及在哪裡搜尋。"
+  },
+  "options_sub_sites": {
+    "message": "選擇 WebGenie 可以使用或絕不可開啟的網站。"
+  },
+  "options_sub_advanced": {
+    "message": "額外工具、使用數據與開發者選項。大多數人不需要這些。"
+  },
+  "options_fold_tools": {
+    "message": "額外工具"
+  },
+  "options_fold_usage": {
+    "message": "使用情況與分析"
+  },
+  "options_fold_developer": {
+    "message": "開發者選項"
   }
 }

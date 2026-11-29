@@ -1398,5 +1398,32 @@
   },
   "options_search_permissionDenied": {
     "message": "O Chrome não permitiu pesquisar com seu mecanismo padrão, então a pesquisa integrada continua ativa."
+  },
+  "options_tabs_sites": {
+    "message": "Sites que pode usar"
+  },
+  "options_tabs_advanced": {
+    "message": "Avançado"
+  },
+  "options_sub_models": {
+    "message": "Conecte um serviço de IA e escolha qual modelo planeja e qual age."
+  },
+  "options_sub_general": {
+    "message": "Com que frequência pergunta, até onde vai e onde pesquisa."
+  },
+  "options_sub_sites": {
+    "message": "Escolha os sites que o WebGenie pode usar ou nunca deve abrir."
+  },
+  "options_sub_advanced": {
+    "message": "Ferramentas extras, números de uso e opções para desenvolvedores. A maioria das pessoas nunca precisa delas."
+  },
+  "options_fold_tools": {
+    "message": "Ferramentas extras"
+  },
+  "options_fold_usage": {
+    "message": "Uso e análises"
+  },
+  "options_fold_developer": {
+    "message": "Opções de desenvolvedor"
   }
 }

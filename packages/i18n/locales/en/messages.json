@@ -1398,5 +1398,32 @@
   },
   "options_search_permissionDenied": {
     "message": "Chrome did not allow searching with your default engine, so the built-in search stays on."
+  },
+  "options_tabs_sites": {
+    "message": "Sites it can use"
+  },
+  "options_tabs_advanced": {
+    "message": "Advanced"
+  },
+  "options_sub_models": {
+    "message": "Connect an AI service and choose which model plans and which one acts."
+  },
+  "options_sub_general": {
+    "message": "How often it asks you, how far it goes, and where it searches."
+  },
+  "options_sub_sites": {
+    "message": "Choose sites WebGenie may use, or must never open."
+  },
+  "options_sub_advanced": {
+    "message": "Extra tools, usage numbers and options for developers. Most people never need these."
+  },
+  "options_fold_tools": {
+    "message": "Extra tools"
+  },
+  "options_fold_usage": {
+    "message": "Usage and analytics"
+  },
+  "options_fold_developer": {
+    "message": "Developer options"
   }
 }
