@@ -1282,5 +1282,16 @@
   },
   "options_models_agents_fallback": {
     "message": "Modelo reserva (opcional). Se o serviço do modelo principal cair ou continuar recusando durante uma tarefa, o WebGenie passa a usar este pelo resto da tarefa."
+  },
+  "swarm_runsAsOne": {
+    "message": "Executando como um único agente: $REASON$.",
+    "placeholders": {
+      "reason": {
+        "content": "$1"
+      }
+    }
+  },
+  "swarm_checkingWithOne": {
+    "message": "Nem todas as partes puderam ser confirmadas, então um único agente fará a tarefa inteira para ter certeza."
   }
 }

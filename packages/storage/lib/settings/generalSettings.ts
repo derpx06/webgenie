@@ -11,6 +11,8 @@ export interface GeneralSettingsConfig {
    */
   dataDisclosureAcceptedAt: number | null;
   maxSteps: number;
+  /** Workers a split task may run at once (1-5): each uses the user's key and a browser tab. */
+  maxParallelWorkers: number;
   maxActionsPerStep: number;
   maxFailures: number;
   useVision: boolean;
@@ -57,6 +59,7 @@ export const DEFAULT_GENERAL_SETTINGS: GeneralSettingsConfig = {
   // 50, not 100: raising the cap bought almost nothing in the measured runs (11 of the 39 that hit a limit were still on
   // track), and the control only ever offered up to 100, so the shipped value now sits inside it.
   maxSteps: 50,
+  maxParallelWorkers: 3,
   maxActionsPerStep: 5,
   maxFailures: 3,
   // Selective: a screenshot only when the model asks for one or the task is stuck, and only for models that read images.

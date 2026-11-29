@@ -30,10 +30,16 @@ import {
   Orchestrator,
   createWorkerRunner,
   decomposeTask,
+  isSingleNode,
+  type AskFn,
   type ModelTier,
+  type PlanDag,
   type RunOutcome,
   type WorkerBrief,
 } from './agent/orchestration';
+import { invokeLLM } from './agent/agents/base';
+import { HumanMessage } from '@langchain/core/messages';
+import { Actors, EventType, ExecutionState, type AgentEvent } from './agent/event/types';
 import { keepAliveManager } from './services/keepAliveManager';
 import { scrubForDisplay } from './trace';
 import { createLogger } from './log';
@@ -168,6 +174,7 @@ function attachFiles(executor: Executor, files: unknown): void {
 
 /** Cancels the running task, if any, and waits until it has ended: one task drives the browser at a time. */
 async function stopRunningTask(): Promise<void> {
+  currentOrchestrator?.stop();
   const running = runningTask;
   if (!running) return;
   await currentExecutor?.cancel();
@@ -225,10 +232,68 @@ async function createAsk() {
   const model = agentModels[AgentNameEnum.Planner] ?? agentModels[AgentNameEnum.Navigator];
   if (!model || !providers[model.provider]) throw new Error(t('bg_setup_noApiKeys'));
   const llm = createChatModel(providers[model.provider], model, generalSettings);
+  const capabilities = getLlmCapabilities(providers[model.provider].type ?? model.provider, model.modelName);
+  // The one path every model call takes: time limits, hedging, rate-limit waits, the trace record and token counts.
   return async (prompt: string, signal?: AbortSignal): Promise<string> => {
-    const reply = await llm.invoke(prompt, { signal });
+    const reply = await invokeLLM(llm, [new HumanMessage(prompt)], {
+      component: 'orchestrator',
+      model: model.modelName,
+      provider: capabilities.provider,
+      timeoutMs: capabilities.callTimeoutMs,
+      hedge: capabilities.hedge,
+      signal,
+    });
     return typeof reply.content === 'string' ? reply.content : JSON.stringify(reply.content);
   };
+}
+
+/** The running split task's workers by part, so the panel's answers, pauses and steering reach them. */
+const swarmWorkers = new Map<string, { executor: Executor; label: string }>();
+/** Worker questions are shown one at a time: the part whose question is on screen, and the ones waiting behind it. */
+let askingPart: string | null = null;
+const askQueue: { partId: string; event: Record<string, unknown> }[] = [];
+
+/** An agent event as a plain object, safe to post over the port. */
+function plainEvent(event: AgentEvent, details?: string) {
+  return {
+    actor: event.actor,
+    state: event.state,
+    data: details === undefined ? event.data : { ...event.data, details },
+    timestamp: event.timestamp,
+    type: event.type,
+    screenshot: event.screenshot,
+  };
+}
+
+/** A run-level event in the shape the panel already shows for a single task (start, answer, failure, cancel). */
+function runEvent(taskId: string, state: ExecutionState, details: string) {
+  return { actor: Actors.SYSTEM, state, data: { taskId, step: 0, maxSteps: 0, details }, timestamp: Date.now(), type: EventType.EXECUTION };
+}
+
+function showNextQuestion(): void {
+  if (askingPart) return;
+  const next = askQueue.shift();
+  if (!next) return;
+  askingPart = next.partId;
+  currentPort?.postMessage(next.event);
+}
+
+/** One worker event: progress becomes a part row in the panel; a question joins the queue, labelled with its part. */
+function forwardWorkerEvent(brief: WorkerBrief, label: string, event: AgentEvent): void {
+  if (event.state === ExecutionState.ACT_ASK_HUMAN) {
+    askQueue.push({ partId: brief.nodeId, event: plainEvent(event, `${label}: ${event.data.details ?? ''}`) });
+    showNextQuestion();
+    return;
+  }
+  // A worker that ended takes its unanswered question with it.
+  if (event.state === ExecutionState.TASK_OK || event.state === ExecutionState.TASK_FAIL || event.state === ExecutionState.TASK_CANCEL || event.state === ExecutionState.TASK_PAUSE) {
+    for (let i = askQueue.length - 1; i >= 0; i--) if (askQueue[i].partId === brief.nodeId) askQueue.splice(i, 1);
+    if (askingPart === brief.nodeId) {
+      askingPart = null;
+      showNextQuestion();
+    }
+  }
+  currentPort?.postMessage({ type: 'swarm_event', runId: brief.runId, partId: brief.nodeId, partLabel: label, event: plainEvent(event) });
 }
 
 /**
@@ -237,13 +302,22 @@ async function createAsk() {
  * claims against the run's blackboard at the end. A task that does not split runs as one worker, exactly as `new_task`
  * runs it. Everything is in this one service worker: the isolation is per tab and per namespace, nothing more.
  */
-async function makeOrchestrator(concurrency?: number) {
+async function makeOrchestrator(concurrency?: number, labels: Record<string, string> = {}) {
   const ask = await createAsk();
+  const labelOf = (brief: WorkerBrief) => labels[brief.nodeId] ?? brief.nodeId;
   const runner = createWorkerRunner({
     openWorkspace: async (brief: WorkerBrief) => {
-      // A BrowserContext of its own: one current tab per worker, one debugger session per tab.
-      const workerBrowser = new BrowserContext({}, browserAdapter, storageProvider);
+      // A BrowserContext of its own: one current tab per worker, one debugger session per tab. The firewall applies
+      // before the first tab opens, not only once the executor is set up.
+      const firewall = await firewallStore.getFirewall();
+      const workerBrowser = new BrowserContext(
+        firewall.enabled ? { allowedUrls: firewall.allowList, deniedUrls: firewall.denyList } : {},
+        browserAdapter,
+        storageProvider,
+      );
       const page = await workerBrowser.openTab(brief.startUrl ?? 'about:blank');
+      // Into the run's tab group, so the user sees every worker's tab together.
+      if (page.tabId !== null) await tabOrchestrator.updateActiveTab(page.tabId).catch(() => {});
       return {
         browserContext: workerBrowser,
         tabId: page.tabId,
@@ -259,6 +333,11 @@ async function makeOrchestrator(concurrency?: number) {
         useVision: brief.useVision,
         tier: brief.model,
       }),
+    onExecutor: (brief, executor) => {
+      if (executor) swarmWorkers.set(brief.nodeId, { executor, label: labelOf(brief) });
+      else swarmWorkers.delete(brief.nodeId);
+    },
+    onEvent: (brief, event) => forwardWorkerEvent(brief, labelOf(brief), event),
   });
 
   const orchestrator = new Orchestrator({
@@ -278,30 +357,62 @@ async function driveRun(orchestrator: Orchestrator, start: () => Promise<RunOutc
   try {
     const outcome = await start();
     currentPort?.postMessage({ type: 'orchestration_done', outcome });
+    swarmWorkers.clear();
   } finally {
     if (currentOrchestrator === orchestrator) currentOrchestrator = null;
     await keepAliveManager.stopKeepAlive().catch(() => {});
   }
 }
 
-async function runOrchestratedTask(
-  task: string,
-  runId: string,
-  tabId: number,
-  options: { concurrency?: number; budgetTokens?: number } = {},
-): Promise<void> {
+/** A part's label as the panel shows it: "Part 2 · booking.com". */
+function partLabels(dag: PlanDag): Record<string, string> {
+  return Object.fromEntries(
+    dag.nodes.map((node, i) => {
+      const host = node.startUrl ? (() => { try { return new URL(node.startUrl).hostname.replace(/^www\./, ''); } catch { return ''; } })() : '';
+      return [node.id, `Part ${i + 1}${host ? ` · ${host}` : ''}`];
+    }),
+  );
+}
+
+/**
+ * A task in Auto or Swarm mode. One call decides whether it splits; anything short of clearly independent parts on
+ * different sites runs as the ordinary single agent in the user's tab, and so does a run whose parts did not all finish
+ * or could not be confirmed. Returns false when the task should run as a single agent instead.
+ */
+async function runSplitTask(task: string, runId: string, tabId: number, explicit: boolean): Promise<boolean> {
   const generalSettings = await generalSettingsStore.getSettings();
-  const { orchestrator, ask } = await makeOrchestrator(options.concurrency);
+  let ask: AskFn;
+  try {
+    ask = await createAsk();
+  } catch {
+    return false;
+  }
   const startUrl = (await chrome.tabs.get(tabId).catch(() => null))?.url || undefined;
-  const dag = await decomposeTask({
-    runId,
-    task,
-    ask,
-    startUrl,
-    steps: generalSettings.maxSteps,
-    budgetTokens: options.budgetTokens ?? DEFAULT_RUN_BUDGET_TOKENS,
-  });
-  await driveRun(orchestrator, () => orchestrator.run(dag));
+  const dag = await decomposeTask({ runId, task, ask, startUrl, steps: generalSettings.maxSteps, budgetTokens: DEFAULT_RUN_BUDGET_TOKENS });
+  if (dag.splitRefused || isSingleNode(dag)) {
+    if (explicit) currentPort?.postMessage({ type: 'swarm_note', runId, note: t('swarm_runsAsOne', [dag.splitRefused ?? '']) });
+    return false;
+  }
+  const labels = partLabels(dag);
+  const workers = Math.max(1, Math.min(5, generalSettings.maxParallelWorkers ?? 3));
+  const { orchestrator } = await makeOrchestrator(workers, labels);
+  currentPort?.postMessage({ type: 'swarm_plan', runId, parts: dag.nodes.map(node => ({ id: node.id, label: labels[node.id], goal: node.goal })) });
+  await tabOrchestrator.beginTask(runId, task, generalSettings, tabId);
+  askingPart = null;
+  askQueue.length = 0;
+  let outcome: RunOutcome | null = null;
+  await driveRun(orchestrator, async () => (outcome = await orchestrator.run(dag)));
+  const result = outcome as RunOutcome | null;
+  if (!result || result.status === 'stopped') {
+    currentPort?.postMessage(runEvent(runId, ExecutionState.TASK_CANCEL, t('exec_task_cancel')));
+    return true;
+  }
+  if (result.needsSingleAgent) {
+    currentPort?.postMessage({ type: 'swarm_note', runId, note: t('swarm_checkingWithOne') });
+    return false;
+  }
+  currentPort?.postMessage(runEvent(runId, ExecutionState.TASK_OK, result.answer));
+  return true;
 }
 
 /** Picks a checkpointed run back up: the plan, the blackboard and every finished part come back, the rest runs again. */
@@ -510,8 +621,11 @@ chrome.runtime.onConnect.addListener(port => {
             if (!message.tabId) return port.postMessage({ type: 'error', error: t('bg_errors_noTabId') });
 
             if (!(await disclosureAccepted())) return port.postMessage({ type: 'error', error: t('bg_errors_disclosureRequired') });
-            logger.info('new_task', message.tabId, message.task);
+            logger.info('new_task', message.tabId, message.task, message.mode ?? 'normal');
             await stopRunningTask();
+            if ((message.mode === 'swarm' || message.mode === 'auto') && !currentOrchestrator) {
+              if (await runSplitTask(message.task, message.taskId, message.tabId, message.mode === 'swarm')) break;
+            }
             browserContext.updateCurrentTabId(message.tabId);
             const executor = await setupExecutor(message.taskId, message.task, browserContext);
             attachFiles(executor, message.files);
@@ -550,6 +664,10 @@ chrome.runtime.onConnect.addListener(port => {
 
           case 'steer_task': {
             if (!message.task) return port.postMessage({ type: 'error', error: t('bg_cmd_followUpTask_noTask') });
+            if (swarmWorkers.size > 0) {
+              for (const { executor } of swarmWorkers.values()) executor.steer(message.task);
+              break;
+            }
             // Only a task that is running can be steered; otherwise the panel treats the message as a follow-up.
             if (!currentExecutor || !runningTask) return port.postMessage({ type: 'error', error: 'No task is running to steer.' });
             logger.info('steer_task', message.task);
@@ -561,12 +679,10 @@ chrome.runtime.onConnect.addListener(port => {
             if (!message.task) return port.postMessage({ type: 'error', error: t('bg_cmd_newTask_noTask') });
             if (!message.tabId) return port.postMessage({ type: 'error', error: t('bg_errors_noTabId') });
 
+            if (!(await disclosureAccepted())) return port.postMessage({ type: 'error', error: t('bg_errors_disclosureRequired') });
             logger.info('parallel_task', message.tabId, message.task);
             await stopRunningTask();
-            await runOrchestratedTask(message.task, message.taskId ?? `run_${Date.now()}`, message.tabId, {
-              concurrency: message.concurrency,
-              budgetTokens: message.budgetTokens,
-            });
+            await runSplitTask(message.task, message.taskId ?? `run_${Date.now()}`, message.tabId, true);
             break;
           }
 
@@ -590,12 +706,20 @@ chrome.runtime.onConnect.addListener(port => {
           }
 
           case 'resume_task': {
+            if (swarmWorkers.size > 0) {
+              for (const { executor } of swarmWorkers.values()) await executor.resume();
+              return port.postMessage({ type: 'success' });
+            }
             if (!currentExecutor) return port.postMessage({ type: 'error', error: t('bg_cmd_resumeTask_noTask') });
             await currentExecutor.resume();
             return port.postMessage({ type: 'success' });
           }
 
           case 'pause_task': {
+            if (swarmWorkers.size > 0) {
+              for (const { executor } of swarmWorkers.values()) await executor.pause();
+              return port.postMessage({ type: 'success' });
+            }
             if (!currentExecutor) return port.postMessage({ type: 'error', error: t('bg_errors_noRunningTask') });
             await currentExecutor.pause();
             return port.postMessage({ type: 'success' });
@@ -603,6 +727,15 @@ chrome.runtime.onConnect.addListener(port => {
 
           case 'human_response': {
             const secrets = Array.isArray(message.secrets) ? message.secrets : [];
+            // A split task's question goes back to the part that asked it; the next part's question is shown after.
+            if (askingPart && swarmWorkers.has(askingPart)) {
+              const worker = swarmWorkers.get(askingPart)!;
+              askingPart = null;
+              attachFiles(worker.executor, message.files);
+              await worker.executor.submitHumanResponse(message.response, secrets);
+              showNextQuestion();
+              return port.postMessage({ type: 'success' });
+            }
             if (currentExecutor && runningTask && !currentExecutor.getContext().stopped) {
               attachFiles(currentExecutor, message.files);
               await currentExecutor.submitHumanResponse(message.response, secrets);

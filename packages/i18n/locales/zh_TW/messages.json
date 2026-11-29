@@ -1282,5 +1282,16 @@
   },
   "options_models_agents_fallback": {
     "message": "備用模型（選用）。若主要模型的服務在任務中斷線或持續拒絕，WebGenie 會在該任務剩餘部分改用此模型。"
+  },
+  "swarm_runsAsOne": {
+    "message": "以單一代理執行：$REASON$。",
+    "placeholders": {
+      "reason": {
+        "content": "$1"
+      }
+    }
+  },
+  "swarm_checkingWithOne": {
+    "message": "部分結果無法全部確認，因此改由單一代理完成整個任務以確保正確。"
   }
 }

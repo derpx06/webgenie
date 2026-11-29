@@ -1282,5 +1282,16 @@
   },
   "options_models_agents_fallback": {
     "message": "Backup model (optional). If the main model's service is down or keeps refusing during a task, WebGenie switches to this one for the rest of the task."
+  },
+  "swarm_runsAsOne": {
+    "message": "Running this as one agent: $REASON$.",
+    "placeholders": {
+      "reason": {
+        "content": "$1"
+      }
+    }
+  },
+  "swarm_checkingWithOne": {
+    "message": "The parts could not all be confirmed, so one agent is doing the whole task to be sure."
   }
 }
