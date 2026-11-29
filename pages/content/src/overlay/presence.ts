@@ -18,7 +18,6 @@ import {
   caretTrack,
   chipPlacement,
   arcPath,
-  clampPoint,
   exactPoint,
   haloBox,
   motion,
@@ -29,8 +28,6 @@ import {
   TRAVEL_EASING,
   travelMotion,
   truncateGoal,
-  typingCursorPoint,
-  typingSweep,
 } from './core';
 import type { ActionKind, Point, Rect, WorkflowStage } from './core';
 
@@ -626,7 +623,7 @@ export class Presence {
     if (rect) this.showHalo(rect, track ? TRAVEL_MS + TYPE_MS : 520);
     // A click is pressed when the gesture reaches the element (aimAt), at the point it really clicks. An action the
     // page refuses sends no pointer, so the cursor never presses something that was not clicked.
-    if (track) this.type(track);
+    if (track) this.type();
 
     // Back to a slow breath once the action has had its moment, so a thinking agent still looks alive.
     const rest = track ? TRAVEL_MS + TYPE_MS + 220 : 900;
@@ -653,10 +650,10 @@ export class Presence {
     if (!track) return;
     if (this.typeTimer) clearTimeout(this.typeTimer);
     this.typeTimer = null;
-    if (!at) return this.type(track);
+    if (!at) return this.type();
     this.typeTimer = setTimeout(() => {
       this.typeTimer = null;
-      this.type(track);
+      this.type();
     }, FAST);
   }
 
@@ -805,7 +802,7 @@ export class Presence {
    * is typed and carries its own caret. The overlay adds nothing that imitates it: the pointer rests at the head of
    * the field, where the halo already is, and stays there while the text appears.
    */
-  private type(_track: ReturnType<typeof caretTrack>): void {
+  private type(): void {
     this.caret.classList.remove('on');
     this.caret.style.opacity = '0';
   }
