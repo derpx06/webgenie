@@ -792,7 +792,7 @@ export class Executor {
       } else if (step >= allowedMaxSteps) {
         logger.error('❌ Task failed: Max steps reached');
         await this.demoteSiteSkill();
-        await this.context.emitEvent(Actors.SYSTEM, ExecutionState.TASK_FAIL, t('exec_errors_maxStepsReached'));
+        await this.context.emitEvent(Actors.SYSTEM, ExecutionState.TASK_FAIL, await this.withLastAnswer(t('exec_errors_maxStepsReached'), 'the step limit is reached'));
         await this.saveCheckpoint(taskText, 'failed');
 
         // Track task failure with specific error category

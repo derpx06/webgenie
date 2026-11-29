@@ -1651,6 +1651,21 @@ describe('A goal planned again without progress', () => {
     expect(textOf(planners[6].messages)).toContain('The task is stopping now');
   });
 
+  it('reports the best answer so far when the step limit ends the task', async () => {
+    const fields = { ...page, elements: ['Name', 'Place'].map(label => ({ tag: 'input', attributes: { 'aria-label': label } })) };
+    const h = createHarness({
+      task,
+      pages: [fields],
+      planner: [same, planDone('The page names the bridge but not its opening date.')],
+      navigator: [typeText(0, 'bridge'), typeText(1, 'river')],
+      extraArgs: { agentOptions: { maxSteps: 2 } },
+    });
+    await settle(h.executor.execute());
+    expect(h.last().state).toBe(ExecutionState.TASK_FAIL);
+    expect(h.last().data.details).toMatch(/^The page names the bridge but not its opening date\.\n\nexec_errors_maxStepsReached/);
+    expect(textOf(h.llm.requestsFor('planner').at(-1)!.messages)).toContain('the step limit is reached');
+  });
+
   it('ends with the bare failure when the last planner call fails', async () => {
     const h = createHarness({ task, pages: [page], planner: [same, same, same, same, same, same], navigator: [gaveUp, gaveUp, gaveUp] });
     await settle(h.executor.execute());
