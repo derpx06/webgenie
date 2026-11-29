@@ -151,6 +151,8 @@ export class Executor {
   private unseenGiveUpRefused = false;
   private coverageRefused = false;
   private unavailableRefused = false;
+  /** A research answer resting on one site was sent back once for a second source. */
+  private secondSourceRefused = false;
   /** A done whose answer did not carry what the task asked for was sent back once; once per task. */
   private answerGapRefused = false;
   /** A completion whose claims nothing in the task backed with page evidence was sent back once. */
@@ -257,6 +259,7 @@ export class Executor {
     this.unseenGiveUpRefused = false;
     this.coverageRefused = false;
     this.unavailableRefused = false;
+    this.secondSourceRefused = false;
     this.answerGapRefused = false;
     this.unevidencedRefused = false;
     this.context.assertions = [];
@@ -305,6 +308,15 @@ export class Executor {
     if (!this.unseenGiveUpRefused && givesUpUnseen(context, answer)) {
       this.unseenGiveUpRefused = true;
       return this.refuseCompletion(planOutput, 'Not done: no step has been taken on the page yet, so nothing shows the task cannot be done here. Plan a first step that looks at what the site offers for the task (its search, filters, menus or links), and finish only when the page shows it cannot be done.');
+    }
+    // Research rests on more than one site: a worker that saved facts from one site only is sent back once for a second,
+    // independent source (live RS1 answered rightly from one page, and its report cited only that).
+    if (context.options.research && !this.secondSourceRefused) {
+      const sites = new Set(context.findings.map(line => /(https?:\/\/[^/\s]+)\S*$/.exec(line)?.[1]).filter(Boolean));
+      if (sites.size === 1) {
+        this.secondSourceRefused = true;
+        return this.refuseCompletion(planOutput, 'Not done: every saved finding comes from one site. Confirm the facts on a second, independent site (search_web, then read another source) and save them there with quote; if no other site has them, say so in the answer.');
+      }
     }
     // An answer quoting "Clicked button with index 2" reports what the agent did, not what the page shows. Two refusals
     // at most: a model that keeps quoting it should not burn the task's time limit.

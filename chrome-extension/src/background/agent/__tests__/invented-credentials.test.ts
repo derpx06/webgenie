@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('webextension-polyfill', () => ({}));
 vi.mock('@extension/i18n', () => ({ t: (key: string) => key }));
 
-import { createHarness, done, plan, planDone, settle, stubChrome, textOf, typeText } from './fakes';
+import { call, createHarness, done, plan, planDone, settle, stubChrome, textOf, typeText } from './fakes';
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -48,5 +48,19 @@ describe('a password field', () => {
   it('takes a password the page itself shows', async () => {
     const { typed } = await typePassword('Log in with the password shown on this page', 'SuperSecretPassword!', ['Use SuperSecretPassword! for the password']);
     expect(typed).toEqual([{ type: 'input', index: 0, text: 'SuperSecretPassword!' }]);
+  });
+});
+
+describe('a research answer from one site', () => {
+  it('is sent back once for a second, independent source', async () => {
+    const h = createHarness({
+      task: 'Who wrote the novel?',
+      pages: [{ url: 'https://books.test/novel', title: 'Novel', text: ['It was written by Jane Austen'] }],
+      planner: [plan(), planDone('Jane Austen'), planDone('Jane Austen'), planDone('Jane Austen')],
+      navigator: [[call('save_findings', { text: 'Author: Jane Austen', quote: 'It was written by Jane Austen' })], done('Jane Austen')],
+      extraArgs: { agentOptions: { research: true } },
+    });
+    await settle(h.executor.execute());
+    expect(textOf(h.llm.requests.map(request => request.messages).flat())).toContain('every saved finding comes from one site');
   });
 });
