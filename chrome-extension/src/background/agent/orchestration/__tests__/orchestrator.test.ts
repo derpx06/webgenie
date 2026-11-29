@@ -138,6 +138,8 @@ function harness() {
   const asked: string[] = [];
   const ask = async (prompt: string) => {
     asked.push(prompt);
+    // The writer call: the combined answer is the parts' answers joined, so tests can read every value in it.
+    if (prompt.includes('Write the final answer')) return [...prompt.matchAll(/^  (.+)$/gm)].map(match => match[1]).join('; ');
     const ids = [...prompt.matchAll(/^- ([a-z]): /gm)].map(match => match[1]);
     return JSON.stringify({
       verdicts: ids.map(id => ({ nodeId: id, holds: true, reason: `the evidence shows ${id}` })),
@@ -224,10 +226,13 @@ describe('Orchestrator', () => {
 
     // The check is its own call, made after the run, over the blackboard's evidence.
     expect(outcome.verification?.passed).toBe(true);
-    expect(h.asked).toHaveLength(1);
+    // Then one writer call combines the parts' answers into the answer to the user's request.
+    expect(h.asked).toHaveLength(2);
     expect(h.asked[0]).toContain('value of a');
     expect(h.asked[0]).toContain('You did not do it');
+    expect(h.asked[1]).toContain('Request: Read four pages and report the four values together');
     expect(outcome.answer).toContain('value of c');
+    expect(outcome.needsSingleAgent).toBe(false);
   }, 60_000);
 
   it('re-dispatches the worker whose claim the verifier refuses', async () => {
@@ -244,7 +249,8 @@ describe('Orchestrator', () => {
     let round = 0;
     const orchestrator = h.orchestrator({
       concurrency: 2,
-      ask: async () => {
+      ask: async prompt => {
+        if (prompt.includes('Write the final answer')) return 'value of a; value of b';
         round += 1;
         // The first check refuses b; after it runs again with an answer that is in the evidence, it holds.
         return JSON.stringify({
@@ -313,5 +319,9 @@ describe('Orchestrator', () => {
     expect(outcome.nodes.b.status).toBe('skipped');
     expect(outcome.nodes.b.notes.join(' ')).toContain('depends on');
     expect(h.starts.b ?? 0).toBe(0);
+    // The parts did not all finish: the caller runs the single agent on the whole task instead.
+    expect(outcome.needsSingleAgent).toBe(true);
+    // Each retry ran under a fresh task id, so it could not reload the failed attempt's transcript.
+    expect(h.briefs.filter(brief => brief.nodeId === 'a').map(workerTaskId).slice(0, 3)).toEqual(['run-blocked:a', 'run-blocked:a:a2', 'run-blocked:a:a3']);
   }, 60_000);
 });

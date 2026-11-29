@@ -25,11 +25,16 @@ export function decomposePrompt(task: string, startUrl?: string): string {
     '- mode is "serial" for a part that must have the browser to itself (signing in, anything that buys or changes an',
     '  account, anything that depends on where the other parts left the page) and "parallel-safe" otherwise.',
     '- If the task is one line of work, or the parts would each need the others\' state, answer with a single part.',
+    '- Each goal must stand on its own: copy every constraint, value, name, date and unit from the task that applies to',
+    '  that part word for word, because the worker sees only its own goal.',
+    '- site is the website the part works on (a host like "booking.com"), or "" if it has to search for one.',
+    '- independent is true only when no part changes what another part sees and no two parts need the same site\'s',
+    '  sign-in, cart or form. confidence (0 to 1) is how sure you are the split loses nothing against doing it in order.',
     `- At most ${MAX_PLAN_NODES} parts.`,
     '',
     'Answer with JSON only:',
-    '{"parts":[{"id":"a","goal":"<what this part does>","mode":"parallel-safe","dependsOn":[],',
-    '  "successCriteria":"<how to tell it is done>","steps":<a step budget, 5-40>}]}',
+    '{"independent":true,"confidence":0.9,"parts":[{"id":"a","goal":"<what this part does>","site":"<host or empty>",',
+    '  "mode":"parallel-safe","dependsOn":[],"successCriteria":"<how to tell it is done>","steps":<a step budget, 5-40>}]}',
   ]
     .filter(Boolean)
     .join('\n');
@@ -43,18 +48,49 @@ interface RawPart {
   successCriteria?: unknown;
   steps?: unknown;
   startUrl?: unknown;
+  site?: unknown;
 }
 
-function parseParts(text: string): RawPart[] | null {
+interface RawPlan {
+  parts: RawPart[];
+  independent: boolean;
+  confidence: number;
+}
+
+function parsePlan(text: string): RawPlan | null {
   const start = text.indexOf('{');
   const end = text.lastIndexOf('}');
   if (start < 0 || end <= start) return null;
   try {
-    const parsed = JSON.parse(text.slice(start, end + 1)) as { parts?: unknown };
-    return Array.isArray(parsed.parts) ? (parsed.parts as RawPart[]) : null;
+    const parsed = JSON.parse(text.slice(start, end + 1)) as { parts?: unknown; independent?: unknown; confidence?: unknown };
+    if (!Array.isArray(parsed.parts)) return null;
+    return {
+      parts: parsed.parts as RawPart[],
+      independent: parsed.independent === true,
+      confidence: typeof parsed.confidence === 'number' ? parsed.confidence : 0,
+    };
   } catch {
     return null;
   }
+}
+
+/** The lowest confidence at which a split is taken; below it the task runs as one agent, which never loses accuracy to a split. */
+export const MIN_SPLIT_CONFIDENCE = 0.8;
+
+/**
+ * Why a plan should not run as parallel parts, or null when it should. Parallel agents lose 39-70% on work done in order
+ * (Google/MIT, 2025), so anything short of clearly independent parts on different sites runs as one agent.
+ */
+export function refuseSplit(plan: RawPlan): string | null {
+  if (plan.parts.length < 2) return 'the task is one line of work';
+  if (!plan.independent) return 'the parts depend on each other';
+  if (plan.confidence < MIN_SPLIT_CONFIDENCE) return `the split is not certain enough (${plan.confidence})`;
+  const parallelSites = plan.parts
+    .filter(part => part.mode !== 'serial' && (!Array.isArray(part.dependsOn) || part.dependsOn.length === 0))
+    .map(part => (typeof part.site === 'string' ? part.site.trim().toLowerCase().replace(/^www\./, '') : ''))
+    .filter(Boolean);
+  if (new Set(parallelSites).size < parallelSites.length) return 'two parts would work on the same site at once';
+  return null;
 }
 
 /** A model's answer as a plan, or null when it is not one this layer can run. */
@@ -101,21 +137,27 @@ export async function decomposeTask(params: {
   startUrl?: string;
   steps?: number;
   signal?: AbortSignal;
-}): Promise<PlanDag> {
-  const fallback = () =>
-    singleNodeDag(params.runId, params.task, {
-      budgetTokens: params.budgetTokens ?? DEFAULT_RUN_BUDGET_TOKENS,
-      startUrl: params.startUrl,
-      steps: params.steps,
-    });
+}): Promise<PlanDag & { splitRefused?: string }> {
+  const fallback = (why: string) => {
+    logger.info(`the task was not split: ${why}`);
+    return {
+      ...singleNodeDag(params.runId, params.task, {
+        budgetTokens: params.budgetTokens ?? DEFAULT_RUN_BUDGET_TOKENS,
+        startUrl: params.startUrl,
+        steps: params.steps,
+      }),
+      splitRefused: why,
+    };
+  };
   let answer: string;
   try {
     answer = await params.ask(decomposePrompt(params.task, params.startUrl), params.signal);
   } catch (error) {
-    logger.warning(`the task was not split: ${error instanceof Error ? error.message : String(error)}`);
-    return fallback();
+    return fallback(`the split call failed: ${error instanceof Error ? error.message : String(error)}`);
   }
-  const parts = parseParts(answer);
-  if (!parts) return fallback();
-  return dagFromParts(params.runId, params.task, parts, { budgetTokens: params.budgetTokens, startUrl: params.startUrl }) ?? fallback();
+  const plan = parsePlan(answer);
+  if (!plan) return fallback('the split call gave no usable plan');
+  const refused = refuseSplit(plan);
+  if (refused) return fallback(refused);
+  return dagFromParts(params.runId, params.task, plan.parts, { budgetTokens: params.budgetTokens, startUrl: params.startUrl }) ?? fallback('the plan was not valid');
 }

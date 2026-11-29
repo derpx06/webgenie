@@ -17,7 +17,7 @@ import {
   topologicalOrder,
   validateDag,
 } from '../dag';
-import { dagFromParts, decomposeTask, MAX_PLAN_NODES } from '../decompose';
+import { dagFromParts, decomposePrompt, decomposeTask, MAX_PLAN_NODES } from '../decompose';
 import { CostGovernor } from '../governor';
 import { resolveConcurrency, runSupervised } from '../pool';
 import { Supervisor } from '../supervisor';
@@ -229,6 +229,20 @@ describe('cost governor', () => {
 });
 
 describe('supervisor', () => {
+  it('does not call a worker waiting for the user stuck', () => {
+    let now = 1_000;
+    const supervisor = new Supervisor({ stuckMs: 500 }, () => now);
+    supervisor.started('a');
+    supervisor.waiting('a', true);
+    now += 10_000;
+    expect(supervisor.killReason('a', 10_000)).toBeNull();
+    supervisor.waiting('a', false);
+    now += 499;
+    expect(supervisor.killReason('a', 10_000)).toBeNull();
+    now += 1;
+    expect(supervisor.killReason('a', 10_000)).toBe('stuck');
+  });
+
   it('kills a worker that stopped making progress', () => {
     let now = 1_000;
     const supervisor = new Supervisor({ stuckMs: 500 }, () => now);
@@ -311,7 +325,8 @@ describe('worker pool', () => {
         10_000,
         { pollMs: 100 },
       );
-      await vi.advanceTimersByTimeAsync(1_500);
+      // A worker that ignores its abort is given ten seconds to clean up, then abandoned.
+      await vi.advanceTimersByTimeAsync(11_500);
       expect(await hang).toEqual({ killed: 'stuck' });
       expect(aborted).toBe(true);
     } finally {
@@ -450,9 +465,26 @@ describe('decomposition', () => {
     const split = await decomposeTask({
       runId: 'run-1',
       task: 'compare two shops',
-      ask: async () => '{"parts":[{"id":"a","goal":"read A"},{"id":"b","goal":"read B"}]}',
+      ask: async () => '{"independent":true,"confidence":0.9,"parts":[{"id":"a","goal":"read A","site":"a.test"},{"id":"b","goal":"read B","site":"b.test"}]}',
     });
     expect(split.nodes).toHaveLength(2);
+    expect(split.splitRefused).toBeUndefined();
+  });
+
+  it('runs as one agent unless the parts are independent, on different sites and the split is certain', async () => {
+    const parts = (siteB: string) => `[{"id":"a","goal":"read A","site":"a.test"},{"id":"b","goal":"read B","site":"${siteB}"}]`;
+    const plan = async (json: string) => decomposeTask({ runId: 'run-1', task: 'compare two shops', ask: async () => json });
+    const dependent = await plan(`{"independent":false,"confidence":0.95,"parts":${parts('b.test')}}`);
+    expect(isSingleNode(dependent)).toBe(true);
+    expect(dependent.splitRefused).toBe('the parts depend on each other');
+    expect(dependent.nodes[0].goal).toBe('compare two shops');
+    expect((await plan(`{"independent":true,"confidence":0.6,"parts":${parts('b.test')}}`)).splitRefused).toMatch(/not certain enough/);
+    expect((await plan(`{"independent":true,"confidence":0.9,"parts":${parts('www.A.test')}}`)).splitRefused).toBe('two parts would work on the same site at once');
+    expect((await plan('{"parts":[{"id":"a","goal":"read A"},{"id":"b","goal":"read B"}]}')).splitRefused).toBe('the parts depend on each other');
+  });
+
+  it('tells the split call to copy every constraint into each part', () => {
+    expect(decomposePrompt('Find 2-bedroom flats under $2000 in Austin and in Denver')).toContain('word for word');
   });
 });
 

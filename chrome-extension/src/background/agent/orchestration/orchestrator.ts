@@ -133,6 +133,7 @@ export class Orchestrator {
         policy,
         model: state.escalated ? 'strong' : policy.model,
       });
+      brief.attempt = state.attempts;
       this.emit({ kind: 'node.start', runId: dag.runId, nodeId: node.id, detail: `attempt ${state.attempts}` });
       record({ level: 'info', kind: 'span', component: 'Orchestrator', msg: 'node.start', data: { runId: dag.runId, nodeId: node.id, attempt: state.attempts, model: brief.model, vision: brief.useVision } });
 
@@ -252,11 +253,43 @@ export class Orchestrator {
     const refuted = verification !== undefined && !verification.passed && !verification.inconclusive;
     const finished = Object.values(states).every(state => state.status === 'done') && !refuted;
     const status: RunCheckpoint['status'] = this.stopping.signal.aborted ? 'stopped' : finished ? 'completed' : 'failed';
-    const answer = this.answerOf(dag, states);
+    const stopped = this.stopping.signal.aborted;
+    // Parts that did not all finish, or whose claims could not be confirmed, are not given as the answer: the caller runs
+    // the single agent once on the whole task. A split must never be less accurate than not splitting.
+    const needsSingleAgent = !isSingleNode(dag) && !stopped && (!finished || verification?.inconclusive === true);
+    const answer = finished && !isSingleNode(dag) ? await this.synthesize(dag, states) : this.answerOf(dag, states);
     await save(status, verification);
     this.emit({ kind: 'run.end', runId: dag.runId, detail: `${status}, ${governor.spentTokens} tokens` });
     logger.info(`run ${dag.runId} ${status} after ${governor.spentTokens} uncached input tokens`);
-    return { runId: dag.runId, status, answer, nodes: states, spentTokens: governor.spentTokens, verification };
+    return { runId: dag.runId, status, answer, nodes: states, spentTokens: governor.spentTokens, verification, needsSingleAgent };
+  }
+
+  /**
+   * One writer call over the parts' answers: the answer to the user's request, in their words, from what the parts found
+   * and nothing else. Writing in one pass, not part by part, is what keeps a report coherent (LangChain open_deep_research
+   * found parallel writing gave disjointed reports). Any failure falls back to the parts' answers in plan order.
+   */
+  private async synthesize(dag: PlanDag, states: Record<string, NodeState>): Promise<string> {
+    const joined = this.answerOf(dag, states);
+    if (!this.deps.ask) return joined;
+    const prompt = [
+      'Several workers each did one part of the user\'s request. Write the final answer to the request from their answers.',
+      `Request: ${dag.task}`,
+      '',
+      'Answers from the parts:',
+      ...topologicalOrder(dag).map(node => `- ${node.goal}\n  ${states[node.id].answer ?? ''}`),
+      '',
+      'Rules: answer exactly what the request asks, in plain text, using only the values in the answers above, exactly as',
+      'written (names, prices with their currency, dates, links). Do not add anything they do not say. If a part says',
+      'something was not found, say so. Answer with the final text only.',
+    ].join('\n');
+    try {
+      const text = (await this.deps.ask(prompt, this.stopping.signal)).trim();
+      return text || joined;
+    } catch (error) {
+      logger.warning(`the answers were not combined: ${error instanceof Error ? error.message : String(error)}`);
+      return joined;
+    }
   }
 
   /** One node's answer as it is; several nodes' answers in plan order, each labelled with its part. */

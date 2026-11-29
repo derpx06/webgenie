@@ -70,6 +70,8 @@ export interface WorkerBrief {
   /** The governor's model tier; the run's deps decide what each tier means. */
   model: ModelTier;
   startUrl?: string;
+  /** 1 for the first attempt; a retry runs under a fresh task id so it never reloads the killed attempt's transcript. */
+  attempt?: number;
 }
 
 export interface NodeResult {
@@ -92,6 +94,8 @@ export type NodeRunner = (
     signal: AbortSignal;
     /** Called whenever the worker does something; the same signature twice in a row reads as a loop. */
     onProgress: (signature: string, tokens?: number) => void;
+    /** The worker is waiting for the user (a question, an approval): it is not stuck while it waits. */
+    onWaiting?: (waiting: boolean) => void;
   },
 ) => Promise<NodeResult>;
 
@@ -134,6 +138,8 @@ export interface RunOutcome {
   nodes: Record<string, NodeState>;
   spentTokens: number;
   verification?: VerificationReport;
+  /** The parts' answers could not be confirmed: the caller runs the single agent on the whole task once. */
+  needsSingleAgent?: boolean;
 }
 
 /** One model call that answers a prompt with text; used for decomposition and verification, never for page work. */

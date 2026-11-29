@@ -58,16 +58,23 @@ export async function runSupervised(
     controller.abort();
   }, options.pollMs ?? 1_000);
 
+  let settled: Promise<unknown> = Promise.resolve();
   try {
     const result = await new Promise<NodeResult>((resolve, reject) => {
       controller.signal.addEventListener('abort', () => reject(new Error(killed ?? 'aborted')), { once: true });
-      runner(brief, {
+      const running = runner(brief, {
         signal: controller.signal,
         onProgress: (signature, tokens) => supervisor.progress(brief.nodeId, signature, tokens),
-      }).then(resolve, reject);
+        onWaiting: waiting => supervisor.waiting(brief.nodeId, waiting),
+      });
+      settled = running.catch(() => {});
+      running.then(resolve, reject);
     });
     return result.ok ? { result } : { result, error: result.error ?? 'the worker did not finish its subtask' };
   } catch (error) {
+    // The aborted worker closes its tab and detaches its debugger before a retry opens another; a wedged one is
+    // abandoned after ten seconds so it cannot hold the run.
+    await Promise.race([settled, new Promise(resolve => setTimeout(resolve, 10_000))]);
     if (killed) return { killed };
     if (options.signal?.aborted) return { error: 'the run was stopped' };
     return { error: error instanceof Error ? error.message : String(error) };

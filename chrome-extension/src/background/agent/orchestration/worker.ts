@@ -13,7 +13,7 @@
  */
 import type BrowserContext from '../../browser/context';
 import type { Executor } from '../executor';
-import { ExecutionState } from '../event/types';
+import { ExecutionState, type AgentEvent } from '../event/types';
 import type { NodeResult, NodeRunner, WorkerBrief } from './types';
 
 export interface WorkerWorkspace {
@@ -25,6 +25,10 @@ export interface WorkerWorkspace {
 }
 
 export interface WorkerDeps {
+  /** The executor while it runs, so the panel's answers, pauses and steering reach it (null once it has ended). */
+  onExecutor?: (brief: WorkerBrief, executor: Executor | null) => void;
+  /** Every event of the worker's executor, for the side panel. */
+  onEvent?: (brief: WorkerBrief, event: AgentEvent) => void;
   /** A fresh tab for this worker, already pointed at the brief's start page. */
   openWorkspace: (brief: WorkerBrief) => Promise<WorkerWorkspace>;
   /** An executor for that workspace; `taskId` is the worker's storage namespace. */
@@ -32,7 +36,8 @@ export interface WorkerDeps {
 }
 
 export function workerTaskId(brief: WorkerBrief): string {
-  return `${brief.runId}:${brief.nodeId}`;
+  const base = `${brief.runId}:${brief.nodeId}`;
+  return brief.attempt && brief.attempt > 1 ? `${base}:a${brief.attempt}` : base;
 }
 
 export function createWorkerRunner(deps: WorkerDeps): NodeRunner {
@@ -45,10 +50,13 @@ export function createWorkerRunner(deps: WorkerDeps): NodeRunner {
       const agent = executor;
       let ok = false;
       let lastDetail = '';
+      deps.onExecutor?.(brief, agent);
       agent.subscribeExecutionEvents(async event => {
+        deps.onEvent?.(brief, event);
         const detail = event.data.details ?? '';
         if (detail) lastDetail = detail;
         if (event.state === ExecutionState.TASK_OK) ok = true;
+        control.onWaiting?.(event.state === ExecutionState.ACT_ASK_HUMAN || event.state === ExecutionState.TASK_PAUSE);
         const usage = event.data.usage;
         control.onProgress(
           `${event.state}|${detail.slice(0, 120)}`,
@@ -79,6 +87,7 @@ export function createWorkerRunner(deps: WorkerDeps): NodeRunner {
       if (!result.ok) result.error = context.interruption ?? lastDetail ?? 'the worker did not finish its subtask';
       return result;
     } finally {
+      deps.onExecutor?.(brief, null);
       await executor?.cleanup().catch(() => {});
       await workspace.close().catch(() => {});
     }

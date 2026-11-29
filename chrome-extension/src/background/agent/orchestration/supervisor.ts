@@ -41,6 +41,7 @@ interface Watch {
   lastSignature: string;
   repeats: number;
   tokens: number;
+  waiting: boolean;
 }
 
 export class Supervisor {
@@ -53,7 +54,15 @@ export class Supervisor {
   }
 
   started(nodeId: string): void {
-    this.watches.set(nodeId, { lastProgressAt: this.now(), lastSignature: '', repeats: 0, tokens: 0 });
+    this.watches.set(nodeId, { lastProgressAt: this.now(), lastSignature: '', repeats: 0, tokens: 0, waiting: false });
+  }
+
+  /** A worker waiting for the user is not stuck; its clock starts again when the answer arrives. */
+  waiting(nodeId: string, waiting: boolean): void {
+    const watch = this.watches.get(nodeId);
+    if (!watch) return;
+    watch.waiting = waiting;
+    watch.lastProgressAt = this.now();
   }
 
   /** One sign of life from a worker: what it did, and what the attempt has spent so far. */
@@ -72,7 +81,7 @@ export class Supervisor {
     if (!watch) return null;
     if (watch.tokens > allowanceTokens) return 'over_budget';
     if (watch.repeats + 1 >= this.limits.loopThreshold) return 'looping';
-    if (this.now() - watch.lastProgressAt >= this.limits.stuckMs) return 'stuck';
+    if (!watch.waiting && this.now() - watch.lastProgressAt >= this.limits.stuckMs) return 'stuck';
     return null;
   }
 
