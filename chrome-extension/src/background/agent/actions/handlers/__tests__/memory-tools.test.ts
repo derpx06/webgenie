@@ -201,3 +201,20 @@ describe('earlier evidence is not a loophole', () => {
     expect(h.executor.getContext().assertions.map(item => item.passed)).toEqual([true, false]);
   });
 });
+
+describe('todo_list in the panel', () => {
+  it('tells the panel what changed but never the items the model wrote', async () => {
+    const h = createHarness({
+      task: 'Log in with the password shown on this page',
+      pages: [{ url: 'https://app.test/', title: 'App', text: ['Use password Hunter2-Shown!'] }],
+      planner: [plan(), plan(), plan()],
+      navigator: [[call('todo_list', { action: 'add', items: ['Type password Hunter2-Shown!', 'Click Login'] })], [done('Done')]],
+    });
+    const run = h.executor.execute();
+    await until(() => h.llm.remaining('navigator') === 0);
+    await h.executor.cancel();
+    await settle(run);
+    expect(JSON.stringify(h.events.map(event => event.data.details))).not.toContain('Hunter2-Shown!');
+    expect(textOf(h.llm.requests.at(-1)!.messages)).toContain('Type password Hunter2-Shown!');
+  });
+});

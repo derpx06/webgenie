@@ -72,9 +72,11 @@ export class MemoryHandler extends BaseHandler {
       if (missing.length > 0) msg += ` Not on the list: ${missing.map(item => JSON.stringify(item)).join(', ')}.`;
     }
 
-    msg = `${msg} ${renderTodos(this.context.todos) || 'The list is empty.'}`;
+    // The panel hears what changed, not the items: the model writes them and can copy into them what the page showed (a
+    // password printed on a demo login page reached the panel this way before it was typed and registered as a secret).
     this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_OK, msg);
-    return new ActionResult({ extractedContent: msg, includeInMemory: true });
+    const full = `${msg} ${renderTodos(this.context.todos) || 'The list is empty.'}`;
+    return new ActionResult({ extractedContent: full, includeInMemory: true });
   }
 
   /**
