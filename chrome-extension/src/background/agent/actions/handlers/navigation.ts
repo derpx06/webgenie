@@ -4,7 +4,7 @@ import type { z } from 'zod';
 import { t } from '@extension/i18n';
 import { Actors, ExecutionState } from '../../event/types';
 import { BaseHandler } from './base';
-import { addressKey } from '../../validation/service';
+import { addressKey, challengeOnPage } from '../../validation/service';
 
 const WAIT_POLL_MS = 500;
 
@@ -59,21 +59,35 @@ export class NavigationHandler extends BaseHandler {
     const intent = `Searching the web for: ${input.query}`;
     this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_START, intent);
 
-    const encodedQuery = encodeURIComponent(input.query);
-    // DuckDuckGo by default: Google answers automated browsing with a captcha page.
-    const engine = input.engine || 'duckduckgo';
-    const searchUrl = engine === 'google'
-      ? `https://www.google.com/search?q=${encodedQuery}`
-      : `https://duckduckgo.com/?q=${encodedQuery}`;
-
-    await this.context.browserContext.navigateTo(searchUrl);
-
-    const msg = `Web search opened for: ${input.query}`;
-    this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_OK, msg);
-    return new ActionResult({
-      extractedContent: msg,
-      includeInMemory: true,
-    });
+    const q = encodeURIComponent(input.query);
+    // Search engines answer automated browsing with bot checks, and which one does changes by the hour: the requested
+    // engine first, then the others, ending with Wikipedia's own search, which does not. A bot check is moved past here
+    // instead of being handed to the user; live research runs asked the user to solve a captcha on every question.
+    const engines: Record<string, string> = {
+      duckduckgo: `https://duckduckgo.com/?q=${q}`,
+      'duckduckgo-html': `https://html.duckduckgo.com/html/?q=${q}`,
+      bing: `https://www.bing.com/search?q=${q}`,
+      google: `https://www.google.com/search?q=${q}`,
+      wikipedia: `https://en.wikipedia.org/w/index.php?search=${q}&fulltext=1`,
+    };
+    const requested = input.engine || 'duckduckgo';
+    const order = [requested, ...Object.keys(engines).filter(name => name !== requested)];
+    const blocked: string[] = [];
+    for (const name of order) {
+      await this.context.browserContext.navigateTo(engines[name]);
+      const state = await this.context.browserContext.getState().catch(() => null);
+      if (state && challengeOnPage(state)) {
+        blocked.push(name);
+        continue;
+      }
+      const note = blocked.length > 0 ? ` (${blocked.join(', ')} showed a bot check, so ${name} was used)` : '';
+      const msg = `Web search opened for: ${input.query}${note}`;
+      this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_OK, msg);
+      return new ActionResult({ extractedContent: msg, includeInMemory: true });
+    }
+    const error = `Every search engine showed a bot check for "${input.query}". Do not ask the user to solve it: open a source you know directly with go_to_url (the official site, or https://en.wikipedia.org/wiki/<Title>).`;
+    this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_FAIL, error);
+    return new ActionResult({ error, includeInMemory: true });
   }
 
   /** Opens an address, in this tab or in a new one that becomes the current tab. */

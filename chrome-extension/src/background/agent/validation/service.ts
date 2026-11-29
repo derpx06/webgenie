@@ -462,7 +462,7 @@ const CHALLENGE_NAME = /captcha|turnstile|security challenge|not a robot|verify 
 /** Addresses of frames that serve CAPTCHA and bot-check widgets. */
 const CHALLENGE_FRAME = /recaptcha|hcaptcha|challenges\.cloudflare\.com|turnstile|captcha|arkoselabs|funcaptcha/i;
 /** Wording of a page that blocks automated visitors until a check is passed. A footer naming a CAPTCHA provider is not one. */
-const CHALLENGE_PAGE = /verify (that )?you('re| are) (a )?human|i'?m not a robot|unusual traffic|press (and|&) hold|are you a robot|checking (if the site connection is secure|your browser)|complete the security check|confirm you are human/i;
+const CHALLENGE_PAGE = /verify (that )?you('re| are) (a )?human|i'?m not a robot|unusual traffic|press (and|&) hold|are you a robot|checking (if the site connection is secure|your browser)|complete the security check|confirm you are human|bots use duckduckgo too|select all (the )?squares containing|complete the following challenge/i;
 
 /**
  * Whether an element is (inside) a CAPTCHA or bot-check widget: its name or an ancestor's says so, or it sits in a frame

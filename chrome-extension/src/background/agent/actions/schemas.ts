@@ -61,7 +61,7 @@ export const searchWebActionSchema: ActionSchema = {
     'Search the web in one step, in the current tab. Prefer it over opening a search engine and typing.',
   schema: z.object({
     query: z.string().describe('search query'),
-    engine: z.enum(['duckduckgo', 'google']).optional().describe('defaults to duckduckgo'),
+    engine: z.enum(['duckduckgo', 'google', 'bing', 'wikipedia']).optional().describe('defaults to duckduckgo'),
   }),
 };
 
