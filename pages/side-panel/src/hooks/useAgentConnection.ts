@@ -4,6 +4,17 @@ import { EventType } from '../types/event';
 import type { AgentEvent, TaskProgress } from '../types/event';
 import { t } from '@extension/i18n';
 import { useAgentEventHandler } from './useAgentEventHandler';
+import type { SwarmPart } from '../components/SwarmParts';
+import { ExecutionState } from '../types/event';
+
+/** A part's status from one of its worker's events, or null when the event does not change it. */
+function partStatus(state: string): SwarmPart['status'] | null {
+    if (state === ExecutionState.TASK_OK) return 'done';
+    if (state === ExecutionState.TASK_FAIL || state === ExecutionState.TASK_CANCEL) return 'failed';
+    if (state === ExecutionState.ACT_ASK_HUMAN) return 'asking';
+    if (state === ExecutionState.TASK_PAUSE) return 'waiting';
+    return 'working';
+}
 
 /** A saved task of this chat session that the background can continue (`task_resumable`). */
 export interface ResumableTask {
@@ -28,6 +39,8 @@ interface UseAgentConnectionProps {
     setLastScreenshot: (screenshot: string | null) => void;
     setTaskProgress: (progress: TaskProgress | ((prev: TaskProgress) => TaskProgress)) => void;
     setInputTextRef: React.MutableRefObject<((text: string) => void) | null>;
+    /** The parts of a split task and what each is doing. */
+    setSwarmParts: (update: SwarmPart[] | ((parts: SwarmPart[]) => SwarmPart[])) => void;
     sessionIdRef: React.MutableRefObject<string | null>;
     /** A task is running or waiting for the user: a dropped port is retried instead of resetting the UI. */
     isTaskActive: boolean;
@@ -72,6 +85,7 @@ export const useAgentConnection = ({
     setResumableTask,
     setLastScreenshot,
     setTaskProgress,
+    setSwarmParts,
     setInputTextRef,
     sessionIdRef,
     isTaskActive,
@@ -177,6 +191,19 @@ export const useAgentConnection = ({
                 } else if (runtimeMessage.type === 'reattach_none') {
                     // Nothing to resume or run for this session: stop showing it as running or waiting.
                     if (runtimeMessage.taskId === sessionIdRef.current && isTaskActiveRef.current) resetToIdle();
+                } else if (runtimeMessage.type === 'swarm_plan') {
+                    const plan = message as { parts?: { id: string; label: string; goal: string }[] };
+                    setSwarmParts((plan.parts ?? []).map(part => ({ ...part, status: 'waiting', detail: '' })));
+                } else if (runtimeMessage.type === 'swarm_event') {
+                    const update = message as { partId?: string; event?: AgentEvent };
+                    if (update.partId && update.event) {
+                        const status = partStatus(update.event.state);
+                        const detail = String(update.event.data?.details ?? '').slice(0, 160);
+                        setSwarmParts(parts => parts.map(part => (part.id === update.partId ? { ...part, status: status ?? part.status, detail: detail || part.detail } : part)));
+                    }
+                } else if (runtimeMessage.type === 'swarm_note') {
+                    const note = (message as { note?: string }).note;
+                    if (note) appendMessage({ actor: Actors.SYSTEM, content: note, timestamp: Date.now() });
                 } else if (runtimeMessage.type === 'speech_to_text_result') {
                     if (runtimeMessage.text && setInputTextRef.current) setInputTextRef.current(runtimeMessage.text);
                     setIsProcessingSpeech(false);

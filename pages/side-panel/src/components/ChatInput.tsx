@@ -3,6 +3,7 @@ import { AttachmentBar, RecordingOverlay } from './chat-input/Visuals';
 import { ChatActionButtons, ShortcutHint } from './chat-input/Controls';
 import { TabMentionsDropdown } from './chat-input/TabMentionsDropdown';
 import { useChatInput, type UploadFile } from './chat-input/useChatInput';
+import type { TaskMode } from './SwarmParts';
 
 interface ChatInputProps {
   onSendMessage: (text: string, displayText?: string, secrets?: string[], files?: UploadFile[]) => void;
@@ -17,6 +18,8 @@ interface ChatInputProps {
   showStopButton: boolean;
   setContent?: (setter: (text: string) => void) => void;
   isDarkMode?: boolean;
+  mode?: TaskMode;
+  onModeChange?: (mode: TaskMode) => void;
 }
 
 const glyph = {
@@ -43,6 +46,8 @@ export default function ChatInput({
   showStopButton,
   setContent,
   isDarkMode = false,
+  mode = 'normal',
+  onModeChange,
 }: ChatInputProps) {
   const {
     text,
@@ -126,6 +131,25 @@ export default function ChatInput({
                 </svg>
               )}
             </button>
+          )}
+
+          {onModeChange && !showStopButton && (
+            <>
+              <label htmlFor="wg-mode" className="sr-only">
+                {t('swarm_mode')}
+              </label>
+              <select
+                id="wg-mode"
+                className="wg-mode"
+                value={mode}
+                onChange={event => onModeChange(event.target.value as TaskMode)}
+                disabled={disabled}
+                title={t('swarm_modeHint')}>
+                <option value="normal">{t('swarm_mode_normal')}</option>
+                <option value="auto">{t('swarm_mode_auto')}</option>
+                <option value="swarm">{t('swarm_mode_swarm')}</option>
+              </select>
+            </>
           )}
 
           <div className="ml-auto flex items-center gap-1.5">

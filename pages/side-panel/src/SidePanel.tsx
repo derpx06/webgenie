@@ -1,3 +1,4 @@
+import SwarmParts from './components/SwarmParts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { t } from '@extension/i18n';
 import { Actors, generalSettingsStore } from '@extension/storage';
@@ -37,6 +38,9 @@ const SidePanel = () => {
     isProcessingSpeech,
     lastScreenshot,
     taskProgress,
+    swarmParts,
+    taskMode,
+    setTaskMode,
     setInputTextRef,
     handleSendMessage,
     handleStopTask,
@@ -145,6 +149,8 @@ const SidePanel = () => {
         setInputTextRef.current = setter;
       }}
       isDarkMode={isDarkMode}
+      mode={taskMode}
+      onModeChange={setTaskMode}
     />
   );
 
@@ -212,6 +218,7 @@ const SidePanel = () => {
             isPaused={isPaused}
             pausedReason={pausedReason}
           />
+          <SwarmParts parts={swarmParts} />
 
           <div className="relative flex min-h-0 flex-1 flex-col">
             <div className="wg-scroll" ref={scrollRef}>

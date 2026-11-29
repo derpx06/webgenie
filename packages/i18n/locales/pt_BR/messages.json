@@ -1293,5 +1293,23 @@
   },
   "swarm_checkingWithOne": {
     "message": "Nem todas as partes puderam ser confirmadas, então um único agente fará a tarefa inteira para ter certeza."
+  },
+  "swarm_mode": {
+    "message": "Modo"
+  },
+  "swarm_modeHint": {
+    "message": "Normal usa um agente. Automático deixa o WebGenie dividir a tarefa em partes que rodam lado a lado quando são claramente independentes. Paralelo pede para dividir."
+  },
+  "swarm_mode_normal": {
+    "message": "Normal"
+  },
+  "swarm_mode_auto": {
+    "message": "Automático"
+  },
+  "swarm_mode_swarm": {
+    "message": "Paralelo"
+  },
+  "swarm_parts": {
+    "message": "Partes desta tarefa"
   }
 }

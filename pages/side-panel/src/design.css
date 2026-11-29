@@ -985,3 +985,64 @@
   font-size: 15px;
   border-radius: 12px;
 }
+
+/* Parts of a split task: one quiet row each, the status in the dot's tone. */
+.wg-parts {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--wg-s1);
+  padding: var(--wg-s2) var(--wg-s4);
+  background: var(--wg-surface);
+  border-bottom: 1px solid var(--wg-border);
+}
+
+.wg-part {
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  align-items: center;
+  gap: var(--wg-s2);
+  min-width: 0;
+  font-size: var(--wg-fs-sm);
+  line-height: var(--wg-lh-sm);
+}
+
+.wg-part-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: var(--wg-r-full);
+  background: var(--wg-text-3);
+}
+
+.wg-part[data-tone='accent'] .wg-part-dot { background: var(--wg-accent); }
+.wg-part[data-tone='ok'] .wg-part-dot { background: var(--wg-ok, var(--wg-accent)); }
+.wg-part[data-tone='wait'] .wg-part-dot { background: var(--wg-wait, #b7791f); }
+.wg-part[data-tone='err'] .wg-part-dot { background: var(--wg-err, #b42318); }
+
+.wg-part-label {
+  font-weight: var(--wg-w-semibold);
+  color: var(--wg-text);
+  white-space: nowrap;
+}
+
+.wg-part-detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--wg-text-2);
+}
+
+.wg-mode {
+  height: 28px;
+  padding: 0 var(--wg-s2);
+  border: 1px solid var(--wg-border);
+  border-radius: var(--wg-r-md, 8px);
+  background: var(--wg-surface);
+  color: var(--wg-text-2);
+  font-size: var(--wg-fs-sm);
+}
+
+.wg-mode:focus-visible {
+  outline: 2px solid var(--wg-accent);
+  outline-offset: 1px;
+}

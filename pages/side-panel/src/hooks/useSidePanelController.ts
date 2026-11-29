@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useState, useCallback, useRef, useEffect } from 'react';
+import type { SwarmPart, TaskMode } from '../components/SwarmParts';
 import { chatHistoryStore, type ChatSessionMetadata } from '@extension/storage';
 
 import { IDLE_PROGRESS, type TaskProgress } from '../types/event';
@@ -36,6 +37,24 @@ export const useSidePanelController = () => {
   const [lastScreenshot, setLastScreenshot] = useState<string | null>(null);
   // What the agent is doing right now, for the status bar. Rebuilt from events, never persisted.
   const [taskProgress, setTaskProgress] = useState<TaskProgress>(IDLE_PROGRESS);
+  const [swarmParts, setSwarmParts] = useState<SwarmPart[]>([]);
+  // The composer's mode is a per-viewer convenience: remembered in this browser, Normal when storage is unavailable.
+  const [taskMode, setTaskModeState] = useState<TaskMode>(() => {
+    try {
+      const saved = localStorage.getItem('wg.taskMode');
+      return saved === 'auto' || saved === 'swarm' ? saved : 'normal';
+    } catch {
+      return 'normal';
+    }
+  });
+  const setTaskMode = useCallback((mode: TaskMode) => {
+    setTaskModeState(mode);
+    try {
+      localStorage.setItem('wg.taskMode', mode);
+    } catch {
+      /* the mode still applies to this panel */
+    }
+  }, []);
 
   // Refs for specific UI components
   const setInputTextRef = useRef<((text: string) => void) | null>(null);
@@ -89,6 +108,7 @@ export const useSidePanelController = () => {
     setResumableTask,
     setLastScreenshot,
     setTaskProgress,
+    setSwarmParts,
     setInputTextRef,
     sessionIdRef,
     isTaskActive: showStopButton || isWaitingForHuman,
@@ -132,6 +152,8 @@ export const useSidePanelController = () => {
     setPausedReason,
     resumableTask,
     setResumableTask,
+    taskMode,
+    setSwarmParts,
   });
 
   // Connect as soon as the panel opens. No chat is open yet, so ask about the most recently used session: a task
@@ -253,6 +275,9 @@ export const useSidePanelController = () => {
     isProcessingSpeech,
     lastScreenshot,
     taskProgress,
+    swarmParts,
+    taskMode,
+    setTaskMode,
     messagesEndRef,
     setInputTextRef,
     handleSendMessage,

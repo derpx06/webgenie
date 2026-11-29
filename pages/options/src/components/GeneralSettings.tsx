@@ -81,6 +81,7 @@ export const GeneralSettings = ({ isDarkMode = false }: GeneralSettingsProps) =>
         <SettingInlineUnitInput title="Maximum Mission Steps" desc="Safety limit for sequential reasoning" value={settings.maxSteps} unit="steps" isDarkMode={isDarkMode} onChange={val => updateSetting('maxSteps', val)} min={1} max={100} />
         <SettingStepperInput title="Actions Per Step" desc="Maximum sub-tasks per mission step" value={settings.maxActionsPerStep} isDarkMode={isDarkMode} onChange={val => updateSetting('maxActionsPerStep', val)} min={1} max={50} />
         <SettingStepperInput title="Retry Limit" desc="Maximum failure tolerance for complex operations" value={settings.maxFailures} isDarkMode={isDarkMode} onChange={val => updateSetting('maxFailures', val)} min={1} max={10} />
+        <SettingStepperInput title="Parallel Parts" desc="How many parts of a split task run at once (Auto and Parallel modes). Each uses your API key and a tab." value={settings.maxParallelWorkers} isDarkMode={isDarkMode} onChange={val => updateSetting('maxParallelWorkers', val)} min={1} max={5} />
       </DashboardSection>
 
       {/* 2. EXECUTION TUNING MODULE */}

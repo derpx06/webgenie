@@ -1,4 +1,5 @@
 import { useCallback } from 'react';
+import type { SwarmPart, TaskMode } from '../components/SwarmParts';
 import { Actors, type Message } from '@extension/storage';
 import { t } from '@extension/i18n';
 import type { ResumableTask } from './useAgentConnection';
@@ -27,6 +28,9 @@ interface UseTaskExecutionProps {
     setPausedReason: (reason: string | null) => void;
     resumableTask: ResumableTask | null;
     setResumableTask: (task: ResumableTask | null) => void;
+    /** Normal, Auto (the agent decides whether to split) or Parallel; sent with a new task only. */
+    taskMode: TaskMode;
+    setSwarmParts: (parts: SwarmPart[]) => void;
 }
 
 const getActiveTabId = async (): Promise<number> => {
@@ -63,6 +67,8 @@ export const useTaskExecution = ({
     setPausedReason,
     resumableTask,
     setResumableTask,
+    taskMode,
+    setSwarmParts,
 }: UseTaskExecutionProps) => {
 
     const reportError = useCallback(
@@ -199,12 +205,14 @@ export const useTaskExecution = ({
                 if (!portRef.current) setupConnection();
 
                 const taskType = isFollowUpMode ? 'follow_up_task' : 'new_task';
+                setSwarmParts([]);
                 await sendMessage({
                     type: taskType,
                     task: text,
                     taskId: sessionIdRef.current ?? undefined,
                     tabId,
                     files,
+                    ...(taskType === 'new_task' && taskMode !== 'normal' ? { mode: taskMode } : {}),
                 });
             } catch (err) {
                 const errorMessage = err instanceof Error ? err.message : String(err);

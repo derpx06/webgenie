@@ -1293,5 +1293,23 @@
   },
   "swarm_checkingWithOne": {
     "message": "The parts could not all be confirmed, so one agent is doing the whole task to be sure."
+  },
+  "swarm_mode": {
+    "message": "Mode"
+  },
+  "swarm_modeHint": {
+    "message": "Normal runs one agent. Auto lets WebGenie split a task into parts that run side by side when they are clearly independent. Parallel asks it to split."
+  },
+  "swarm_mode_normal": {
+    "message": "Normal"
+  },
+  "swarm_mode_auto": {
+    "message": "Auto"
+  },
+  "swarm_mode_swarm": {
+    "message": "Parallel"
+  },
+  "swarm_parts": {
+    "message": "Parts of this task"
   }
 }

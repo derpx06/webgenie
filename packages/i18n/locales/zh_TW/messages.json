@@ -1293,5 +1293,23 @@
   },
   "swarm_checkingWithOne": {
     "message": "部分結果無法全部確認，因此改由單一代理完成整個任務以確保正確。"
+  },
+  "swarm_mode": {
+    "message": "模式"
+  },
+  "swarm_modeHint": {
+    "message": "一般：使用單一代理。自動：當各部分明顯獨立時，WebGenie 會將任務拆成同時進行的部分。平行：要求拆分。"
+  },
+  "swarm_mode_normal": {
+    "message": "一般"
+  },
+  "swarm_mode_auto": {
+    "message": "自動"
+  },
+  "swarm_mode_swarm": {
+    "message": "平行"
+  },
+  "swarm_parts": {
+    "message": "此任務的各部分"
   }
 }
