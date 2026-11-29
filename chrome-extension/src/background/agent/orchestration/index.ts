@@ -30,3 +30,4 @@ export * from './orchestrator';
 export * from './worker';
 export * from './decompose';
 export * from './research';
+export * from './json';

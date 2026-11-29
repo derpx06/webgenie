@@ -10,6 +10,7 @@
  */
 import { DEFAULT_RUN_BUDGET_TOKENS } from './dag';
 import type { PlanDag } from './types';
+import { parseJsonObject } from './json';
 
 export type ResearchDepth = 'quick' | 'standard' | 'deep';
 
@@ -37,16 +38,11 @@ export function researchPlanPrompt(task: string, depth: ResearchDepth): string {
 /** The sub-questions in a planning answer, or a single question (the request itself) when none can be read. */
 export function parseResearchPlan(text: string, task: string, depth: ResearchDepth): string[] {
   const max = RESEARCH_DEPTHS[depth].questions;
-  try {
-    const parsed = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)) as { questions?: unknown };
-    const questions = Array.isArray(parsed.questions)
-      ? parsed.questions.filter((q): q is string => typeof q === 'string' && q.trim().length > 0).map(q => q.trim())
-      : [];
-    if (questions.length > 0) return questions.slice(0, max);
-  } catch {
-    /* fall through */
-  }
-  return [task];
+  const parsed = parseJsonObject(text);
+  const questions = Array.isArray(parsed?.questions)
+    ? parsed.questions.filter((q): q is string => typeof q === 'string' && q.trim().length > 0).map(q => q.trim())
+    : [];
+  return questions.length > 0 ? questions.slice(0, max) : [task];
 }
 
 /** One read-only worker per question; none depends on another, so they all run side by side up to the worker limit. */

@@ -9,6 +9,7 @@
  */
 import { createLogger } from '@src/background/log';
 import type { AskFn, Claim, VerificationReport, Verdict } from './types';
+import { parseJsonObject, VERDICTS_SHAPE } from './json';
 
 const logger = createLogger('Verifier');
 
@@ -31,21 +32,14 @@ export function verifierPrompt(task: string, claims: Claim[], evidence: string):
 }
 
 function parseVerdicts(text: string): Verdict[] | null {
-  const start = text.indexOf('{');
-  const end = text.lastIndexOf('}');
-  if (start < 0 || end <= start) return null;
-  try {
-    const parsed = JSON.parse(text.slice(start, end + 1)) as { verdicts?: unknown };
-    if (!Array.isArray(parsed.verdicts)) return null;
-    return parsed.verdicts.flatMap(entry => {
-      const verdict = entry as Partial<Verdict>;
-      return typeof verdict?.nodeId === 'string'
-        ? [{ nodeId: verdict.nodeId, holds: verdict.holds === true, reason: String(verdict.reason ?? '') }]
-        : [];
-    });
-  } catch {
-    return null;
-  }
+  const parsed = parseJsonObject(text);
+  if (!parsed || !Array.isArray(parsed.verdicts)) return null;
+  return parsed.verdicts.flatMap(entry => {
+    const verdict = entry as Partial<Verdict>;
+    return typeof verdict?.nodeId === 'string'
+      ? [{ nodeId: verdict.nodeId, holds: verdict.holds === true, reason: String(verdict.reason ?? '') }]
+      : [];
+  });
 }
 
 export async function verifyRun(params: {
@@ -70,7 +64,7 @@ export async function verifyRun(params: {
 
   let answer: string;
   try {
-    answer = await params.ask(verifierPrompt(params.task, checkable, params.evidence), params.signal);
+    answer = await params.ask(verifierPrompt(params.task, checkable, params.evidence), params.signal, VERDICTS_SHAPE);
   } catch (error) {
     logger.warning(`verification could not be made: ${error instanceof Error ? error.message : String(error)}`);
     return { verdicts: upfront, redispatch: [...failed], passed: false, inconclusive: true };

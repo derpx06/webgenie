@@ -8,6 +8,7 @@
 import { createLogger } from '@src/background/log';
 import { DEFAULT_NODE_BUDGET, DEFAULT_RUN_BUDGET_TOKENS, singleNodeDag, validateDag } from './dag';
 import type { AskFn, NodeMode, PlanDag, PlanNode } from './types';
+import { DECOMPOSE_SHAPE, parseJsonObject } from './json';
 
 const logger = createLogger('Decompose');
 
@@ -58,20 +59,13 @@ interface RawPlan {
 }
 
 function parsePlan(text: string): RawPlan | null {
-  const start = text.indexOf('{');
-  const end = text.lastIndexOf('}');
-  if (start < 0 || end <= start) return null;
-  try {
-    const parsed = JSON.parse(text.slice(start, end + 1)) as { parts?: unknown; independent?: unknown; confidence?: unknown };
-    if (!Array.isArray(parsed.parts)) return null;
-    return {
-      parts: parsed.parts as RawPart[],
-      independent: parsed.independent === true,
-      confidence: typeof parsed.confidence === 'number' ? parsed.confidence : 0,
-    };
-  } catch {
-    return null;
-  }
+  const parsed = parseJsonObject(text);
+  if (!parsed || !Array.isArray(parsed.parts)) return null;
+  return {
+    parts: parsed.parts as RawPart[],
+    independent: parsed.independent === true,
+    confidence: typeof parsed.confidence === 'number' ? parsed.confidence : 0,
+  };
 }
 
 /** The lowest confidence at which a split is taken; below it the task runs as one agent, which never loses accuracy to a split. */
@@ -164,7 +158,7 @@ export async function decomposeTask(params: {
   };
   let answer: string;
   try {
-    answer = await params.ask(decomposePrompt(params.task, params.startUrl), params.signal);
+    answer = await params.ask(decomposePrompt(params.task, params.startUrl), params.signal, DECOMPOSE_SHAPE);
   } catch (error) {
     return fallback(`the split call failed: ${error instanceof Error ? error.message : String(error)}`);
   }

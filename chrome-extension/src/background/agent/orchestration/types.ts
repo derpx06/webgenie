@@ -1,3 +1,4 @@
+import type { AnswerShape } from './json';
 /**
  * What the orchestration layer passes around: a plan as a graph of subtasks, the state of each one, the brief a worker
  * gets, and the run checkpoint that survives a crash. Nothing here talks to Chrome or to a model; the parts that do
@@ -145,7 +146,8 @@ export interface RunOutcome {
 }
 
 /** One model call that answers a prompt with text; used for decomposition and verification, never for page work. */
-export type AskFn = (prompt: string, signal?: AbortSignal) => Promise<string>;
+/** `shape` asks for data: the caller answers with that object as JSON text, validated against the shape's schema. */
+export type AskFn = (prompt: string, signal?: AbortSignal, shape?: AnswerShape) => Promise<string>;
 
 export interface OrchestrationEvent {
   kind:

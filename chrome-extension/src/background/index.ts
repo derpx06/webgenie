@@ -40,13 +40,16 @@ import {
   RESEARCH_DEPTHS,
   type ResearchDepth,
   type SourcedFact,
+  RESEARCH_PLAN_SHAPE,
+  type AnswerShape,
   type AskFn,
   type ModelTier,
   type PlanDag,
   type RunOutcome,
   type WorkerBrief,
 } from './agent/orchestration';
-import { invokeLLM } from './agent/agents/base';
+import { invokeLLM, invokeTools } from './agent/agents/base';
+import { zodToToolParameters } from './utils';
 import { HumanMessage } from '@langchain/core/messages';
 import { Actors, EventType, ExecutionState, type AgentEvent } from './agent/event/types';
 import { keepAliveManager } from './services/keepAliveManager';
@@ -242,8 +245,27 @@ async function createAsk() {
   if (!model || !providers[model.provider]) throw new Error(t('bg_setup_noApiKeys'));
   const llm = createChatModel(providers[model.provider], model, generalSettings);
   const capabilities = getLlmCapabilities(providers[model.provider].type ?? model.provider, model.modelName);
-  // The one path every model call takes: time limits, hedging, rate-limit waits, the trace record and token counts.
-  return async (prompt: string, signal?: AbortSignal): Promise<string> => {
+  // The one path every model call takes: time limits, hedging, rate-limit waits, the trace record and token counts. A
+  // call that asks for data is one forced tool call validated against its schema and re-asked when it does not fit,
+  // exactly like a planner call; the answer is that object as JSON text.
+  return async (prompt: string, signal?: AbortSignal, shape?: AnswerShape): Promise<string> => {
+    if (shape) {
+      const { calls } = await invokeTools({
+        chatModel: llm,
+        messages: [new HumanMessage(prompt)],
+        tools: [{ type: 'function', function: { name: shape.name, description: shape.description, parameters: zodToToolParameters(shape.schema) } }],
+        validators: { [shape.name]: shape.schema },
+        native: capabilities.nativeTools && typeof llm.bindTools === 'function',
+        forceToolChoice: capabilities.forceToolChoice,
+        component: 'orchestrator',
+        model: model.modelName,
+        provider: capabilities.provider,
+        timeoutMs: capabilities.callTimeoutMs,
+        hedge: capabilities.hedge,
+        signal,
+      });
+      return JSON.stringify(calls[0]?.args ?? {});
+    }
     const reply = await invokeLLM(llm, [new HumanMessage(prompt)], {
       component: 'orchestrator',
       model: model.modelName,
@@ -474,7 +496,7 @@ const depthOf = (value: unknown): ResearchDepth => (DEPTHS.has(value as Research
 function planResearch(task: string, runId: string, depth: ResearchDepth): Promise<string[] | null> {
   return asSplitRun(async signal => {
     const ask = await createAsk();
-    const questions = parseResearchPlan(await ask(researchPlanPrompt(task, depth), signal).catch(() => ''), task, depth);
+    const questions = parseResearchPlan(await ask(researchPlanPrompt(task, depth), signal, RESEARCH_PLAN_SHAPE).catch(() => ''), task, depth);
     if (signal.aborted) return null;
     currentPort?.postMessage({ type: 'research_plan', runId, task, depth, questions, minutes: RESEARCH_DEPTHS[depth].minutes });
     return questions;
