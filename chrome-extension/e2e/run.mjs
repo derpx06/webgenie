@@ -570,6 +570,10 @@ export class Harness {
         marks.resumeAt = Date.now();
         await this.post({ type: 'resume_task' });
       },
+      steer: async text => {
+        marks.steeredAt = Date.now();
+        await this.post({ type: 'steer_task', task: text });
+      },
       startNewTask: async text => {
         secondTaskId = `${taskId}-b`;
         extraTaskIds.push(secondTaskId);

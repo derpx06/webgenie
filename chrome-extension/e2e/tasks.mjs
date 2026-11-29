@@ -1529,6 +1529,31 @@ const RESILIENCE = [
     },
   },
   {
+    id: 'R7',
+    title: 'A steering note changes what the running task does',
+    url: f => `${f.hostOrigin}/gadgets`,
+    maxSeconds: 240,
+    task: 'Show me the gadgets under $40, sorted from the lowest price.',
+    // The note arrives after the first action: the sort must end up highest first, with the ceiling kept.
+    during: { when: e => e.state === 'act.ok', run: ctx => ctx.steer('Change of plan: sort from the highest price instead, and keep the under $40 limit.') },
+    check: async ({ evalOn, fixtures, marks }) => {
+      const status = await statusOn(evalOn, fixtures);
+      return { pass: status === 'Max 40 · Sort desc' && !!marks.steeredAt, detail: `status=${status} steered=${!!marks.steeredAt}` };
+    },
+  },
+  {
+    id: 'R8',
+    title: 'Steering keeps the progress already made',
+    url: f => `${f.hostOrigin}/catalog`,
+    maxSeconds: 300,
+    task: CART_TASK,
+    during: { when: e => e.state === 'act.ok', run: ctx => ctx.steer('Also add the Trowel to my cart before you tell me the total.') },
+    check: async ({ answer, evalOn, fixtures, marks }) => {
+      const cart = await cartOn(evalOn, fixtures);
+      return { pass: !!marks.steeredAt && cartHolds(cart, fixtures, ['Whisk', 'Lawn mower', 'Trowel']) && answer.includes('203.50'), detail: `cart=${JSON.stringify(cart)} answer=${answer.slice(0, 80)}` };
+    },
+  },
+  {
     id: 'R4',
     title: 'A new task stops the running one before it starts',
     url: f => `${f.hostOrigin}/catalog`,
