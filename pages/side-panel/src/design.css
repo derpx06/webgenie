@@ -53,6 +53,7 @@
   --wg-ease: cubic-bezier(0.2, 0, 0, 1);
   --wg-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 
+  --wg-font-display: 'Newsreader', Georgia, 'Times New Roman', serif;
   --wg-font: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   --wg-font-num: 'Inter', ui-monospace, SFMono-Regular, Menlo, monospace;
 
@@ -63,23 +64,23 @@
 
 /* ── Light ────────────────────────────────────────────────────────────────── */
 .theme-light {
-  --wg-bg: #f6f7f9;
-  --wg-surface: #ffffff;
-  --wg-surface-2: #f1f3f7;
-  --wg-surface-3: #e8ebf1;
-  --wg-border: #e3e6ec;
-  --wg-border-strong: #cbd1dc;
+  --wg-bg: #f6f3ec;
+  --wg-surface: #fffdf8;
+  --wg-surface-2: #f0ebdf;
+  --wg-surface-3: #e7e0d1;
+  --wg-border: #e4ded1;
+  --wg-border-strong: #cfc7b6;
 
-  --wg-text: #111827;
-  --wg-text-2: #4b5563;
-  --wg-text-3: #6b7280;
+  --wg-text: #26231f;
+  --wg-text-2: #5f594f;
+  --wg-text-3: #6f685c;
 
-  --wg-accent: #4f46e5;
-  --wg-accent-hover: #4338ca;
-  --wg-accent-text: #4338ca;
-  --wg-accent-on: #ffffff;
-  --wg-accent-bg: rgba(79, 70, 229, 0.08);
-  --wg-accent-border: rgba(79, 70, 229, 0.22);
+  --wg-accent: #2f5d50;
+  --wg-accent-hover: #264d42;
+  --wg-accent-text: #2f5d50;
+  --wg-accent-on: #fffdf8;
+  --wg-accent-bg: rgba(47, 93, 80, 0.09);
+  --wg-accent-border: rgba(47, 93, 80, 0.26);
 
   --wg-ok: #047857;
   --wg-ok-bg: rgba(4, 120, 87, 0.09);
@@ -97,29 +98,29 @@
   --wg-sh-2: 0 2px 8px rgba(16, 24, 40, 0.07), 0 1px 2px rgba(16, 24, 40, 0.05);
   --wg-sh-3: 0 12px 28px rgba(16, 24, 40, 0.12), 0 2px 6px rgba(16, 24, 40, 0.06);
 
-  --wg-rail: #e3e6ec;
+  --wg-rail: #e4ded1;
   --wg-scrim: rgba(17, 24, 39, 0.45);
 }
 
 /* ── Dark ─────────────────────────────────────────────────────────────────── */
 .theme-dark {
-  --wg-bg: #0b1020;
-  --wg-surface: #141a2c;
-  --wg-surface-2: #1b2237;
-  --wg-surface-3: #232b43;
+  --wg-bg: #1a1814;
+  --wg-surface: #221f1a;
+  --wg-surface-2: #2a2620;
+  --wg-surface-3: #353027;
   --wg-border: rgba(255, 255, 255, 0.09);
   --wg-border-strong: rgba(255, 255, 255, 0.18);
 
-  --wg-text: #e9edf5;
-  --wg-text-2: #a7b0c4;
-  --wg-text-3: #8b94a8;
+  --wg-text: #efe9dc;
+  --wg-text-2: #b8b0a0;
+  --wg-text-3: #9a9283;
 
-  --wg-accent: #6366f1;
-  --wg-accent-hover: #818cf8;
-  --wg-accent-text: #a5b4fc;
-  --wg-accent-on: #ffffff;
-  --wg-accent-bg: rgba(129, 140, 248, 0.14);
-  --wg-accent-border: rgba(129, 140, 248, 0.3);
+  --wg-accent: #5f9b88;
+  --wg-accent-hover: #74b09d;
+  --wg-accent-text: #8fc4b2;
+  --wg-accent-on: #14201c;
+  --wg-accent-bg: rgba(95, 155, 136, 0.15);
+  --wg-accent-border: rgba(95, 155, 136, 0.34);
 
   --wg-ok: #34d399;
   --wg-ok-bg: rgba(52, 211, 153, 0.13);
@@ -966,4 +967,21 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
+}
+
+/* ── Handcrafted finish ───────────────────────────────────────────────────── */
+.wg-display {
+  margin: 0;
+  font-family: var(--wg-font-display);
+  font-weight: 600;
+  font-size: 30px;
+  line-height: 35px;
+  letter-spacing: -0.01em;
+  color: var(--wg-text);
+}
+.wg-btn-lg {
+  height: 46px;
+  padding: 0 22px;
+  font-size: 15px;
+  border-radius: 12px;
 }

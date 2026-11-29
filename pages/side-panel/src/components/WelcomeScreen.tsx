@@ -1,35 +1,30 @@
-import React from 'react';
-import { BrandingSection, ActionSection } from './welcome/Sections';
-import { BackgroundGradientAnimation } from './ui/background-gradient-animation';
+import { t } from '@extension/i18n';
 
 interface WelcomeScreenProps {
-    isDarkMode: boolean;
-    onOpenSettings: () => void;
+  isDarkMode: boolean;
+  onOpenSettings: () => void;
 }
 
-const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ isDarkMode, onOpenSettings }) => {
-    return (
-        <BackgroundGradientAnimation
-            containerClassName={`flex-1 w-full overflow-hidden font-sans ${isDarkMode
-                    ? "bg-obsidian text-slate-50 selection:bg-obsidian-accent selection:text-obsidian"
-                    : "bg-luminous text-slate-600 selection:bg-luminous-accent selection:text-white"
-                }`}
-            className="flex size-full flex-col items-center justify-center px-8"
-            gradientBackgroundStart={isDarkMode ? "rgb(2, 6, 23)" : "rgb(248, 250, 252)"}
-            gradientBackgroundEnd={isDarkMode ? "rgb(12, 21, 37)" : "rgb(241, 245, 249)"}
-            firstColor={isDarkMode ? "139, 92, 246" : "79, 70, 229"}
-            secondColor={isDarkMode ? "56, 189, 248" : "99, 102, 241"}
-            thirdColor={isDarkMode ? "30, 41, 59" : "148, 163, 184"}
-            fourthColor={isDarkMode ? "12, 21, 37" : "226, 232, 240"}
-            fifthColor={isDarkMode ? "2, 6, 23" : "248, 250, 252"}
-            pointerColor={isDarkMode ? "139, 92, 246" : "79, 70, 229"}
-        >
-            <div className="z-10 w-full max-w-md animate-rise space-y-12 text-center">
-                <BrandingSection isDarkMode={isDarkMode} />
-                <ActionSection isDarkMode={isDarkMode} onOpenSettings={onOpenSettings} />
-            </div>
-        </BackgroundGradientAnimation>
-    );
-};
+const GUIDE_URL = 'https://github.com/derpx06/webgenie#readme';
+
+/** First screen: what WebGenie does, in one sentence, and the single next step. */
+const WelcomeScreen = ({ onOpenSettings }: WelcomeScreenProps) => (
+  <div className="wg-scroll">
+    <div className="mx-auto flex min-h-full max-w-md flex-col justify-center gap-6 px-7 py-10">
+      <h1 className="wg-display text-balance">{t('welcome_title')}</h1>
+      <p className="text-[15px] leading-relaxed" style={{ color: 'var(--wg-text-2)' }}>
+        {t('welcome_instruction')}
+      </p>
+      <div className="flex flex-col items-start gap-3">
+        <button type="button" className="wg-btn wg-btn-primary wg-btn-lg" onClick={onOpenSettings}>
+          {t('welcome_openSettings')}
+        </button>
+        <a className="wg-meta underline" href={GUIDE_URL} target="_blank" rel="noreferrer">
+          {t('welcome_quickStart')}
+        </a>
+      </div>
+    </div>
+  </div>
+);
 
 export default WelcomeScreen;

@@ -8,13 +8,13 @@
     "message": "WebGenie: AI Web Agent & Automation"
   },
   "errors_unknown": {
-    "message": "Unknown error occurred"
+    "message": "Something went wrong. Please try again."
   },
   "errors_conn_serviceWorker": {
     "message": "Failed to connect to service worker"
   },
   "errors_conn_lost": {
-    "message": "Lost the connection to the agent."
+    "message": "I lost touch with WebGenie. Reopen this panel to reconnect."
   },
   "errors_cmd_unknown": {
     "message": "Unsupported command: $COMMAND$.\n\nAvailable commands: /state, /nohighlight, /replay <historySessionId>",
@@ -41,16 +41,16 @@
     "message": "Back to chat"
   },
   "welcome_title": {
-    "message": "Welcome to WebGenie!"
+    "message": "I'll do things on websites for you"
   },
   "welcome_instruction": {
-    "message": "To get started, please configure your API keys in the settings page."
+    "message": "Tell me what you want, like \"find the cheapest flight\" or \"fill in this form\". I do it in your browser while you watch. First, connect an AI service. It takes about a minute."
   },
   "welcome_openSettings": {
-    "message": "Open Settings"
+    "message": "Connect an AI service"
   },
   "welcome_quickStart": {
-    "message": "Quick Start Guide"
+    "message": "How it works"
   },
   "welcome_joinCommunity": {
     "message": "Join Our Community"
@@ -89,37 +89,37 @@
     "message": "Run task"
   },
   "chat_hitl_confirmation_title": {
-    "message": "Action Confirmation"
+    "message": "Okay to go ahead?"
   },
   "chat_hitl_confirmation_subtitle": {
-    "message": "Please approve this sensitive action"
+    "message": "This step changes something, so I'm checking first"
   },
   "chat_hitl_question_title": {
-    "message": "Human Intervention Needed"
+    "message": "WebGenie has a question"
   },
   "chat_hitl_question_subtitle": {
-    "message": "The agent is waiting for your decision"
+    "message": "I need your answer to carry on"
   },
   "chat_hitl_submit": {
-    "message": "Submit Information"
+    "message": "Send answer"
   },
   "chat_hitl_selectOption": {
-    "message": "Select option..."
+    "message": "Pick one…"
   },
   "chat_hitl_dontAskAgain": {
-    "message": "Don't ask for confirmation for this again"
+    "message": "Don't ask me about this again"
   },
   "chat_hitl_actionRequired": {
-    "message": "Action Required"
+    "message": "Needs your answer"
   },
   "chat_answer_completed": {
-    "message": "Completed"
+    "message": "Done"
   },
   "chat_answer_failed": {
-    "message": "Failed"
+    "message": "Couldn't finish"
   },
   "chat_answer_cancelled": {
-    "message": "Cancelled"
+    "message": "Stopped"
   },
   "chat_input_placeholder": {
     "message": "What can I help you with?"
@@ -560,16 +560,16 @@
     "message": "Please choose a model for the navigator in the settings first"
   },
   "exec_errors_maxStepsReached": {
-    "message": "Max steps reached"
+    "message": "I hit my step limit before I was done. Send a follow-up and I'll carry on from here."
   },
   "exec_errors_maxFailuresReached": {
-    "message": "Max failures reached"
+    "message": "Too many things went wrong in a row, so I stopped. Try again, or rephrase the task."
   },
   "exec_task_cancel": {
-    "message": "Task cancelled"
+    "message": "Stopped"
   },
   "exec_task_pause": {
-    "message": "Task paused"
+    "message": "Paused. Your task is saved."
   },
   "exec_requirements_notApplied": {
     "message": "Not applied: $REQUIREMENTS$",
@@ -1227,28 +1227,28 @@
     "message": "Jump to latest"
   },
   "chat_hitl_needsYou": {
-    "message": "Needs you"
+    "message": "Your turn"
   },
   "disclosure_title": {
-    "message": "Before you start"
+    "message": "One quick note before we start"
   },
   "disclosure_lead": {
-    "message": "WebGenie works in your browser while you watch."
+    "message": "I'll work in your browser while you watch. Here's what that means."
   },
   "disclosure_sendsTitle": {
-    "message": "What it sends, and to whom"
+    "message": "What I can see"
   },
   "disclosure_sends": {
-    "message": "The page it is working on, meaning its text and structure and a screenshot if vision is on, goes to the AI model provider you chose, using your own API key. When it searches the web, the search words go to a search engine."
+    "message": "The page I'm working on and what you ask me. I send them to the AI service you picked, using your own key. When I search the web, the search words go to a search engine."
   },
   "disclosure_nothing": {
-    "message": "Nothing goes to WebGenie. Usage reports are off unless you turn them on."
+    "message": "Nothing is sent to WebGenie."
   },
   "disclosure_doesTitle": {
-    "message": "What it does and does not do"
+    "message": "What I never do, and what I ask first"
   },
   "disclosure_does": {
-    "message": "It asks before it changes an account. It does not place orders, make payments or type card details: it stops and hands the browser back to you. You remain responsible for what it does on your behalf, and the risk is not zero, so watch it and use a separate browser profile for sensitive accounts."
+    "message": "I never pay for anything or type card numbers. I take you to the last step and hand it back to you. Before I change something in an account, like signing up for a newsletter, I check with you. AI can make mistakes, so keep an eye on what I do."
   },
   "disclosure_policy": {
     "message": "Read the full privacy policy"
@@ -1264,5 +1264,20 @@
   },
   "chat_buttons_steer": {
     "message": "Send to the running task"
+  },
+  "fail_badKey": {
+    "message": "Your AI key isn't working. Check that you pasted all of it, or connect a different service in Settings."
+  },
+  "fail_noCredit": {
+    "message": "You've used up your credits with this AI service. Add some on their website, or connect a different service."
+  },
+  "fail_offline": {
+    "message": "Can't reach the AI service. Check your internet connection, then try again."
+  },
+  "fail_rateLimit": {
+    "message": "The AI service is busy and asked me to slow down. Wait a minute, then try again."
+  },
+  "fail_noAccess": {
+    "message": "The AI service says this key isn't allowed to do that. Check its permissions, or use a different key."
   }
 }

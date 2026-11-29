@@ -8,13 +8,13 @@
     "message": "WebGenie: Agente Web de IA e Automação"
   },
   "errors_unknown": {
-    "message": "Ocorreu um erro desconhecido"
+    "message": "Algo deu errado. Tente novamente."
   },
   "errors_conn_serviceWorker": {
     "message": "Falha ao conectar ao service worker"
   },
   "errors_conn_lost": {
-    "message": "A conexão com o agente foi perdida."
+    "message": "Perdi o contato com o WebGenie. Reabra este painel para reconectar."
   },
   "errors_cmd_unknown": {
     "message": "Comando não suportado: $COMMAND$.\n\nComandos disponíveis: /state, /nohighlight, /replay <historySessionId>",
@@ -41,16 +41,16 @@
     "message": "Voltar para o chat"
   },
   "welcome_title": {
-    "message": "Bem-vindo ao WebGenie!"
+    "message": "Eu faço coisas em sites para você"
   },
   "welcome_instruction": {
-    "message": "Para começar, por favor, configure suas chaves de API na página de configurações."
+    "message": "Diga o que você quer, como \"achar o voo mais barato\" ou \"preencher este formulário\". Eu faço no seu navegador enquanto você acompanha. Primeiro, conecte um serviço de IA. Leva cerca de um minuto."
   },
   "welcome_openSettings": {
-    "message": "Abrir Configurações"
+    "message": "Conectar um serviço de IA"
   },
   "welcome_quickStart": {
-    "message": "Guia de Início Rápido"
+    "message": "Como funciona"
   },
   "welcome_joinCommunity": {
     "message": "Junte-se à Nossa Comunidade"
@@ -89,37 +89,37 @@
     "message": "Executar tarefa"
   },
   "chat_hitl_confirmation_title": {
-    "message": "Confirmação de ação"
+    "message": "Posso continuar?"
   },
   "chat_hitl_confirmation_subtitle": {
-    "message": "Aprove esta ação sensível"
+    "message": "Este passo muda algo, então confirmo antes"
   },
   "chat_hitl_question_title": {
-    "message": "Intervenção humana necessária"
+    "message": "O WebGenie tem uma pergunta"
   },
   "chat_hitl_question_subtitle": {
-    "message": "O agente está aguardando sua decisão"
+    "message": "Preciso da sua resposta para continuar"
   },
   "chat_hitl_submit": {
-    "message": "Enviar informações"
+    "message": "Enviar resposta"
   },
   "chat_hitl_selectOption": {
-    "message": "Selecione uma opção..."
+    "message": "Escolha uma…"
   },
   "chat_hitl_dontAskAgain": {
-    "message": "Não pedir confirmação para isso novamente"
+    "message": "Não perguntar sobre isso de novo"
   },
   "chat_hitl_actionRequired": {
-    "message": "Ação necessária"
+    "message": "Precisa da sua resposta"
   },
   "chat_answer_completed": {
-    "message": "Concluída"
+    "message": "Pronto"
   },
   "chat_answer_failed": {
-    "message": "Falhou"
+    "message": "Não consegui terminar"
   },
   "chat_answer_cancelled": {
-    "message": "Cancelada"
+    "message": "Parado"
   },
   "chat_input_placeholder": {
     "message": "Como posso ajudar?"
@@ -560,16 +560,16 @@
     "message": "Por favor, escolha um modelo para o navegador nas configurações primeiro"
   },
   "exec_errors_maxStepsReached": {
-    "message": "Máximo de passos atingido"
+    "message": "Atingi meu limite de passos antes de terminar. Envie uma continuação e eu sigo daqui."
   },
   "exec_errors_maxFailuresReached": {
-    "message": "Máximo de falhas atingido"
+    "message": "Deu errado muitas vezes seguidas, então parei. Tente de novo ou reformule a tarefa."
   },
   "exec_task_cancel": {
-    "message": "Tarefa cancelada"
+    "message": "Parado"
   },
   "exec_task_pause": {
-    "message": "Tarefa pausada"
+    "message": "Pausado. Sua tarefa foi salva."
   },
   "exec_requirements_notApplied": {
     "message": "Não aplicado: $REQUIREMENTS$",
@@ -1227,28 +1227,28 @@
     "message": "Ir para o mais recente"
   },
   "chat_hitl_needsYou": {
-    "message": "Precisa de você"
+    "message": "Sua vez"
   },
   "disclosure_title": {
-    "message": "Antes de começar"
+    "message": "Um aviso rápido antes de começar"
   },
   "disclosure_lead": {
-    "message": "O WebGenie trabalha no seu navegador enquanto você acompanha."
+    "message": "Vou trabalhar no seu navegador enquanto você acompanha. Veja o que isso significa."
   },
   "disclosure_sendsTitle": {
-    "message": "O que ele envia, e para quem"
+    "message": "O que eu consigo ver"
   },
   "disclosure_sends": {
-    "message": "A página em que ele está trabalhando, ou seja, o texto e a estrutura dela e uma captura de tela se a visão estiver ativada, vai para o provedor de modelo de IA que você escolheu, usando a sua própria chave de API. Quando ele pesquisa na web, as palavras da busca vão para um mecanismo de busca."
+    "message": "A página em que estou trabalhando e o que você me pede. Eu envio isso ao serviço de IA que você escolheu, usando a sua própria chave. Quando pesquiso na web, as palavras da busca vão para um mecanismo de busca."
   },
   "disclosure_nothing": {
-    "message": "Nada é enviado ao WebGenie. Os relatórios de uso ficam desativados até você ativá-los."
+    "message": "Nada é enviado ao WebGenie."
   },
   "disclosure_doesTitle": {
-    "message": "O que ele faz e o que não faz"
+    "message": "O que eu nunca faço e o que pergunto antes"
   },
   "disclosure_does": {
-    "message": "Ele pergunta antes de alterar uma conta. Ele não faz pedidos, não faz pagamentos e não digita dados de cartão: ele para e devolve o navegador a você. Você continua responsável pelo que ele faz em seu nome, e o risco não é zero, então acompanhe e use um perfil de navegador separado para contas sensíveis."
+    "message": "Eu nunca pago nada nem digito números de cartão. Levo você até a última etapa e devolvo o controle. Antes de mudar algo em uma conta, como assinar uma newsletter, eu pergunto a você. A IA pode errar, então fique de olho no que eu faço."
   },
   "disclosure_policy": {
     "message": "Ler a política de privacidade completa"
@@ -1264,5 +1264,20 @@
   },
   "chat_buttons_steer": {
     "message": "Enviar à tarefa em andamento"
+  },
+  "fail_badKey": {
+    "message": "Sua chave de IA não está funcionando. Confira se colou a chave inteira ou conecte outro serviço nas Configurações."
+  },
+  "fail_noCredit": {
+    "message": "Os créditos deste serviço de IA acabaram. Adicione mais no site deles ou conecte outro serviço."
+  },
+  "fail_offline": {
+    "message": "Não consigo acessar o serviço de IA. Verifique sua conexão com a internet e tente de novo."
+  },
+  "fail_rateLimit": {
+    "message": "O serviço de IA está ocupado e pediu para eu ir mais devagar. Espere um minuto e tente de novo."
+  },
+  "fail_noAccess": {
+    "message": "O serviço de IA diz que esta chave não tem permissão. Verifique as permissões ou use outra chave."
   }
 }

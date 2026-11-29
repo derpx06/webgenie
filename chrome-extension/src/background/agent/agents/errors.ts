@@ -399,3 +399,18 @@ export class ResponseParseError extends Error {
     return `${this.name}: ${this.message}${this.cause ? ` (Caused by: ${this.cause})` : ''}`;
   }
 }
+
+/**
+ * A plain-language sentence for the failures a person can fix themselves (key, credit, connection, rate limit), as an
+ * i18n key, or null when the raw message is all there is to say. The raw message is still shown below it.
+ */
+export function friendlyFailureKey(error: unknown):
+  | 'fail_badKey' | 'fail_noCredit' | 'fail_offline' | 'fail_rateLimit' | 'fail_noAccess' | null {
+  if (!(error instanceof Error)) return null;
+  if (isQuotaExhaustedError(error) || isPaymentRequiredError(error)) return 'fail_noCredit';
+  if (isAuthenticationError(error)) return 'fail_badKey';
+  if (isForbiddenError(error)) return 'fail_noAccess';
+  if (isNetworkError(error)) return 'fail_offline';
+  if (isRateLimitError(error)) return 'fail_rateLimit';
+  return null;
+}

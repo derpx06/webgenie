@@ -29,6 +29,7 @@ import {
   MaxStepsReachedError,
   MaxFailuresReachedError,
   isAbortedError,
+  friendlyFailureKey,
 } from './agents/errors';
 import { URLNotAllowedError } from '../browser/views';
 import { chatHistoryStore } from '@extension/storage/lib/chat';
@@ -842,7 +843,8 @@ export class Executor {
         await this.saveCheckpoint(this.tasks[this.tasks.length - 1], 'failed');
         await this.demoteSiteSkill(error);
         const errorMessage = formatExecutionError(error);
-        const failText = t('exec_task_fail', [errorMessage]);
+        const friendly = friendlyFailureKey(error);
+        const failText = (friendly ? `${t(friendly)}\n\n` : '') + t('exec_task_fail', [errorMessage]);
         await this.context.emitEvent(Actors.SYSTEM, ExecutionState.TASK_FAIL, error instanceof MaxFailuresReachedError ? await this.withLastAnswer(failText, errorMessage) : failText);
 
         // Track task failure with detailed error categorization

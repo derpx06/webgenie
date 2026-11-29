@@ -16,9 +16,9 @@ const POLICY_URL = 'https://github.com/derpx06/webgenie/blob/main/PRIVACY.md';
  */
 const DataDisclosure = ({ onAccept }: DataDisclosureProps) => (
   <div className="wg-scroll">
-    <div className="mx-auto flex max-w-md flex-col gap-5 p-6">
+    <div className="mx-auto flex max-w-md flex-col gap-5 px-6 py-8">
       <header className="flex flex-col gap-1">
-        <h1 className="text-lg font-semibold">{t('disclosure_title')}</h1>
+        <h1 className="wg-display">{t('disclosure_title')}</h1>
         <p className="wg-meta">{t('disclosure_lead')}</p>
       </header>
 

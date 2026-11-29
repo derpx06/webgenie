@@ -8,13 +8,13 @@
     "message": "WebGenie：AI 網頁代理程式與自動化"
   },
   "errors_unknown": {
-    "message": "發生未知錯誤"
+    "message": "發生問題，請再試一次。"
   },
   "errors_conn_serviceWorker": {
     "message": "連線至 Service Worker 失敗"
   },
   "errors_conn_lost": {
-    "message": "與代理程式的連線已中斷。"
+    "message": "與 WebGenie 的連線中斷了。請重新開啟此面板以重新連線。"
   },
   "errors_cmd_unknown": {
     "message": "不支援的指令：$COMMAND$。\n\n可用指令：/state、/nohighlight、/replay <historySessionId>",
@@ -41,16 +41,16 @@
     "message": "回到對話"
   },
   "welcome_title": {
-    "message": "歡迎使用 WebGenie！"
+    "message": "我來幫您處理網站上的事"
   },
   "welcome_instruction": {
-    "message": "開始使用前，請先完成 API 金鑰的設定。"
+    "message": "告訴我您想做什麼，例如「找最便宜的機票」或「填寫這份表單」。我會在您的瀏覽器中進行，您可以全程觀看。首先請連接一個 AI 服務，大約只需一分鐘。"
   },
   "welcome_openSettings": {
-    "message": "開啟設定"
+    "message": "連接 AI 服務"
   },
   "welcome_quickStart": {
-    "message": "快速入門指南"
+    "message": "運作方式"
   },
   "welcome_joinCommunity": {
     "message": "加入我們的社群"
@@ -89,37 +89,37 @@
     "message": "執行任務"
   },
   "chat_hitl_confirmation_title": {
-    "message": "動作確認"
+    "message": "可以繼續嗎？"
   },
   "chat_hitl_confirmation_subtitle": {
-    "message": "請核准此敏感動作"
+    "message": "這一步會變更內容，所以先向您確認"
   },
   "chat_hitl_question_title": {
-    "message": "需要人工介入"
+    "message": "WebGenie 有個問題"
   },
   "chat_hitl_question_subtitle": {
-    "message": "代理程式正在等待您的決定"
+    "message": "需要您的回答才能繼續"
   },
   "chat_hitl_submit": {
-    "message": "送出資訊"
+    "message": "送出回答"
   },
   "chat_hitl_selectOption": {
-    "message": "選擇選項..."
+    "message": "請選擇…"
   },
   "chat_hitl_dontAskAgain": {
-    "message": "此動作不再要求確認"
+    "message": "不要再詢問這件事"
   },
   "chat_hitl_actionRequired": {
-    "message": "需要操作"
+    "message": "需要您的回答"
   },
   "chat_answer_completed": {
-    "message": "已完成"
+    "message": "完成"
   },
   "chat_answer_failed": {
-    "message": "失敗"
+    "message": "未能完成"
   },
   "chat_answer_cancelled": {
-    "message": "已取消"
+    "message": "已停止"
   },
   "chat_input_placeholder": {
     "message": "有什麼需要協助的嗎？"
@@ -560,16 +560,16 @@
     "message": "請先在設定中為導覽代理程式選擇一個模型。"
   },
   "exec_errors_maxStepsReached": {
-    "message": "已達步驟上限"
+    "message": "我在完成前已達步數上限。請再傳一則訊息，我會從這裡接著做。"
   },
   "exec_errors_maxFailuresReached": {
-    "message": "已達失敗次數上限。"
+    "message": "連續出錯太多次，所以我停了下來。請再試一次，或換個說法。"
   },
   "exec_task_cancel": {
-    "message": "任務已取消"
+    "message": "已停止"
   },
   "exec_task_pause": {
-    "message": "任務已暫停"
+    "message": "已暫停，您的任務已儲存。"
   },
   "exec_requirements_notApplied": {
     "message": "未套用：$REQUIREMENTS$",
@@ -1227,28 +1227,28 @@
     "message": "跳到最新"
   },
   "chat_hitl_needsYou": {
-    "message": "需要你"
+    "message": "輪到您了"
   },
   "disclosure_title": {
-    "message": "開始之前"
+    "message": "開始之前的小提醒"
   },
   "disclosure_lead": {
-    "message": "WebGenie 會在您的瀏覽器中運作，而您可以全程觀看。"
+    "message": "我會在您的瀏覽器中工作，而您可以全程觀看。以下是這代表的意思。"
   },
   "disclosure_sendsTitle": {
-    "message": "它會傳送什麼，傳送給誰"
+    "message": "我能看到什麼"
   },
   "disclosure_sends": {
-    "message": "它正在處理的頁面，也就是頁面的文字與結構，以及在開啟視覺功能時的螢幕截圖，會使用您自己的 API 金鑰傳送給您選擇的 AI 模型供應商。當它搜尋網路時，搜尋字詞會傳送給搜尋引擎。"
+    "message": "我正在處理的頁面，以及您對我的要求。我會使用您自己的金鑰，把它們傳送給您選擇的 AI 服務。當我搜尋網路時，搜尋字詞會傳送給搜尋引擎。"
   },
   "disclosure_nothing": {
-    "message": "不會有任何資料傳送給 WebGenie。除非您自行開啟，否則使用情況報告是關閉的。"
+    "message": "不會有任何資料傳送給 WebGenie。"
   },
   "disclosure_doesTitle": {
-    "message": "它會做什麼，不會做什麼"
+    "message": "我絕不會做的事，以及我會先詢問的事"
   },
   "disclosure_does": {
-    "message": "在變更帳戶之前，它會先詢問您。它不會下訂單、付款或輸入信用卡資料：它會停下來，把瀏覽器交還給您。它代您執行的行為仍由您負責，而且風險並非為零，所以請在旁觀看，並為敏感帳戶使用獨立的瀏覽器設定檔。"
+    "message": "我絕不會付款，也不會輸入信用卡號碼。我會帶您到最後一步，再把控制權交還給您。在變更帳戶內容之前，例如訂閱電子報，我會先徵求您的同意。AI 可能會出錯，請留意我的操作。"
   },
   "disclosure_policy": {
     "message": "閱讀完整隱私權政策"
@@ -1264,5 +1264,20 @@
   },
   "chat_buttons_steer": {
     "message": "傳送給執行中的任務"
+  },
+  "fail_badKey": {
+    "message": "您的 AI 金鑰無法使用。請確認已完整貼上，或在設定中連接其他服務。"
+  },
+  "fail_noCredit": {
+    "message": "此 AI 服務的額度已用完。請到其網站儲值，或連接其他服務。"
+  },
+  "fail_offline": {
+    "message": "無法連線到 AI 服務。請檢查網路連線後再試一次。"
+  },
+  "fail_rateLimit": {
+    "message": "AI 服務目前忙碌，要求放慢速度。請稍候一分鐘再試。"
+  },
+  "fail_noAccess": {
+    "message": "AI 服務表示此金鑰沒有權限。請檢查其權限，或使用其他金鑰。"
   }
 }
