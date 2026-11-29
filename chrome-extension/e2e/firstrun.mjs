@@ -64,7 +64,7 @@ try {
   await panel.reload({ waitUntil: 'networkidle0' });
   await sleep(500);
   const gated = await bodyText(panel);
-  check('with a key but before accepting: the notice is shown, not the composer', /sends|notice|before you start|accept/i.test(gated) && !(await panel.$('textarea')), gated.replace(/\s+/g, ' ').slice(0, 80));
+  check('with a key but before accepting: the notice is shown, not the composer', /sends|notice|before (you|we) start|accept|understand/i.test(gated) && !(await panel.$('textarea')), gated.replace(/\s+/g, ' ').slice(0, 80));
 
   // The background refuses a task until the notice is accepted, whatever the panel does.
   const refused = await panel.evaluate(

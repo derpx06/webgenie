@@ -20,3 +20,11 @@ describe('completion gates from the failure analysis', () => {
     expect(requirementProblem(ctx, { requirement: 'Samsung', status: 'pending', evidence: '' })).toBeNull();
   });
 });
+
+describe('a count written as a word', () => {
+  it('is a stated value', async () => {
+    const { answerGaps } = await import('../done-evidence');
+    expect(answerGaps('How many countries does the Danube flow through?', 'Ten countries.')).toEqual([]);
+    expect(answerGaps('How many countries does the Danube flow through?', 'The page lists the countries.')).not.toEqual([]);
+  });
+});

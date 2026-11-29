@@ -1836,7 +1836,7 @@ describe('The planning interval', () => {
     const reading = createHarness({
       task: 'Read the notes',
       pages: [form],
-      planner: [plan({ macro_objective: 'EXTRACT_DATA', next_goal: 'Read the notes' }), plan({ macro_objective: 'EXTRACT_DATA', next_goal: 'Report the notes' }), planDone()],
+      planner: [plan({ macro_objective: 'EXTRACT_DATA', next_goal: 'Read the notes' }), plan({ macro_objective: 'EXTRACT_DATA', next_goal: 'Report the notes' }), planDone('The notes are read.')],
       navigator: [read, call('scroll', { direction: 'down' }), read, call('scroll', { direction: 'down' }), read],
     });
     await settle(reading.executor.execute());

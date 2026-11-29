@@ -97,3 +97,18 @@ describe('research only reads', () => {
     expect(h.browser.actions).toEqual([{ type: 'input', index: 1, text: 'tower' }]);
   });
 });
+
+describe('a done with an empty answer', () => {
+  it('is never accepted as empty: the last answer the planner gave stands in', async () => {
+    const page = { url: 'https://news.test/', title: 'News', text: ['The Danube flows through ten countries'] };
+    const h = createHarness({
+      task: 'What does the page say about the Danube?',
+      pages: [page],
+      planner: [planDone('The Danube flows through ten countries.'), planDone(''), planDone('')],
+      navigator: [],
+    });
+    await settle(h.executor.execute());
+    expect(h.last().state).toBe('task.ok');
+    expect(h.last().data.details).toContain('ten countries');
+  });
+});

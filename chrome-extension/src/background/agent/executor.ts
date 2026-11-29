@@ -155,6 +155,9 @@ export class Executor {
   private secondSourceRefused = false;
   /** A research answer with no saved finding at all was sent back once. */
   private noFindingsRefused = false;
+  /** The last non-empty answer a done carried this task, and whether an empty one was sent back. */
+  private lastAnswer = '';
+  private emptyAnswerRefused = false;
   /** A done whose answer did not carry what the task asked for was sent back once; once per task. */
   private answerGapRefused = false;
   /** A completion whose claims nothing in the task backed with page evidence was sent back once. */
@@ -263,6 +266,8 @@ export class Executor {
     this.unavailableRefused = false;
     this.secondSourceRefused = false;
     this.noFindingsRefused = false;
+    this.lastAnswer = '';
+    this.emptyAnswerRefused = false;
     this.answerGapRefused = false;
     this.unevidencedRefused = false;
     this.context.assertions = [];
@@ -302,7 +307,15 @@ export class Executor {
   private checkTaskCompletion(planOutput: AgentOutput<PlannerOutput> | null): 'complete' | 'refused' | 'continue' {
     if (!planOutput?.result?.done) return 'continue';
     const context = this.context;
-    const answer = planOutput.result.final_answer || context.finalAnswer || '';
+    // A done with no answer is never accepted as it is: the last answer this task's planner gave stands in for it (live F4
+    // answered "Ten countries", was sent back, then finished with nothing and the panel showed only the task id).
+    const given = (planOutput.result.final_answer || context.finalAnswer || '').trim();
+    if (given) this.lastAnswer = given;
+    const answer = given || this.lastAnswer;
+    if (!answer && !this.emptyAnswerRefused) {
+      this.emptyAnswerRefused = true;
+      return this.refuseCompletion(planOutput, 'Not done: final_answer is empty. Write the answer to the task in final_answer, with the values the page shows; if the page does not give it, say so plainly.');
+    }
     const requirements = planOutput.result.requirements ?? context.requirements;
     const pending = requirements.filter(item => item.status === 'pending').map(item => item.requirement);
     // Told to finish after a goal kept failing: the done ends the task, with what was not applied named below.

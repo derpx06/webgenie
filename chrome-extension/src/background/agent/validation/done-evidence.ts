@@ -471,6 +471,8 @@ export function askedParts(task: string): string[] {
  * Eligibility ... and How it works and how to claim", answered with the eligibility alone). An answer that says plainly
  * the page does not give something has neither of the first two: saying so is the answer.
  */
+const NUMBER_WORD = /\b(zero|none|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|million|dozen|single|once|twice)\b/i;
+
 export function answerGaps(task: string, answer: string): string[] {
   if (!answer.trim()) return [];
   const answerWords = informationWords(answer);
@@ -483,7 +485,8 @@ export function answerGaps(task: string, answer: string): string[] {
     if (addedWords.length === 0 && CLAIMS_FOUND.test(answer)) {
       gaps.push('it says what was asked for is on the page without naming any of it');
     }
-    const asked = addedNumbers.length === 0 ? task.match(ASKS_VALUE)?.[0] : undefined;
+    // "Ten countries" states a count as surely as "10 countries" does (live F4 was sent back for writing it as the page did).
+    const asked = addedNumbers.length === 0 && !NUMBER_WORD.test(answer) ? task.match(ASKS_VALUE)?.[0] : undefined;
     if (asked) gaps.push(`the task asks for ${asked.toLowerCase()} and the answer states no value for it`);
   }
   // A part of the task the answer does not touch at all, not even to say the page does not give it.
