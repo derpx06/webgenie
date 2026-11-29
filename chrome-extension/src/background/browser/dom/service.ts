@@ -8,7 +8,7 @@ const defaultAdapter = new ChromeBrowserAdapter();
 export async function removeHighlights(
   tabId: number,
   browserAdapter: IBrowserAdapter = defaultAdapter
-): Promise<void> {
+): Promise<boolean> {
   try {
     await browserAdapter.executeScript({
       target: { tabId, allFrames: true },
@@ -26,8 +26,14 @@ export async function removeHighlights(
         }
       },
     });
+    return true;
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error);
+    // A page the extension may not script (an error page, a blocked frame): trying again on every step only costs time.
+    if (/Cannot access contents of the page|cannot be scripted|Frame with ID/i.test(msg)) {
+      logger.debug('Highlights unreachable on this page:', msg);
+      return false;
+    }
     if (
       msg.includes('showing error page') ||
       msg.includes('Cannot find context') ||
@@ -37,6 +43,7 @@ export async function removeHighlights(
     } else {
       logger.error('Failed to remove highlights:', error);
     }
+    return true;
   }
 }
 

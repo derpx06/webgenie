@@ -1065,10 +1065,14 @@ export default class Page {
     );
   }
 
+  private _highlightUnreachableAt: string | null = null;
+
   async removeHighlight(): Promise<void> {
     // A script injected while a JavaScript dialog is open blocks until the dialog closes.
-    if (this._validWebPage && !this._pendingDialog) {
-      await _removeHighlights(this._tabId, this._browserAdapter);
+    // Skipped for a page that refused scripting once (it keeps refusing), and never allowed to hold a step for long.
+    if (this._validWebPage && !this._pendingDialog && this._highlightUnreachableAt !== this.url()) {
+      const ok = await Promise.race([_removeHighlights(this._tabId, this._browserAdapter), sleep(1500).then(() => true)]);
+      if (!ok) this._highlightUnreachableAt = this.url();
     }
   }
 
