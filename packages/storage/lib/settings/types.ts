@@ -2,6 +2,8 @@
 export enum AgentNameEnum {
   Planner = 'planner',
   Navigator = 'navigator',
+  /** Optional: takes over a role for the rest of a task when its own model's provider is down or keeps refusing. */
+  Fallback = 'fallback',
 }
 
 // Provider type, types before CustomOpenAI are built-in providers, CustomOpenAI is a custom provider

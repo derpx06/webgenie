@@ -22,10 +22,12 @@ export const useModelSettings = (_isDarkMode: boolean) => {
   const [selectedModels, setSelectedModels] = useState<Record<AgentNameEnum, string>>({
     [AgentNameEnum.Navigator]: '',
     [AgentNameEnum.Planner]: '',
+    [AgentNameEnum.Fallback]: '',
   });
   const [modelParameters, setModelParameters] = useState<Record<AgentNameEnum, { temperature: number; topP: number }>>({
     [AgentNameEnum.Navigator]: { temperature: 0, topP: 0 },
     [AgentNameEnum.Planner]: { temperature: 0, topP: 0 },
+    [AgentNameEnum.Fallback]: { temperature: 0, topP: 0 },
   });
 
   const [reasoningEffort, setReasoningEffort] = useState<
@@ -33,6 +35,7 @@ export const useModelSettings = (_isDarkMode: boolean) => {
   >({
     [AgentNameEnum.Navigator]: undefined,
     [AgentNameEnum.Planner]: undefined,
+    [AgentNameEnum.Fallback]: undefined,
   });
   const [newModelInputs, setNewModelInputs] = useState<Record<string, string>>({});
   const [isProviderSelectorOpen, setIsProviderSelectorOpen] = useState(false);
@@ -87,6 +90,7 @@ export const useModelSettings = (_isDarkMode: boolean) => {
         const models: Record<AgentNameEnum, string> = {
           [AgentNameEnum.Planner]: '',
           [AgentNameEnum.Navigator]: '',
+          [AgentNameEnum.Fallback]: '',
         };
 
         for (const agent of Object.values(AgentNameEnum)) {

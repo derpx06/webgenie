@@ -35,6 +35,17 @@ export interface BaseAgentOptions {
   prompt: BasePrompt;
   /** From the capability table; defaults to native, forced tool calling. */
   toolMode?: ToolMode;
+  /** The user's backup model: takes over this agent for the rest of the task once its own provider is down or keeps refusing. */
+  fallback?: { chatLLM: BaseChatModel; toolMode?: ToolMode };
+}
+
+/**
+ * Whether a call that has already spent its own retries should move to the backup model: the provider kept refusing (rate
+ * limit), could not be reached, or kept failing on its side (timeouts, 5xx). A bad key, a bad request, a billing stop or a
+ * cancel would fail the same way on any model the user's settings name, or are the user's to fix, so they end the task.
+ */
+export function shouldUseFallback(error: unknown): boolean {
+  return isRateLimitError(error) || isNetworkError(error) || isTransientLLMError(error);
 }
 export interface ExtraAgentOptions {
   id?: string;
@@ -53,6 +64,7 @@ export abstract class BaseAgent<M = unknown> {
   protected modelName: string;
   protected toolMode: ToolMode;
   protected callOptions?: CallOptions;
+  private fallback?: { chatLLM: BaseChatModel; toolMode?: ToolMode };
 
   constructor(options: BaseAgentOptions, extraOptions?: Partial<ExtraAgentOptions>) {
     this.chatLLM = options.chatLLM;
@@ -60,6 +72,7 @@ export abstract class BaseAgent<M = unknown> {
     this.context = options.context;
     this.toolMode = options.toolMode ?? { nativeTools: true, forceToolChoice: true };
     this.id = extraOptions?.id || 'agent';
+    this.fallback = options.fallback;
     this.callOptions = { ...extraOptions?.callOptions, ...promptCacheOptions(this.toolMode, this.context.taskId, this.id) };
     const model = this.chatLLM as unknown as Record<string, unknown>;
     this.modelName = String(model.modelName ?? model.model_name ?? model.model ?? 'Unknown');
@@ -97,6 +110,17 @@ export abstract class BaseAgent<M = unknown> {
     try {
       return this.recordSession(messages, await run());
     } catch (error) {
+      if (this.fallback && !this.context.controller.signal.aborted && shouldUseFallback(error)) {
+        const from = this.modelName;
+        this.chatLLM = this.fallback.chatLLM;
+        this.toolMode = this.fallback.toolMode ?? { nativeTools: true, forceToolChoice: true };
+        const model = this.chatLLM as unknown as Record<string, unknown>;
+        this.modelName = String(model.modelName ?? model.model_name ?? model.model ?? 'Unknown');
+        this.callOptions = { ...this.callOptions, ...promptCacheOptions(this.toolMode, this.context.taskId, this.id) };
+        this.fallback = undefined;
+        record({ level: 'warning', kind: 'llm', component: this.id, msg: `switching to the backup model for the rest of the task`, data: { from, to: this.modelName, error } });
+        return this.invokeWithTools(messages, tools, validators);
+      }
       if (!this.toolMode.nativeTools || !isToolsUnsupportedError(error)) throw error;
       record({
         level: 'warning',

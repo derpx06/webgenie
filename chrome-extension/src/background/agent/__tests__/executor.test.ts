@@ -5,7 +5,7 @@ vi.mock('@extension/i18n', () => ({ t: (key: string) => key }));
 
 import { ToolMessage } from '@langchain/core/messages';
 import { ExecutionState } from '../event/types';
-import { askHuman, call, click, createHarness, done, plan, planDone, settle, stubChrome, textOf, typeText, until , MemoryStorage } from './fakes';
+import { askHuman, call, click, createHarness, FakeChatModel, done, plan, planDone, settle, stubChrome, textOf, typeText, until , MemoryStorage } from './fakes';
 import type { LLMRequest, ToolCall } from './fakes';
 import { DEFAULT_GENERAL_SETTINGS } from '@extension/storage';
 import { stalledOn } from '../executor';
@@ -1690,6 +1690,40 @@ describe('A goal planned again without progress', () => {
     await settle(h.executor.execute());
     expect(textOf(h.llm.requests.map(request => request.messages).flat())).not.toMatch(/planned \d times/);
     expect(h.last().state).toBe(ExecutionState.TASK_OK);
+  });
+});
+
+describe('A backup model', () => {
+  const page = { url: 'https://example.test/', title: 'Example', text: ['The answer is 42'] };
+  const task = 'What does the page say the answer is?';
+
+  it('takes over a role whose provider keeps failing, for the rest of the task', async () => {
+    const backup = new FakeChatModel({ planner: [plan({ macro_objective: 'EXTRACT_DATA', next_goal: 'Read the answer' }), planDone()] });
+    const h = createHarness({
+      task,
+      pages: [page],
+      planner: [new Error('503 UNAVAILABLE'), new Error('503 UNAVAILABLE')],
+      navigator: [done('The answer is 42')],
+      extraArgs: { fallbackLLM: backup.asChatModel() },
+    });
+    await settle(h.executor.execute());
+    expect(h.last()).toMatchObject({ state: ExecutionState.TASK_OK, data: { details: 'The answer is 42' } });
+    expect(backup.requestsFor('planner')).toHaveLength(2);
+    expect(h.llm.requestsFor('planner')).toHaveLength(2);
+  });
+
+  it('is not used for a bad key: that fails on any model and is the user\'s to fix', async () => {
+    const backup = new FakeChatModel({ planner: [planDone()] });
+    const h = createHarness({
+      task,
+      pages: [page],
+      planner: [new Error('401 Unauthorized: API key not valid'), new Error('401 Unauthorized: API key not valid'), new Error('401 Unauthorized: API key not valid')],
+      navigator: [],
+      extraArgs: { fallbackLLM: backup.asChatModel() },
+    });
+    await settle(h.executor.execute());
+    expect(backup.requests).toHaveLength(0);
+    expect(h.last().state).toBe(ExecutionState.TASK_FAIL);
   });
 });
 

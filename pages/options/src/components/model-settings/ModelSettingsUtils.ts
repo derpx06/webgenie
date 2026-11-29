@@ -15,6 +15,8 @@ export const getAgentDescription = (agentName: AgentNameEnum) => {
       return t('options_models_agents_navigator');
     case AgentNameEnum.Planner:
       return t('options_models_agents_planner');
+    case AgentNameEnum.Fallback:
+      return t('options_models_agents_fallback');
     default:
       return '';
   }

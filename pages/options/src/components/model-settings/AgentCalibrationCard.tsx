@@ -42,6 +42,7 @@ export const AgentCalibrationCard: React.FC<AgentCalibrationCardProps> = ({
   handleReasoningEffortChange,
 }) => {
   const isPlanner = agentName === AgentNameEnum.Planner;
+  const isFallback = agentName === AgentNameEnum.Fallback;
   const isDark = isDarkMode;
 
   const currentSelectedValue = selectedModels[agentName] || '';
@@ -57,10 +58,10 @@ export const AgentCalibrationCard: React.FC<AgentCalibrationCardProps> = ({
             ? (isDark ? 'bg-indigo-500/10 text-indigo-400' : 'bg-indigo-50 text-indigo-700')
             : (isDark ? 'bg-slate-500/10 text-slate-400' : 'bg-slate-100 text-slate-700')
             }`}>
-            {isPlanner ? 'Planning Model' : 'Execution Model'}
+            {isPlanner ? 'Planning Model' : isFallback ? 'Backup Model' : 'Execution Model'}
           </div>
           <h3 className={`font-outfit text-xl font-bold tracking-tight ${isDark ? 'text-slate-100' : 'text-slate-900'}`}>
-            {isPlanner ? 'Primary Model' : 'Automation Model'}
+            {isPlanner ? 'Primary Model' : isFallback ? 'If a service fails' : 'Automation Model'}
           </h3>
         </div>
         <div className={`max-w-xs text-[13px] font-medium leading-relaxed opacity-60 ${isDark ? 'text-slate-300' : 'text-slate-500'}`}>

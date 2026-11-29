@@ -904,7 +904,9 @@ async function setupExecutor(taskId: string, task: string, browserContext: Brows
 
   const agentModels = await agentModelStore.getAllAgentModels();
   // verify if every provider used in the agent models exists in the providers
-  for (const agentModel of Object.values(agentModels)) {
+  for (const [agent, agentModel] of Object.entries(agentModels)) {
+    // A backup model whose provider was removed is simply not used; it never blocks a task.
+    if (agent === AgentNameEnum.Fallback) continue;
     if (!providers[agentModel.provider]) {
       throw new Error(t('bg_setup_noProvider', [agentModel.provider]));
     }
@@ -928,6 +930,9 @@ async function setupExecutor(taskId: string, task: string, browserContext: Brows
     const plannerProviderConfig = providers[plannerModel.provider];
     plannerLLM = createChatModel(plannerProviderConfig, plannerModel, generalSettings);
   }
+
+  const fallbackModel = agentModels[AgentNameEnum.Fallback];
+  const fallbackLLM = fallbackModel && providers[fallbackModel.provider] ? createChatModel(providers[fallbackModel.provider], fallbackModel, generalSettings) : undefined;
 
 
   // Apply firewall settings to browser context
@@ -962,6 +967,8 @@ async function setupExecutor(taskId: string, task: string, browserContext: Brows
     plannerLLM: roleLLM ?? plannerLLM ?? navigatorLLM,
     navigatorToolMode: toolModeOf(roleModel ?? navigatorModel),
     plannerToolMode: toolModeOf(roleModel ?? plannerModel ?? navigatorModel),
+    fallbackLLM,
+    fallbackToolMode: fallbackLLM ? toolModeOf(fallbackModel) : undefined,
     agentOptions: {
       maxSteps: tune?.maxSteps ?? generalSettings.maxSteps,
       maxFailures: generalSettings.maxFailures,

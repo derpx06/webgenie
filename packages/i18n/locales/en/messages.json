@@ -1279,5 +1279,8 @@
   },
   "fail_noAccess": {
     "message": "The AI service says this key isn't allowed to do that. Check its permissions, or use a different key."
+  },
+  "options_models_agents_fallback": {
+    "message": "Backup model (optional). If the main model's service is down or keeps refusing during a task, WebGenie switches to this one for the rest of the task."
   }
 }

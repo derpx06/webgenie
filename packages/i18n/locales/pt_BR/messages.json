@@ -1279,5 +1279,8 @@
   },
   "fail_noAccess": {
     "message": "O serviço de IA diz que esta chave não tem permissão. Verifique as permissões ou use outra chave."
+  },
+  "options_models_agents_fallback": {
+    "message": "Modelo reserva (opcional). Se o serviço do modelo principal cair ou continuar recusando durante uma tarefa, o WebGenie passa a usar este pelo resto da tarefa."
   }
 }

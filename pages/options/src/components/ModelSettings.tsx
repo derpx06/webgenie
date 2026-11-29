@@ -85,6 +85,18 @@ export const ModelSettings = ({ isDarkMode = false }: ModelSettingsProps) => {
             handleParameterChange={handleParameterChange}
             handleReasoningEffortChange={handleReasoningEffortChange}
           />
+          <AgentCalibrationCard
+            agentName={AgentNameEnum.Fallback}
+            isDarkMode={isDarkMode}
+            availableModels={availableModels}
+            selectedModels={selectedModels}
+            modelParameters={modelParameters}
+            reasoningEffort={reasoningEffort}
+            reasoningSupported={reasoningSupported}
+            handleModelChange={handleModelChange}
+            handleParameterChange={handleParameterChange}
+            handleReasoningEffortChange={handleReasoningEffortChange}
+          />
         </DashboardSection>
       </div>
 

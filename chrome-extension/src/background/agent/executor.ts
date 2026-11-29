@@ -112,6 +112,9 @@ export interface ExecutorExtraArgs {
   plannerLLM?: BaseChatModel;
   navigatorToolMode?: ToolMode;
   plannerToolMode?: ToolMode;
+  /** The user's backup model, used by either role whose own provider fails for the rest of the task. */
+  fallbackLLM?: BaseChatModel;
+  fallbackToolMode?: ToolMode;
   agentOptions?: Partial<AgentOptions>;
   generalSettings?: GeneralSettingsConfig;
 }
@@ -192,6 +195,7 @@ export class Executor {
       context: context,
       prompt: this.navigatorPrompt,
       toolMode: extraArgs?.navigatorToolMode,
+      fallback: extraArgs?.fallbackLLM && { chatLLM: extraArgs.fallbackLLM, toolMode: extraArgs.fallbackToolMode },
     });
 
     this.planner = new PlannerAgent({
@@ -199,6 +203,7 @@ export class Executor {
       context: context,
       prompt: this.plannerPrompt,
       toolMode: extraArgs?.plannerToolMode,
+      fallback: extraArgs?.fallbackLLM && { chatLLM: extraArgs.fallbackLLM, toolMode: extraArgs.fallbackToolMode },
     });
 
     this.context = context;

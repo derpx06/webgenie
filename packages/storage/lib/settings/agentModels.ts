@@ -43,7 +43,7 @@ function validateModelConfig(config: ModelConfig) {
 }
 
 function getModelParameters(agent: AgentNameEnum, provider: string): Record<string, unknown> {
-  const providerParams = llmProviderParameters[provider as keyof typeof llmProviderParameters]?.[agent];
+  const providerParams = llmProviderParameters[provider as keyof typeof llmProviderParameters]?.[agent === AgentNameEnum.Fallback ? AgentNameEnum.Navigator : agent];
   return providerParams ?? { temperature: 0.1, topP: 0.1 };
 }
 
