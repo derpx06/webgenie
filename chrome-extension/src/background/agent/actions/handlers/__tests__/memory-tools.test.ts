@@ -185,3 +185,19 @@ describe('a claim checked before the task changed the page', () => {
     expect(textOf(h.llm.requests.map(request => request.messages).flat())).toContain('showed it earlier in this task');
   });
 });
+
+describe('earlier evidence is not a loophole', () => {
+  it('does not back a claim with a fragment of an earlier quote', async () => {
+    const h = createHarness({
+      task: 'Check the price',
+      pages: [
+        { url: 'https://shop.test/a', title: 'A', text: ['The Blue Widget costs $42.00'] },
+        { url: 'https://shop.test/b', title: 'B', text: ['Another page'] },
+      ],
+      planner: [plan(), plan(), plan(), planDone('x'), planDone('x'), planDone('x')],
+      navigator: [[call('save_findings', { text: 'The Blue Widget costs $42.00' })], [call('go_to_url', { url: 'https://shop.test/b' })], [call('assert', { claim: 'The price is $19', evidence: '$' })], [done('x')]],
+    });
+    await settle(h.executor.execute());
+    expect(h.executor.getContext().assertions.map(item => item.passed)).toEqual([true, false]);
+  });
+});

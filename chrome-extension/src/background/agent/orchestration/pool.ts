@@ -74,7 +74,9 @@ export async function runSupervised(
   } catch (error) {
     // The aborted worker closes its tab and detaches its debugger before a retry opens another; a wedged one is
     // abandoned after ten seconds so it cannot hold the run.
-    await Promise.race([settled, new Promise(resolve => setTimeout(resolve, 10_000))]);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([settled, new Promise(resolve => (timer = setTimeout(resolve, 10_000)))]);
+    clearTimeout(timer);
     if (killed) return { killed };
     if (options.signal?.aborted) return { error: 'the run was stopped' };
     return { error: error instanceof Error ? error.message : String(error) };

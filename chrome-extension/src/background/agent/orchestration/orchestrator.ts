@@ -146,6 +146,8 @@ export class Orchestrator {
       const spent = outcome.result?.tokens ?? 0;
       state.tokens += spent;
       governor.spend(spent);
+      // A worker that ran out of steps still read pages: what it saved (each quote checked on its page) is kept.
+      if (!outcome.result?.ok) for (const fact of outcome.result?.facts ?? []) await blackboard.append('fact', node.id, fact);
 
       if (outcome.result?.ok) {
         state.status = 'done';

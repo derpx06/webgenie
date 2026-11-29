@@ -45,3 +45,12 @@ describe('sourced facts and citations', () => {
     expect(report).toContain('**Sources**\n\n[1] https://a.test\n\n[2] https://b.test');
   });
 });
+
+describe('citations next to other brackets', () => {
+  it('leaves a year in brackets and a markdown link alone', () => {
+    const { report, removed } = checkCitations('Built in [1889] as noted [1]. See [2](https://x.test).', ['https://a.test']);
+    expect(removed).toBe(0);
+    expect(report).toContain('[1889]');
+    expect(report).toContain('[2](https://x.test)');
+  });
+});

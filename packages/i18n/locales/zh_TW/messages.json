@@ -1355,5 +1355,8 @@
   },
   "answer_download": {
     "message": "下載"
+  },
+  "research_unanswered": {
+    "message": "未能回答（找不到可查證的來源）："
   }
 }

@@ -1355,5 +1355,8 @@
   },
   "answer_download": {
     "message": "Baixar"
+  },
+  "research_unanswered": {
+    "message": "Sem resposta (nenhuma fonte verificável encontrada):"
   }
 }

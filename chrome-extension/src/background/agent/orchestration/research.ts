@@ -109,7 +109,8 @@ export function reportPrompt(task: string, answers: { question: string; answer: 
 export function checkCitations(report: string, sources: string[]): { report: string; removed: number; cited: string[] } {
   let removed = 0;
   const used = new Set<number>();
-  const body = report.replace(/\[(\d+)\]/g, (whole, digits: string) => {
+  // Only one- and two-digit brackets are citations; "[2024]" in the text is a year, not a source number.
+  const body = report.replace(/\[(\d{1,2})\](?!\()/g, (whole, digits: string) => {
     const n = Number(digits);
     if (n >= 1 && n <= sources.length) {
       used.add(n);
