@@ -16,6 +16,8 @@ const EARLIER_STEPS_CHARS = 1500;
 const PLANNER_STEPS_CHARS = 4000;
 const STEP_TEXT_CHARS = 200;
 const FINDINGS_CHARS = 1500;
+/** Research keeps many sourced findings, each with its quote and address; its answer is written from them. */
+const RESEARCH_FINDINGS_CHARS = 8000;
 /** The agent's own notes, and how many of the latest are kept; it is a scratchpad, not the task's output. */
 const NOTES_CHARS = 1200;
 const NOTES_KEPT = 20;
@@ -183,9 +185,10 @@ export class ContextBuilder {
     const findings: string[] = [];
     let used = 0;
     const saved = context.findings ?? [];
+    const findingsBudget = context.options?.research ? RESEARCH_FINDINGS_CHARS : FINDINGS_CHARS;
     for (let i = saved.length - 1; i >= 0; i--) {
-      const line = `- ${saved[i].trim()}`.slice(0, FINDINGS_CHARS);
-      if (used + line.length + 1 > FINDINGS_CHARS) {
+      const line = `- ${saved[i].trim()}`.slice(0, findingsBudget);
+      if (used + line.length + 1 > findingsBudget) {
         findings.unshift(`- ...${i + 1} earlier findings omitted`);
         break;
       }

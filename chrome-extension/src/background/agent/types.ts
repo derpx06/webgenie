@@ -57,6 +57,8 @@ export interface AgentOptions {
   absenceRouteKinds: number;
   /** Tell the planner which pending requirements the current page offers no control for (validation/done-evidence.ts). */
   reportMissingControls: boolean;
+  /** Research mode: read many sources, keep each finding with its quote and address, write a cited answer; read only. */
+  research: boolean;
 }
 
 export const DEFAULT_AGENT_OPTIONS: AgentOptions = {
@@ -78,6 +80,7 @@ export const DEFAULT_AGENT_OPTIONS: AgentOptions = {
   enableAdvancedTools: false,
   acceptEvidencedDone: false,
   absenceRouteKinds: 2,
+  research: false,
   reportMissingControls: false,
 };
 

@@ -14,6 +14,7 @@ import { Actors, ExecutionState } from '../../event/types';
 import { BaseHandler } from './base';
 import { wrapUntrustedContent } from '../../messages/utils';
 import { scrollEdgeSlack } from '../../validation/service';
+import { evidenceOnPage } from '../../validation/done-evidence';
 import {
   extractFromLabels,
   extractFromTables,
@@ -265,7 +266,24 @@ export class ContentHandler extends BaseHandler {
     // Findings can hold page data the user did not ask to see in the progress feed; only the models get them.
     this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_START, 'Saving findings');
     const text = input.text.trim();
-    if (text) this.context.findings.push(text);
+    const quote = String(input.quote ?? '').trim();
+    const url = this.context.promptState?.url ?? '';
+    // A finding is only as good as its source: a quote must be on the page it is saved from, and in research every
+    // finding needs one, because the report cites each claim to the words that show it.
+    const refusal = !text
+      ? 'Nothing saved: save_findings needs the text to keep.'
+      : quote && !evidenceOnPage(this.context, quote)
+        ? `Not saved: the quote is not on the current page (${url}). Copy the page's own words exactly, read the page first (read_page or find_in_page) if needed.`
+        : !quote && this.context.options?.research
+          ? 'Not saved: in research every finding needs quote, the exact words on the current page that show it.'
+          : null;
+    if (refusal) {
+      this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_FAIL, refusal);
+      return new ActionResult({ error: refusal, includeInMemory: true });
+    }
+    this.context.findings.push(quote ? `${text} — "${quote}" — ${url}` : url ? `${text} — ${url}` : text);
+    // A quote checked against the page is a checked claim, exactly as an assert is.
+    if (quote) this.context.assertions.push({ claim: text, evidence: quote, url, passed: true });
     const msg = 'Findings saved; they are shown in every later step of this task.';
     this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_OK, msg);
     return new ActionResult({ extractedContent: msg, includeInMemory: true });

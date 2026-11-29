@@ -203,9 +203,10 @@ export const saveFindingsActionSchema: ActionSchema = {
   name: 'save_findings',
   irreversible: 'never',
   description:
-    'Keep values, lists or partial results, with where they came from, for later steps of this task.',
+    'Keep values or partial results for later steps; the page address is kept as the source.',
   schema: z.object({
     text: z.string().describe('what to keep, with exact values'),
+    quote: z.string().optional().describe('exact words on this page that show it'),
   }),
 };
 

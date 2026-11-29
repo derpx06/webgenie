@@ -9,14 +9,19 @@ import { type AskLevel, askRules } from './templates/common';
 const PLANNER_VISION_RULES = `# Seeing the page
 The navigator can look at a screenshot of the page (view_screenshot). When the task depends on how the page looks (a colour, a picture, a chart, where something is) and the browser state does not say it, plan EXPLORE_PAGE to look first. Never ask the user what the page shows, and do not list items as matching until how they look is known.`;
 
+/** Only in research mode: the answer is a short cited write-up, not a bare value, and it rests on the saved findings. */
+const PLANNER_RESEARCH_RULES = `# Research
+This task researches one question for a cited report. Plan searches and reads of several independent sources; the navigator saves each fact with the page's own words. Accept done only when the answer rests on saved findings from at least two sources (or says plainly that only one was found), and final_answer gives each fact with its source address in brackets. Markdown is allowed in final_answer here. Read only: never plan signing in, buying, posting or submitting forms other than search.`;
+
 export class PlannerPrompt extends BasePrompt {
   private readonly systemPrompt: string;
 
   /** `tools`: the names of the navigator's registered actions; the prompt mentions no other tool. */
-  constructor(tools: ReadonlySet<string>, askLevel: AskLevel = 'balanced') {
+  constructor(tools: ReadonlySet<string>, askLevel: AskLevel = 'balanced', research = false) {
     super();
     const prompt = forTools(plannerSystemPromptTemplate.replace('{{ask_planner}}', askRules[askLevel].planner), tools);
-    this.systemPrompt = tools.has('view_screenshot') ? `${prompt}\n\n${PLANNER_VISION_RULES}` : prompt;
+    const withVision = tools.has('view_screenshot') ? `${prompt}\n\n${PLANNER_VISION_RULES}` : prompt;
+    this.systemPrompt = research ? `${withVision}\n\n${PLANNER_RESEARCH_RULES}` : withVision;
   }
 
   getSystemMessage(): SystemMessage {

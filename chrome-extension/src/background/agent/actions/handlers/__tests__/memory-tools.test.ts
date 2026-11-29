@@ -144,3 +144,26 @@ describe('assert', () => {
     expect(prompts).not.toContain('which the current page does not show');
   });
 });
+
+describe('save_findings with a source', () => {
+  it('keeps the page address with a finding, checks its quote, and counts a checked quote as a backed claim', async () => {
+    const { context, prompts, answer } = await finishOn(
+      ['The Blue Widget costs $42.00'],
+      [
+        call('save_findings', { text: 'Widget price $42.00', quote: 'The Blue Widget costs $42.00' }),
+        call('save_findings', { text: 'Widget price $19.00', quote: 'The Blue Widget costs $19.00' }),
+      ],
+      'The Blue Widget costs $42.00',
+    );
+    expect(context.findings).toEqual(['Widget price $42.00 — "The Blue Widget costs $42.00" — https://shop.test/item']);
+    expect(prompts).toContain('Not saved: the quote is not on the current page');
+    expect(context.assertions).toMatchObject([{ claim: 'Widget price $42.00', passed: true, url: 'https://shop.test/item' }]);
+    expect(prompts).not.toContain('which the current page does not show');
+    expect(answer).toBe('The Blue Widget costs $42.00');
+  });
+
+  it('keeps the address even without a quote outside research', async () => {
+    const { context } = await finishOn(['A page'], [call('save_findings', { text: 'Seen it' })], 'Seen it');
+    expect(context.findings).toEqual(['Seen it — https://shop.test/item']);
+  });
+});
