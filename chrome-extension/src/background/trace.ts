@@ -76,6 +76,21 @@ async function scrubStored(taskId: string | undefined): Promise<void> {
 }
 
 /** Registered secrets replaced in text leaving the background (event details, answers); no truncation. */
+/**
+ * Passwords the user wrote in the task itself ("password pw-123", 'passcode: "S3cret"'). They are registered when the task
+ * starts: the plan and to-do list can repeat them in events before the password field is ever typed into.
+ */
+export function credentialsInTask(task: string): string[] {
+  const found: string[] = [];
+  const cue = /\b(?:password|passcode|passphrase)\b(?:\s+(?:is|with|as|of|to|be))?\s*[:=]?\s*(?:["'\u201c`]([^"'\u201d`]+)["'\u201d`]|([^\s"'`,;]+))/gi;
+  for (const match of task.matchAll(cue)) {
+    const value = match[1] ?? match[2]?.replace(/[.)]+$/, '') ?? '';
+    if (!value || /^(?:the|a|an|and|or|field|input|box|page|form|then|in|on|is|for|it|that|this|your|my|shown|given|displayed|below|above|from|at|you)$/i.test(value)) continue;
+    found.push(value);
+  }
+  return found;
+}
+
 export function redactSecrets(value: string): string {
   let redacted = value;
   for (const secret of secrets) redacted = redacted.split(secret).join('[redacted]');

@@ -9,7 +9,7 @@ import { NavigatorPrompt } from './prompts/navigator';
 import { PlannerPrompt } from './prompts/planner';
 import { screenshotParts } from './prompts/base';
 import { createLogger } from '@src/background/log';
-import { record, redactSecrets, registerSecret, setTraceContext } from '@src/background/trace';
+import { credentialsInTask, record, redactSecrets, registerSecret, setTraceContext } from '@src/background/trace';
 import { absenceUnderexplored, claimedUnavailable, missingRequirements, absenceUnread, answerGaps, doneEvidence, givesUpUnseen, type RequirementProblem, requirementProblems, reportedValues, requirementKey, unbackedValues } from './validation/done-evidence';
 import MessageManager from './messages/service';
 import type BrowserContext from '../browser/context';
@@ -174,6 +174,7 @@ export class Executor {
 
     this.generalSettings = extraArgs?.generalSettings;
     this.tasks.push(task);
+    for (const value of credentialsInTask(task)) registerSecret(value);
     const actionBuilder = new ActionBuilder(context);
     const navigatorActionRegistry = new NavigatorActionRegistry(actionBuilder.buildDefaultActions());
     // Both prompts offer only the registered tools; with view_screenshot they say the navigator can look at the page.
@@ -231,6 +232,7 @@ export class Executor {
 
   addFollowUpTask(task: string): void {
     this.tasks.push(task);
+    for (const value of credentialsInTask(task)) registerSecret(value);
     // A new message is a new request: earlier confirmations and refusals were about the previous one.
     this.context.approvedCommitKey = null;
     this.context.declinedCommitKeys.clear();
