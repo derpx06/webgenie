@@ -66,13 +66,17 @@ function formatExecutionError(error: unknown): string {
 /**
  * Whether the step keys so far (actions plus the layout they ran on, oldest first) show the task going nowhere: the
  * newest key three times in the last six — in a row or alternating with something else — or the last four keys being
- * two keys taken in turn (x, y, x, y), which is a click/go_back cycle and would otherwise take six steps to see.
+ * two keys taken in turn (x, y, x, y), which is a click/go_back cycle and would otherwise take six steps to see, or the
+ * last six being three keys taken in turn (x, y, z, x, y, z), which the first rule never sees: z is only twice in six.
  */
 export function stalledOn(keys: string[]): boolean {
   const last = keys[keys.length - 1];
   if (keys.slice(-6).filter(key => key === last).length >= 3) return true;
-  const [first, second, third, fourth] = keys.slice(-4);
-  return keys.length >= 4 && first === third && second === fourth && first !== second;
+  return [2, 3].some(period => {
+    if (keys.length < 2 * period) return false;
+    const recent = keys.slice(-2 * period);
+    return recent.slice(0, period).every((key, i) => key === recent[i + period]) && new Set(recent).size > 1;
+  });
 }
 
 /**

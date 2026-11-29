@@ -795,6 +795,12 @@ describe('stalledOn', () => {
     expect(stalledOn(['A', 'B', 'A', 'C', 'D', 'A'])).toBe(true);
     expect(stalledOn(['A', 'B', 'C', 'D', 'E', 'A'])).toBe(false);
   });
+
+  it('sees a three-action cycle on its second round', () => {
+    expect(stalledOn(['X', 'Y', 'Z', 'X', 'Y'])).toBe(false);
+    expect(stalledOn(['X', 'Y', 'Z', 'X', 'Y', 'Z'])).toBe(true);
+    expect(stalledOn(['X', 'Y', 'Z', 'X', 'Y', 'W'])).toBe(false);
+  });
 });
 
 describe('Stalls', () => {
