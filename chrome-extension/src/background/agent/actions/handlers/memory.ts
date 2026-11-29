@@ -87,8 +87,12 @@ export class MemoryHandler extends BaseHandler {
     const claim = String(input.claim ?? '').trim();
     const evidence = String(input.evidence ?? '').trim();
     const url = this.context.promptState?.url ?? '';
-    const passed = !!claim && !!evidence && evidenceOnPage(this.context, evidence);
-    this.context.assertions.push({ claim, evidence, url, passed });
+    const onPage = !!claim && !!evidence && evidenceOnPage(this.context, evidence);
+    // Words already checked on a page earlier in this task still count after the task itself changed the page (a
+    // modal it was asked to close, a form it submitted): refusing them sent a live run back to reopen what it had closed.
+    const earlier = onPage || !claim || !evidence ? undefined : this.context.assertions.find(item => item.passed && key(item.evidence).includes(key(evidence)));
+    const passed = onPage || !!earlier;
+    this.context.assertions.push({ claim, evidence, url: earlier?.url ?? url, passed });
 
     if (!passed) {
       const msg = !claim || !evidence
@@ -98,7 +102,9 @@ export class MemoryHandler extends BaseHandler {
       return new ActionResult({ error: msg, includeInMemory: true });
     }
 
-    const msg = `${url} shows it; the claim is backed and you may report it.`;
+    const msg = earlier
+      ? `${earlier.url} showed it earlier in this task; the claim is backed and you may report it. Do not go back to check it again.`
+      : `${url} shows it; the claim is backed and you may report it.`;
     this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_OK, msg);
     return new ActionResult({ extractedContent: msg, includeInMemory: true });
   }

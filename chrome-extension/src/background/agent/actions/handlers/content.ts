@@ -282,8 +282,10 @@ export class ContentHandler extends BaseHandler {
       return new ActionResult({ error: refusal, includeInMemory: true });
     }
     this.context.findings.push(quote ? `${text} — "${quote}" — ${url}` : url ? `${text} — ${url}` : text);
-    // A quote checked against the page is a checked claim, exactly as an assert is.
+    // A quote checked against the page is a checked claim, exactly as an assert is; so is a finding saved in the page's
+    // own words while the page shows them, which a later step may no longer see (a modal the task then closes).
     if (quote) this.context.assertions.push({ claim: text, evidence: quote, url, passed: true });
+    else if (evidenceOnPage(this.context, text)) this.context.assertions.push({ claim: text, evidence: text, url, passed: true });
     const msg = 'Findings saved; they are shown in every later step of this task.';
     this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_OK, msg);
     return new ActionResult({ extractedContent: msg, includeInMemory: true });

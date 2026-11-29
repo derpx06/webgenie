@@ -167,3 +167,21 @@ describe('save_findings with a source', () => {
     expect(context.findings).toEqual(['Seen it — https://shop.test/item']);
   });
 });
+
+describe('a claim checked before the task changed the page', () => {
+  it('still passes once the page no longer shows it, so the agent does not undo its own work to check again', async () => {
+    const h = createHarness({
+      task: 'Open the modal, tell me its text, then close it',
+      pages: [
+        { url: 'https://shop.test/modal', title: 'Modal', text: ['This is a small modal'] },
+        { url: 'https://shop.test/modal', title: 'Modal', text: ['Page without the modal'] },
+      ],
+      planner: [plan(), plan(), plan(), planDone('This is a small modal'), planDone('This is a small modal')],
+      navigator: [[call('save_findings', { text: 'This is a small modal' })], [call('go_to_url', { url: 'https://shop.test/modal' })], [call('assert', { claim: 'The modal says it', evidence: 'This is a small modal' })], [done('This is a small modal')]],
+    });
+    await settle(h.executor.execute());
+    const context = h.executor.getContext();
+    expect(context.assertions.map(item => item.passed)).toEqual([true, true]);
+    expect(textOf(h.llm.requests.map(request => request.messages).flat())).toContain('showed it earlier in this task');
+  });
+});
