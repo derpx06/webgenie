@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { calculate } from '../handlers/memory';
+import { calculate, MemoryHandler } from '../handlers/memory';
+import type { AgentContext } from '../../types';
 
 describe('calculate', () => {
   it('counts, totals, ranks and thresholds exactly', () => {
@@ -11,5 +12,14 @@ describe('calculate', () => {
   });
   it('says so when given nothing usable', () => {
     expect(calculate([], 1)).toMatch(/no numeric values/);
+  });
+
+  it('grows a named list across calls, so a ranking spans pages', async () => {
+    const context = { calculations: new Map(), emitEvent: () => {} } as unknown as AgentContext;
+    const handler = new MemoryHandler(context as never);
+    await handler.handleCalculate({ values: [{ label: 'Page 1 book', value: 10.69 }, { label: 'Other', value: 30 }], list: 'Mystery' });
+    const result = await handler.handleCalculate({ values: [{ label: 'Page 2 book', value: 12.29 }, { label: 'Other', value: 30 }], list: 'mystery' });
+    expect(result.extractedContent).toContain('list "mystery", 3 values so far');
+    expect(result.extractedContent).toContain('smallest Page 1 book: 10.69');
   });
 });

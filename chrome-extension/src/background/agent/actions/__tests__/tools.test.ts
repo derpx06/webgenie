@@ -99,7 +99,7 @@ describe('model-facing tool definitions', () => {
     ]);
     const defaultBlock = tools.filter(tool => defaults.has(tool.function.name));
     expect(defaultBlock).toHaveLength(defaults.size);
-    expect(JSON.stringify(defaultBlock).length).toBeLessThan(22_700); // +calculate: exact counts and rankings (live E3, E7, E11)
+    expect(JSON.stringify(defaultBlock).length).toBeLessThan(22_800); // +calculate: exact counts and rankings, across pages (live E3, E7, E11)
     expect(JSON.stringify(tools).length).toBeLessThan(31_000);
     // No description carries a worked example or a retention detail no call can act on.
     for (const tool of tools) expect(tool.function.description.length).toBeLessThan(260);

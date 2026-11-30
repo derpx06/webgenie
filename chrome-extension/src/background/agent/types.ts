@@ -235,6 +235,8 @@ export class AgentContext {
   findings: string[] = [];
   /** The agent's own scratchpad (the `notes` tool): what it tried and what to do next, kept apart from the task's output. */
   notes: string[] = [];
+  /** Values the `calculate` tool collected under a list name, by label, so a count or ranking can span several pages. */
+  calculations = new Map<string, Map<string, number>>();
   /** The parts of the task (the `todo_list` tool), in order, so a task asking for several things answers all of them. */
   todos: TodoItem[] = [];
   /** Claims the agent backed with a quote from a page (the `assert` tool), and whether that page really showed it. */

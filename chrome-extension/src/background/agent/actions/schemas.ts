@@ -249,12 +249,13 @@ export const calculateActionSchema: ActionSchema = {
   name: 'calculate',
   irreversible: 'never',
   description:
-    'Exact arithmetic over values you read: count, total, average, smallest, largest, sorted order and how many are above or below a number. Use it instead of counting, ranking or adding in your head.',
+    'Exact count, total, average, min, max, sorted order and counts above or below a number, over values you read. Use it instead of counting, ranking or adding in your head.',
   schema: z.object({
     values: z
       .array(z.object({ label: z.string().describe('what the value belongs to'), value: z.number().describe('the number') }))
       .describe('every value, one per item, copied from the pages'),
     threshold: z.number().optional().describe('count values above, below and equal to this'),
+    list: z.string().optional().describe('name a list to add these to; the result covers all its values, across pages'),
   }),
 };
 

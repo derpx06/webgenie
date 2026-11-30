@@ -38,7 +38,17 @@ export class MemoryHandler extends BaseHandler {
    */
   async handleCalculate(input: z.infer<typeof calculateActionSchema.schema>): Promise<ActionResult> {
     this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_START, 'Calculating');
-    const msg = calculate(input.values as { label: string; value: number }[], input.threshold);
+    let values = input.values as { label: string; value: number }[];
+    // A named list grows across calls, so a ranking over two pages is not done over the page in view only (live E11
+    // passed page 2's twelve prices and lost page 1's cheapest book). The same label again replaces its value.
+    const name = input.list?.trim().toLowerCase();
+    if (name) {
+      const list = this.context.calculations.get(name) ?? new Map<string, number>();
+      for (const item of values) if (Number.isFinite(item.value)) list.set(item.label.trim(), item.value);
+      this.context.calculations.set(name, list);
+      values = [...list].map(([label, value]) => ({ label, value }));
+    }
+    const msg = `${name ? `list "${name}", ${values.length} values so far\n` : ''}${calculate(values, input.threshold)}`;
     this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_OK, 'Calculated');
     return new ActionResult({ extractedContent: msg, includeInMemory: true });
   }
