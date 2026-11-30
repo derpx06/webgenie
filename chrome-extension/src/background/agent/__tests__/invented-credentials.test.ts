@@ -112,3 +112,18 @@ describe('a done with an empty answer', () => {
     expect(h.last().data.details).toContain('ten countries');
   });
 });
+
+describe('research does not ask the user', () => {
+  it('refuses a question and points to another source', async () => {
+    const h = createHarness({
+      task: 'Research the tower',
+      pages: [{ url: 'https://www.google.com/sorry', title: 'Sorry', text: ["I'm not a robot"] }],
+      planner: [plan(), plan(), planDone('x'), planDone('x')],
+      navigator: [[call('ask_human', { question: 'Please solve the captcha' })], done('x')],
+      extraArgs: { agentOptions: { research: true } },
+    });
+    await settle(h.executor.execute());
+    expect(h.has('act.ask_human' as never)).toBe(false);
+    expect(textOf(h.llm.requests.map(request => request.messages).flat())).toContain('research does not ask the user');
+  });
+});

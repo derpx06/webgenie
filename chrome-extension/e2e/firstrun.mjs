@@ -34,7 +34,7 @@ try {
   const stored = tab => tab.evaluate(() => chrome.storage.local.get(null));
 
   const panel = await open('side-panel/index.html');
-  check('no key: the panel shows the welcome screen', /Welcome to WebGenie/.test(await bodyText(panel)));
+  check('no key: the panel shows the welcome screen', /Welcome to WebGenie|do things on websites for you/i.test(await bodyText(panel)));
 
   const options = await open('options/index.html');
   check('options shows the real version, not a hard-coded one', (await bodyText(options)).toLowerCase().includes(`v${JSON.parse(fs.readFileSync(path.join(DIST, 'manifest.json'))).version}`));

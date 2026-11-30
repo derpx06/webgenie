@@ -1749,6 +1749,9 @@ const PANEL = [
     title: 'Side panel: type the task, answer by keyboard, answered question locked',
     url: f => `${f.hostOrigin}/shop`,
     task: 'Add the blue shirt to my cart and tell me the cart total.',
+    // The panel's question flow is what this tests; with the default askLevel the agent rightly picks an undoable item
+    // itself and says which (H2), so this task asks it to ask.
+    settings: { 'general-settings': { askLevel: 'more' } },
     panel: { answer: /linen/i, text: 'The linen one.' },
     check: async ({ evalOn, fixtures, panel, questions }) => {
       const cart = await statusOn(evalOn, fixtures);

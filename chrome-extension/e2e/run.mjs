@@ -379,13 +379,17 @@ export class Harness {
             // Only this task's records, removed once read: loading the whole store every task grew the
             // control page's memory until Chromium stopped responding.
             const tx = db.transaction('records', 'readwrite');
-            const cursor = tx.objectStore('records').index('taskId').openCursor(IDBKeyRange.only(id));
+            // The task's own records and those of its workers (a split or research run names them <id>:<part>).
+            const cursor = tx.objectStore('records').index('taskId').openCursor(IDBKeyRange.bound(id, `${id}:\uffff`));
             const records = [];
             cursor.onsuccess = () => {
               const current = cursor.result;
               if (!current) return;
-              records.push(current.value);
-              current.delete();
+              const owner = String(current.value.taskId ?? '');
+              if (owner === id || owner.startsWith(`${id}:`)) {
+                records.push(current.value);
+                current.delete();
+              }
               current.continue();
             };
             tx.oncomplete = () => {

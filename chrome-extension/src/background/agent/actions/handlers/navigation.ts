@@ -82,18 +82,28 @@ export class NavigationHandler extends BaseHandler {
     const order = [requested, ...Object.keys(engines).filter(name => name !== requested)];
     const blocked: string[] = [];
     for (const name of order) {
-      await this.context.browserContext.navigateTo(engines[name]);
+      await this.context.browserContext.navigateTo(engines[name]).catch(() => {});
       const state = await this.context.browserContext.getState().catch(() => null);
-      if (state && challengeOnPage(state)) {
+      // The tab must really be on the engine's site: a load that failed quietly left a live research run on about:blank
+      // while the search was reported as opened, and every worker concluded search did not work.
+      const engineHost = new URL(engines[name]).hostname.replace(/^www\./, '');
+      const landed = (() => {
+        try {
+          return !!state?.url && new URL(state.url).hostname.replace(/^www\./, '').endsWith(engineHost.split('.').slice(-2).join('.'));
+        } catch {
+          return false;
+        }
+      })();
+      if (!state || !landed || challengeOnPage(state)) {
         blocked.push(name);
         continue;
       }
-      const note = blocked.length > 0 ? ` (${blocked.join(', ')} showed a bot check, so ${name} was used)` : '';
+      const note = blocked.length > 0 ? ` (${blocked.join(', ')} did not open or showed a bot check, so ${name} was used)` : '';
       const msg = `Web search opened for: ${input.query}${note}`;
       this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_OK, msg);
       return new ActionResult({ extractedContent: msg, includeInMemory: true });
     }
-    const error = `Every search engine showed a bot check for "${input.query}". Do not ask the user to solve it: open a source you know directly with go_to_url (the official site, or https://en.wikipedia.org/wiki/<Title>).`;
+    const error = `No search engine opened for "${input.query}" (each failed to load or showed a bot check). Do not ask the user to solve it: open a source you know directly with go_to_url (the official site, or https://en.wikipedia.org/wiki/<Title>).`;
     this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_FAIL, error);
     return new ActionResult({ error, includeInMemory: true });
   }

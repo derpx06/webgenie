@@ -29,7 +29,7 @@ describe('search_web past a bot check', () => {
     });
     await settle(h.executor.execute());
     const sent = textOf(h.llm.requests.map(request => request.messages).flat());
-    expect(sent).toContain('duckduckgo showed a bot check, so duckduckgo-html was used');
+    expect(sent).toContain('duckduckgo did not open or showed a bot check, so duckduckgo-html was used');
   });
 });
 
@@ -71,5 +71,22 @@ describe('search_web with a search service the user added', () => {
     await settle(h.executor.execute());
     expect(textOf(h.llm.requests.map(request => request.messages).flat())).toContain('Web search opened for: bridge');
     vi.restoreAllMocks();
+  });
+});
+
+describe('search_web when a search page does not load', () => {
+  it('moves on instead of reporting a search that left the tab on about:blank', async () => {
+    const h = createHarness({
+      task: 'Search for the bridge',
+      pages: [
+        { url: 'about:blank', title: '', text: [] },
+        { url: 'about:blank', title: '', text: [] },
+        { url: 'https://html.duckduckgo.com/html/?q=bridge', title: 'bridge at DuckDuckGo', text: ['Golden Gate Bridge - Wikipedia'] },
+      ],
+      planner: [plan(), plan(), planDone('Found it'), planDone('Found it')],
+      navigator: [[call('search_web', { query: 'bridge' })], [done('Found it')]],
+    });
+    await settle(h.executor.execute());
+    expect(textOf(h.llm.requests.map(request => request.messages).flat())).toContain('duckduckgo did not open or showed a bot check, so duckduckgo-html was used');
   });
 });

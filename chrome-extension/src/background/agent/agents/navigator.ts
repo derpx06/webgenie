@@ -873,6 +873,12 @@ export class NavigatorAgent extends BaseAgent<NavigatorResult> {
 
         // Research only reads: it may type into a search box and nothing else, and it never fills, uploads or commits. This
         // is what makes it safe for a research worker to open public pages no link showed (urlHasProvenance).
+        // Research never needs the user: a site that blocks it (a captcha, a sign-in wall) is a source to skip, not a
+        // question (a live research worker asked the user to solve Google's captcha).
+        if (this.context.options.research && actionName === 'ask_human') {
+          refuse('research-no-questions', 'Not done: research does not ask the user. If this site blocks you (a captcha, a sign-in wall), leave it: use search_web for another source, or open a known source such as https://en.wikipedia.org/wiki/<Title> with go_to_url.');
+          break;
+        }
         if (this.context.options.research) {
           const names = indexedNode ? [indexedNode.attributes.type, indexedNode.attributes.role, indexedNode.attributes.name, indexedNode.attributes.placeholder, indexedNode.attributes['aria-label'], indexedNode.attributes.id].join(' ') : '';
           const searchBox = /\b(search|searchbox|query|q)\b|find/i.test(names);
