@@ -54,6 +54,18 @@ export function givesUpUnseen(context: AgentContext, answer: string): boolean {
   return context.nSteps === 0 && /^https?:/i.test(context.promptState?.url ?? '') && GIVES_UP.test(answer);
 }
 
+const ACTION_REQUEST = /\b(subscribe|unsubscribe|add .{0,40}\bto (my |the )?(cart|basket|list|wishlist)|buy|order|book|reserve|send|submit|fill (in|out)|sign ?up|register|create|delete|remove|post|apply|upload|log ?in|sign ?in|log ?out|sign ?out|cancel|join|follow)\b/i;
+const CLAIMS_DONE = /\b(successfully|now (subscribed|signed (in|up)|logged (in|out)|registered|following)|(was|were|has been|have been) (added|sent|submitted|created|saved|booked|placed|removed|deleted|subscribed|posted|uploaded|cancell?ed|registered)|i (added|sent|submitted|created|booked|subscribed|filled|logged|removed|deleted|posted|uploaded|registered|cancell?ed))\b/i;
+
+/**
+ * Whether an answer says the task's action happened when no action that changes the page has completed in this task. A
+ * live run asked the user to confirm a subscription, got a yes, and declared it done without ever clicking (H9).
+ */
+export function claimsUnactedSuccess(context: AgentContext, task: string, answer: string): boolean {
+  if (!ACTION_REQUEST.test(task) || !CLAIMS_DONE.test(answer)) return false;
+  return !context.validatedProgress.some(record => record.status === 'completed');
+}
+
 /** A page saying its search or listing came back empty. */
 const EMPTY_RESULTS = /\b(no (results?|matches|matching)|0 (results?|matches|items)|nothing (was )?found|not found|did ?n[o']?t match|could ?n[o']?t find|returned no)\b/i;
 

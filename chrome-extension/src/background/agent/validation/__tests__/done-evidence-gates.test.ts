@@ -28,3 +28,14 @@ describe('a count written as a word', () => {
     expect(answerGaps('How many countries does the Danube flow through?', 'The page lists the countries.')).not.toEqual([]);
   });
 });
+
+describe('claimsUnactedSuccess', () => {
+  it('catches a claimed action with no page-changing step, and leaves reads and real actions alone', async () => {
+    const { claimsUnactedSuccess } = await import('../done-evidence');
+    const context = (completed: boolean) => ({ validatedProgress: completed ? [{ status: 'completed' }] : [{ status: 'unknown' }] }) as never;
+    expect(claimsUnactedSuccess(context(false), 'Subscribe me to this newsletter.', 'You are now successfully subscribed.')).toBe(true);
+    expect(claimsUnactedSuccess(context(true), 'Subscribe me to this newsletter.', 'You are now successfully subscribed.')).toBe(false);
+    expect(claimsUnactedSuccess(context(false), 'Check when the bridge opened.', 'The bridge has been open since 1937.')).toBe(false);
+    expect(claimsUnactedSuccess(context(false), 'Add the blue shirt to my cart.', 'The blue shirt was added to your cart.')).toBe(true);
+  });
+});

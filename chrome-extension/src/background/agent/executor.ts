@@ -10,7 +10,7 @@ import { PlannerPrompt } from './prompts/planner';
 import { screenshotParts } from './prompts/base';
 import { createLogger } from '@src/background/log';
 import { credentialsInTask, record, redactSecrets, registerSecret, setTraceContext } from '@src/background/trace';
-import { absenceUnderexplored, claimedUnavailable, missingRequirements, absenceUnread, answerGaps, doneEvidence, givesUpUnseen, type RequirementProblem, requirementProblems, reportedValues, requirementKey, unbackedValues } from './validation/done-evidence';
+import { absenceUnderexplored, claimedUnavailable, claimsUnactedSuccess, missingRequirements, absenceUnread, answerGaps, doneEvidence, givesUpUnseen, type RequirementProblem, requirementProblems, reportedValues, requirementKey, unbackedValues } from './validation/done-evidence';
 import MessageManager from './messages/service';
 import type BrowserContext from '../browser/context';
 import { ActionBuilder } from './actions/builder';
@@ -158,6 +158,8 @@ export class Executor {
   /** The last non-empty answer a done carried this task, and whether an empty one was sent back. */
   private lastAnswer = '';
   private emptyAnswerRefused = false;
+  /** A done claiming the action happened with no page-changing step was sent back once. */
+  private unactedRefused = false;
   /** A done whose answer did not carry what the task asked for was sent back once; once per task. */
   private answerGapRefused = false;
   /** A completion whose claims nothing in the task backed with page evidence was sent back once. */
@@ -268,6 +270,7 @@ export class Executor {
     this.noFindingsRefused = false;
     this.lastAnswer = '';
     this.emptyAnswerRefused = false;
+    this.unactedRefused = false;
     this.answerGapRefused = false;
     this.unevidencedRefused = false;
     this.context.assertions = [];
@@ -339,6 +342,11 @@ export class Executor {
         const host = only.replace(/^https?:\/\//, '');
         return this.refuseCompletion(planOutput, `Not done: every saved finding comes from one site (${host}). Confirm the facts on a second, independent site and save them there with quote: search_web again with the same question plus -site:${host.replace(/^www\./, '')}, and open a result from another site (an official site, a reference work, a news or academic source); if no other site has them, say so in the answer.`);
       }
+    }
+    // Said done, did nothing: the task asks for an action, the answer says it happened, and no step changed the page.
+    if (!this.unactedRefused && claimsUnactedSuccess(context, this.tasks.join('\n'), answer)) {
+      this.unactedRefused = true;
+      return this.refuseCompletion(planOutput, 'Not done: the answer says the task\'s action happened, but no step in this task has changed the page. Do the step now (if the user was asked and said yes, that is the go-ahead), then check the page shows the result before finishing.');
     }
     // An answer quoting "Clicked button with index 2" reports what the agent did, not what the page shows. Two refusals
     // at most: a model that keeps quoting it should not burn the task's time limit.
