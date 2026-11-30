@@ -210,6 +210,26 @@ const SNAPSHOT_ATTRIBUTES = new Set([
   'aria-posinset',
 ]);
 
+const RATING_WORDS: Record<string, number> = { zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5 };
+
+/**
+ * A rating a page draws only with CSS (`class="star-rating Three"`, `rating-4`, `stars-4-5`), as "3 of 5", or null. Such
+ * stars have no text and no accessible name, so without this the model cannot see them and guesses (live X1 listed a
+ * one-star book as four stars or more).
+ */
+export function ratingFromClass(className: string): string | null {
+  const tokens = className.toLowerCase().split(/\s+/).filter(Boolean);
+  const marked = tokens.some(token => /^(?:star-?)?ratings?(?:[-_]|$)|^stars?(?:[-_]|$)/.test(token));
+  if (!marked) return null;
+  for (const token of tokens) {
+    const value = token.replace(/^(?:star-?)?ratings?[-_]?|^stars?[-_]?/, '');
+    if (value in RATING_WORDS) return `${RATING_WORDS[value]} of 5`;
+    const number = /^(\d)(?:[-_.](\d))?$/.exec(value);
+    if (number && Number(number[1]) <= 5) return `${number[2] ? `${number[1]}.${number[2]}` : number[1]} of 5`;
+  }
+  return null;
+}
+
 /** Computed styles asked of every layout node, in this order. */
 const SNAPSHOT_STYLES = ['border-top-left-radius', 'overflow-x', 'overflow-y', 'pointer-events', 'visibility', 'position', 'cursor'] as const;
 const STYLE = { radius: 0, overflowX: 1, overflowY: 2, pointerEvents: 3, visibility: 4, position: 5, cursor: 6 };
@@ -294,6 +314,10 @@ export function documentLayout(doc: SnapshotDocument, strings: string[], scale =
     for (let j = 0; j + 1 < pairs.length; j += 2) {
       const name = strings[pairs[j]];
       if (SNAPSHOT_ATTRIBUTES.has(name)) selected[name] = strings[pairs[j + 1]] ?? '';
+      else if (name === 'class') {
+        const rating = ratingFromClass(strings[pairs[j + 1]] ?? '');
+        if (rating) selected['data-rating'] = rating;
+      }
     }
     // "not-allowed" is how a page shows a control it has switched off without marking it disabled.
     if (notAllowed.has(nodeIndex)) selected.disabled = 'true';
@@ -909,7 +933,13 @@ export function buildDomState(frames: FrameTree[], viewport: { width: number; he
       }
 
       const indexedBefore = selectorMap.size;
-      const hasText = visitChildren(element, insideControl || interactive);
+      let hasText = visitChildren(element, insideControl || interactive);
+      // Stars drawn only with CSS say their rating as text, where the page shows them.
+      const rating = layout?.attributes['data-rating'];
+      if (!hasText && rating) {
+        element.children.push(new DOMTextNode(`Rating: ${rating}`, true, element));
+        hasText = true;
+      }
       // The accessibility tree drops the names and roles under aria-hidden, so a control kept from there says what it
       // holds instead.
       if (hiddenButUsable) {

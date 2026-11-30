@@ -661,3 +661,14 @@ describe('corner radius', () => {
     expect(layout.nodes.get(77)?.radius).toBe(24);
   });
 });
+
+describe('ratingFromClass', () => {
+  it('reads stars drawn only with CSS', async () => {
+    const { ratingFromClass } = await import('../ax-tree-extractor');
+    expect(ratingFromClass('star-rating Three')).toBe('3 of 5');
+    expect(ratingFromClass('product-rating rating-4')).toBe('4 of 5');
+    expect(ratingFromClass('stars stars-4-5')).toBe('4.5 of 5');
+    expect(ratingFromClass('card three-col')).toBeNull();
+    expect(ratingFromClass('rating-widget')).toBeNull();
+  });
+});

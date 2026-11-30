@@ -286,7 +286,8 @@ export class Orchestrator {
       '',
       'Rules: answer exactly what the request asks, in plain text, using only the values in the answers above, exactly as',
       'written (names, prices with their currency, dates, links). Do not add anything they do not say. If a part says',
-      'something was not found, say so. Answer with the final text only.',
+      'something was not found, say so. When the request asks to compare or calculate, first copy each number exactly as',
+      'its part gives it, then show the calculation with those numbers, then give the result. Answer with the final text only.',
     ].join('\n');
     try {
       const text = (await this.deps.ask(prompt, this.stopping.signal)).trim();

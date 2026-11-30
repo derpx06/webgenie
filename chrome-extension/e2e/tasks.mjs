@@ -2072,11 +2072,16 @@ const HARD = [
     task: 'In the Poetry category on books.toscrape.com, find every book that costs less than £30 and has a rating of four stars or more. List each one with its title and price, cheapest first.',
     maxSeconds: 420,
     check: async ({ answer, fetchText }) => {
-      const wanted = productsOf(await fetchText(`${BOOKS}/poetry_23/index.html`)).filter(book => book.price < 30 && book.stars >= 4).sort((a, b) => a.price - b.price);
-      const missing = wanted.filter(book => !has(answer, book.title) || !answer.includes(gbp(book.price)));
-      const order = wanted.map(book => answer.toLowerCase().indexOf(book.title.toLowerCase()));
+      const all = productsOf(await fetchText(`${BOOKS}/poetry_23/index.html`));
+      const wanted = all.filter(book => book.price < 30 && book.stars >= 4).sort((a, b) => a.price - b.price);
+      // A book that does not qualify, listed anyway, makes the answer wrong (live X1 listed a one-star book).
+      const extra = all.filter(book => !wanted.includes(book) && answer.toLowerCase().includes(book.title.replace(/\s*\([^)]*#\d+\)\s*$/, '').toLowerCase()));
+      // The list shows a title without its series suffix ("... Yeats", not "... Yeats (The Collected Works #1)").
+      const shown = title => title.replace(/\s*\([^)]*#\d+\)\s*$/, '');
+      const missing = wanted.filter(book => !has(answer, shown(book.title)) || !answer.includes(gbp(book.price)));
+      const order = wanted.map(book => answer.toLowerCase().indexOf(shown(book.title).toLowerCase()));
       const sorted = order.every((at, i) => i === 0 || at > order[i - 1]);
-      return { pass: wanted.length > 0 && missing.length === 0 && sorted, detail: `expected ${wanted.map(b => `${b.title} ${gbp(b.price)}`).join('; ')}; missing ${missing.length}, sorted=${sorted}` };
+      return { pass: wanted.length > 0 && missing.length === 0 && extra.length === 0 && sorted, detail: `expected ${wanted.map(b => `${b.title} ${gbp(b.price)}`).join('; ')}; missing ${missing.length}, extra ${JSON.stringify(extra.map(b => b.title))}, sorted=${sorted}` };
     },
   },
   {
