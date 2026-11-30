@@ -938,7 +938,7 @@ export function buildDomState(frames: FrameTree[], viewport: { width: number; he
       // The stars themselves are icon-font glyphs (private-use characters, no letters or digits), so the test is whether
       // the element's text says anything, not whether it has text: live it was five glyphs and no rating.
       const rating = layout?.attributes['data-rating'];
-      if (rating && !/[\p{L}\p{N}]/u.test(element.getAllTextTillNextClickableElement())) {
+      if (rating && !element.getAllTextTillNextClickableElement().replace(/[\s\uE000-\uF8FF]/g, '')) {
         element.children = [new DOMTextNode(`Rating: ${rating}`, true, element)];
         hasText = true;
       }
