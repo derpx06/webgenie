@@ -60,9 +60,12 @@ describe('task_notes: notes', () => {
     expect(cleared.last).not.toContain('[TASK NOTES]');
   });
 
-  it('refuses a note with no text', async () => {
-    const { prompts } = await run([call('task_notes', { action: 'note' })]);
-    expect(prompts.join('\n')).toContain('Nothing changed: task_notes note needs items.');
+  it('says an empty note changed nothing, without counting it as a failure', async () => {
+    const { MemoryHandler } = await import('../memory');
+    const handler = new MemoryHandler({ notes: [], todos: [], emitEvent: () => {} } as never);
+    const result = await handler.handleTaskNotes({ action: 'note' });
+    expect(result.error).toBeFalsy();
+    expect(result.extractedContent).toBe('Nothing changed: task_notes note needs items.');
   });
 });
 

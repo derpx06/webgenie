@@ -18,10 +18,12 @@ export class MemoryHandler extends BaseHandler {
     const items: string[] = ((input.items ?? []) as string[]).map(item => String(item).trim()).filter(Boolean);
     const notesAction = action === 'note' || action === 'replace_notes' || action === 'clear_notes';
     this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_START, notesAction ? 'Writing a note' : 'Updating the task checklist');
+    // An empty write changes nothing and is said so, but is not a failure: live E4 sent two empty notes after a model
+    // timeout, and the three in a row ended a task that had not gone wrong on any page.
     if (action !== 'clear_notes' && items.length === 0) {
       const msg = `Nothing changed: task_notes ${action} needs items.`;
-      this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_FAIL, msg);
-      return new ActionResult({ error: msg, includeInMemory: true });
+      this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_OK, msg);
+      return new ActionResult({ extractedContent: msg, includeInMemory: true });
     }
     return notesAction ? this.writeNotes(action, items) : this.changeParts(action, items);
   }
