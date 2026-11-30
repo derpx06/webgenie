@@ -143,6 +143,8 @@ export interface RunOutcome {
   needsSingleAgent?: boolean;
   /** Every finding the parts saved, as they saved it. */
   facts?: string[];
+  /** The parts that saved at least one finding, finished or not. */
+  factNodes?: string[];
 }
 
 /** One model call that answers a prompt with text; used for decomposition and verification, never for page work. */

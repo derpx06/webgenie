@@ -529,7 +529,9 @@ async function research(task: string, runId: string, tabId: number, questions: s
     currentPort?.postMessage(runEvent(runId, ExecutionState.TASK_CANCEL, t('exec_task_cancel')));
     return;
   }
-  const unanswered = dag.nodes.filter(node => result.nodes[node.id]?.status !== 'done').map(node => node.goal);
+  // A question is unanswered only when its worker found nothing: one that ran out of steps after saving facts was answered.
+  const answeredBy = new Set(result.factNodes ?? []);
+  const unanswered = dag.nodes.filter(node => result.nodes[node.id]?.status !== 'done' && !answeredBy.has(node.id)).map(node => node.goal);
   const facts = (result.facts ?? []).map(parseFact).filter((fact): fact is SourcedFact => fact !== null);
   const answers = dag.nodes.filter(node => result.nodes[node.id]?.answer).map(node => ({ question: node.goal, answer: result.nodes[node.id].answer ?? '' }));
   if (facts.length === 0) {

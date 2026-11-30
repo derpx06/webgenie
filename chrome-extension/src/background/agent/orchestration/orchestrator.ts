@@ -266,7 +266,8 @@ export class Orchestrator {
     this.emit({ kind: 'run.end', runId: dag.runId, detail: `${status}, ${governor.spentTokens} tokens` });
     logger.info(`run ${dag.runId} ${status} after ${governor.spentTokens} uncached input tokens`);
     const facts = blackboard.facts().map(entry => entry.subject);
-    return { runId: dag.runId, status, answer, nodes: states, spentTokens: governor.spentTokens, verification, needsSingleAgent, facts };
+    const factNodes = [...new Set(blackboard.facts().map(entry => entry.nodeId))];
+    return { runId: dag.runId, status, answer, nodes: states, spentTokens: governor.spentTokens, verification, needsSingleAgent, facts, factNodes };
   }
 
   /**

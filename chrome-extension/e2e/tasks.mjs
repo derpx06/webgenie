@@ -2021,7 +2021,8 @@ const RESEARCH = [
     task: 'At what temperature does water boil at sea level, in both Celsius and Fahrenheit?',
     check: ({ answer }) => {
       const sources = sourcesOf(answer);
-      return { pass: /100\s*°?\s*C/i.test(answer) && /212\s*°?\s*F/i.test(answer) && sources.length >= 2, detail: `${sources.length} sources: ${answer.slice(0, 200)}` };
+      // 212 °F is the rounded figure; the precise sea-level value (211.95-211.97 °F, 99.97-99.98 °C) is as right.
+      return { pass: /(100|99\.9\d)\s*°?\s*C/i.test(answer) && /(212|211\.9\d)\s*°?\s*F/i.test(answer) && sources.length >= 2, detail: `${sources.length} sources: ${answer.slice(0, 200)}` };
     },
   },
   {
