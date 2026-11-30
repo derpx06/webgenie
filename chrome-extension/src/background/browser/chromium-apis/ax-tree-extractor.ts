@@ -935,10 +935,10 @@ export function buildDomState(frames: FrameTree[], viewport: { width: number; he
       const indexedBefore = selectorMap.size;
       let hasText = visitChildren(element, insideControl || interactive);
       // Stars drawn only with CSS say their rating as text, where the page shows them.
-      // The icons inside such stars are empty text nodes (live: five blank lines and no rating), so the test is whether
-      // the element's text is blank, not whether it has text nodes.
+      // The stars themselves are icon-font glyphs (private-use characters, no letters or digits), so the test is whether
+      // the element's text says anything, not whether it has text: live it was five glyphs and no rating.
       const rating = layout?.attributes['data-rating'];
-      if (rating && !element.getAllTextTillNextClickableElement().trim()) {
+      if (rating && !/[\p{L}\p{N}]/u.test(element.getAllTextTillNextClickableElement())) {
         element.children = [new DOMTextNode(`Rating: ${rating}`, true, element)];
         hasText = true;
       }

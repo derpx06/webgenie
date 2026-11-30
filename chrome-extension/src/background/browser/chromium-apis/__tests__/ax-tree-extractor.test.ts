@@ -685,7 +685,8 @@ describe('stars drawn with CSS', () => {
       { nodeId: '2', role: { value: 'paragraph' }, backendDOMNodeId: 30, childIds: ['3'] },
       { nodeId: '3', role: { value: 'none' }, ignored: true, backendDOMNodeId: 31, childIds: ['4'] },
       { nodeId: '4', role: { value: 'generic' }, backendDOMNodeId: 32, childIds: ['5'] },
-      { nodeId: '5', role: { value: 'StaticText' }, name: { value: '' } },
+      // An icon-font star: a private-use glyph, no letters or digits.
+      { nodeId: '5', role: { value: 'StaticText' }, name: { value: '\uf005' } },
       { nodeId: '6', role: { value: 'StaticText' }, name: { value: '£23.88' }, backendDOMNodeId: 40 },
     ];
     const rendered = pruneAXTree(buildDomState([{ key: 'main', nodes, layout: layout([[30, { 'data-rating': '1 of 5' }]]) }], null)).elementTree.clickableElementsToString();
