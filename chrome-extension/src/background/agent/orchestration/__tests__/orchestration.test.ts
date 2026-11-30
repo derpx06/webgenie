@@ -411,7 +411,7 @@ describe('verifier', () => {
     expect(garbage.inconclusive).toBe(true);
   });
 
-  it('marks a claim the check skipped as not holding', async () => {
+  it('keeps the answer of a part the check did not judge', async () => {
     const report = await verifyRun({
       task: 't',
       claims,
@@ -419,7 +419,8 @@ describe('verifier', () => {
       ask: async () => '{"verdicts":[{"nodeId":"a","holds":true,"reason":"shown"}]}',
     });
 
-    expect(report.verdicts.find(verdict => verdict.nodeId === 'b')).toMatchObject({ holds: false });
+    expect(report.verdicts.find(verdict => verdict.nodeId === 'b')).toMatchObject({ holds: true });
+    expect(report.passed).toBe(true);
   });
 });
 

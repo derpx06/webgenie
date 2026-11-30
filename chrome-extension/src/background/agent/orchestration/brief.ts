@@ -46,6 +46,9 @@ export function briefFor(params: {
   if (taken) {
     lines.push('Already covered by other parts of this job — pages read, and routes that led nowhere. Do not repeat these:', taken);
   }
+  // The run's check judges this part only from what it saved: a count or total with nothing behind it cannot be confirmed.
+  // Worded without asking for a value: the completion checks read this text as what the answer must contain.
+  lines.push('Save the facts your answer rests on with save_findings, each with quote; when you work something out from several items, save each item.');
   lines.push('This is one part of a larger job. Do this part only.');
   return { ...common, task: lines.join('\n') };
 }

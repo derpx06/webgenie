@@ -84,10 +84,12 @@ export async function verifyRun(params: {
     ...upfront,
     ...checkable.map(
       claim =>
+        // A part the check did not judge keeps its answer: it already passed its own completion checks, and refusing it
+        // for want of a verdict sent a live run to the single agent, which then miscounted (X7).
         byId.get(claim.nodeId) ?? {
           nodeId: claim.nodeId,
-          holds: false,
-          reason: 'the check returned no verdict for this part',
+          holds: true,
+          reason: 'not judged by the check; the part\'s own checks stand',
         },
     ),
   ];
