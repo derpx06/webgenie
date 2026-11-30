@@ -537,3 +537,15 @@ export function missingRequirements(task: string, requirements: PlannerRequireme
 export function claimedUnavailable(requirements: PlannerRequirement[]): PlannerRequirement[] {
   return requirements.filter(item => item.status === 'not_available');
 }
+
+/** A task whose answer is worked out over several values: a count, a total, an average, or the most or least of them. */
+const AGGREGATE_TASK = /\b(how many|count|total|sum|average|mean|most|least|cheapest|dearest|highest|lowest|largest|smallest|biggest|oldest|youngest|earliest|latest|first and last|rank|top \d+|top (three|five|ten))\b/i;
+
+/**
+ * An answer that counts, totals or ranks without the task ever calling `calculate`. The small model added per-page counts
+ * in its head and got them wrong with every value in its findings (live E12 said 6 for 8, X8 said 8 for 6).
+ */
+export function uncalculatedAnswer(task: string, answer: string, calculated: boolean, findings: number): boolean {
+  // Three or more saved values is when it adds up in its head; one value off a page the site sorted needs no arithmetic.
+  return !calculated && findings >= 3 && AGGREGATE_TASK.test(task) && /\d/.test(answer);
+}

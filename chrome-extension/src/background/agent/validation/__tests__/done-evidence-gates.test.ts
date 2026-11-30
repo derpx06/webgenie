@@ -45,3 +45,15 @@ describe('claimsUnactedSuccess', () => {
     expect(claimsUnactedSuccess(context(false), 'Add the blue shirt to my cart.', 'The blue shirt was added to your cart.')).toBe(true);
   });
 });
+
+describe('an answer worked out without calculate', () => {
+  it('is flagged for counts and rankings only, and not once calculate ran', async () => {
+    const { uncalculatedAnswer } = await import('../done-evidence');
+    expect(uncalculatedAnswer('How many quotes by Einstein across five pages?', 'There are 6.', false, 8)).toBe(true);
+    expect(uncalculatedAnswer('Find the cheapest book in Travel', 'Book X at £23.21', false, 3)).toBe(true);
+    expect(uncalculatedAnswer('Find the cheapest book in Travel', 'Book X at £23.21', false, 1)).toBe(false);
+    expect(uncalculatedAnswer('How many quotes by Einstein across five pages?', 'There are 8.', true, 8)).toBe(false);
+    expect(uncalculatedAnswer('What is the heading of this page?', 'Herman Melville - Moby-Dick 1851', false, 5)).toBe(false);
+    expect(uncalculatedAnswer('How many quotes are there?', 'I could not open the site.', false, 5)).toBe(false);
+  });
+});

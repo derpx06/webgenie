@@ -10,7 +10,7 @@ import { PlannerPrompt } from './prompts/planner';
 import { screenshotParts } from './prompts/base';
 import { createLogger } from '@src/background/log';
 import { credentialsInTask, record, redactSecrets, registerSecret, setTraceContext } from '@src/background/trace';
-import { absenceUnderexplored, claimedUnavailable, claimsUnactedSuccess, missingRequirements, absenceUnread, answerGaps, doneEvidence, givesUpUnseen, type RequirementProblem, requirementProblems, reportedValues, requirementKey, unbackedValues } from './validation/done-evidence';
+import { absenceUnderexplored, claimedUnavailable, claimsUnactedSuccess, missingRequirements, absenceUnread, answerGaps, doneEvidence, givesUpUnseen, type RequirementProblem, requirementProblems, reportedValues, requirementKey, unbackedValues, uncalculatedAnswer } from './validation/done-evidence';
 import MessageManager from './messages/service';
 import type BrowserContext from '../browser/context';
 import { ActionBuilder } from './actions/builder';
@@ -162,6 +162,7 @@ export class Executor {
   private unactedRefused = false;
   /** A done whose answer did not carry what the task asked for was sent back once; once per task. */
   private answerGapRefused = false;
+  private uncalculatedRefused = false;
   /** A completion whose claims nothing in the task backed with page evidence was sent back once. */
   private unevidencedRefused = false;
   /** An answer of absence resting on one kind of route was sent back once; once per task. */
@@ -272,6 +273,7 @@ export class Executor {
     this.emptyAnswerRefused = false;
     this.unactedRefused = false;
     this.answerGapRefused = false;
+    this.uncalculatedRefused = false;
     this.unevidencedRefused = false;
     this.context.assertions = [];
     this.goalRepeats.progress();
@@ -395,6 +397,11 @@ export class Executor {
     if (gaps.length > 0) {
       this.answerGapRefused = true;
       return this.refuseCompletion(planOutput, `Not done: the answer does not carry what the task asks for: ${gaps.join('; and ')}. Answer with the values themselves as the page writes them (names, numbers, prices with their currency, dates, counts), every part of the task and as many items as it asks for, one per line when there are several; read them from the page if they are not known yet, and for anything the page does not give, say plainly that it does not.`);
+    }
+    // A count, total or ranking worked out in the model's head: one send-back to do it with calculate.
+    if (!this.uncalculatedRefused && !this.doneReportedFailure && !context.options.research && uncalculatedAnswer(this.tasks[this.tasks.length - 1] ?? '', answer, context.calculated, context.findings.length)) {
+      this.uncalculatedRefused = true;
+      return this.refuseCompletion(planOutput, 'Not done: the answer counts, totals, averages or ranks values, and calculate was never called. Pass every value you collected (from your findings and the pages, one item each with its label) to calculate, with threshold if the task compares to a number, and answer from its result.');
     }
     // Values in the answer that no page has shown, with no claim of this task ever checked against one. Untrue answers
     // were 6 of the 27 judged failures in the reviewed round: cheap in steps, fatal in judging.

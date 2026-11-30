@@ -237,6 +237,8 @@ export class AgentContext {
   notes: string[] = [];
   /** Values the `calculate` tool collected under a list name, by label, so a count or ranking can span several pages. */
   calculations = new Map<string, Map<string, number>>();
+  /** Whether this task has called `calculate` at all. */
+  calculated = false;
   /** The parts of the task (the `todo_list` tool), in order, so a task asking for several things answers all of them. */
   todos: TodoItem[] = [];
   /** Claims the agent backed with a quote from a page (the `assert` tool), and whether that page really showed it. */

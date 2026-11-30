@@ -38,6 +38,7 @@ export class MemoryHandler extends BaseHandler {
    */
   async handleCalculate(input: z.infer<typeof calculateActionSchema.schema>): Promise<ActionResult> {
     this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_START, 'Calculating');
+    this.context.calculated = true;
     let values = input.values as { label: string; value: number }[];
     // A named list grows across calls, so a ranking over two pages is not done over the page in view only (live E11
     // passed page 2's twelve prices and lost page 1's cheapest book). The same label again replaces its value.
