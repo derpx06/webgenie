@@ -1,5 +1,5 @@
 import { ActionResult, renderTodos } from '@src/background/agent/types';
-import type { assertActionSchema, notesActionSchema, todoListActionSchema } from '../schemas';
+import type { assertActionSchema, calculateActionSchema, notesActionSchema, todoListActionSchema } from '../schemas';
 import type { TodoItem } from '@src/background/agent/types';
 import type { z } from 'zod';
 import { Actors, ExecutionState } from '../../event/types';
@@ -29,6 +29,17 @@ export class MemoryHandler extends BaseHandler {
       ? 'Your notes are empty.'
       : `Noted; you have ${this.context.notes.length} note${this.context.notes.length === 1 ? '' : 's'}, shown in every later step.`;
     this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_OK, msg);
+    return new ActionResult({ extractedContent: msg, includeInMemory: true });
+  }
+
+  /**
+   * Arithmetic done in code. The model counted, ranked and averaged lists of 20-40 prices by eye and got them wrong (live
+   * E3 counted 12 for 13, E7 dropped the fifth-dearest book, E11 missed the cheapest); copying values is what it does well.
+   */
+  async handleCalculate(input: z.infer<typeof calculateActionSchema.schema>): Promise<ActionResult> {
+    this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_START, 'Calculating');
+    const msg = calculate(input.values as { label: string; value: number }[], input.threshold);
+    this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_OK, 'Calculated');
     return new ActionResult({ extractedContent: msg, includeInMemory: true });
   }
 
@@ -129,3 +140,25 @@ function find(todos: TodoItem[], item: string): TodoItem | undefined {
   return todos.find(entry => same(entry.text, item));
 }
 
+
+const round = (n: number) => Math.round(n * 100) / 100;
+
+/** The summary `calculate` returns: every figure a count, ranking or total question needs, from the values alone. */
+export function calculate(values: { label: string; value: number }[], threshold?: number): string {
+  const items = values.filter(item => Number.isFinite(item.value));
+  if (items.length === 0) return 'Nothing calculated: no numeric values were given.';
+  const sorted = [...items].sort((a, b) => b.value - a.value);
+  const sum = items.reduce((total, item) => total + item.value, 0);
+  const line = (item: { label: string; value: number }) => `${item.label}: ${item.value}`;
+  const lines = [
+    `count ${items.length}; total ${round(sum)}; average ${round(sum / items.length)}`,
+    `largest ${line(sorted[0])}; smallest ${line(sorted[sorted.length - 1])}`,
+    `largest to smallest: ${sorted.map(line).join('; ')}`,
+  ];
+  if (threshold !== undefined) {
+    const above = items.filter(item => item.value > threshold).length;
+    const below = items.filter(item => item.value < threshold).length;
+    lines.push(`above ${threshold}: ${above}; below: ${below}; equal: ${items.length - above - below}`);
+  }
+  return lines.join('\n');
+}

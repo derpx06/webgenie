@@ -2354,7 +2354,7 @@ const EXTREME = [
       born.sort((x, y) => new Date(x.date) - new Date(y.date));
       const first = born[0], last = born.at(-1);
       const missing = born.filter(b => !has(answer, b.name) || !answer.includes(b.date.slice(-4)));
-      const ok = missing.length === 0 && new RegExp(`${first.name.split(' ').at(-1)}[^.]*(first|earliest|oldest)|(first|earliest|oldest)[^.]*${first.name.split(' ').at(-1)}`, 'i').test(answer) && new RegExp(`${last.name.split(' ').at(-1)}[^.]*(last|latest|youngest|most recent)|(last|latest|youngest|most recent)[^.]*${last.name.split(' ').at(-1)}`, 'i').test(answer);
+      const ok = missing.length === 0 && new RegExp(`${first.name.split(' ').at(-1)}[^\n]*(first|earliest|oldest)|(first|earliest|oldest)[^\n]*${first.name.split(' ').at(-1)}`, 'i').test(answer) && new RegExp(`${last.name.split(' ').at(-1)}[^\n]*(last|latest|youngest|most recent)|(last|latest|youngest|most recent)[^\n]*${last.name.split(' ').at(-1)}`, 'i').test(answer);
       return { pass: ok, detail: `expected ${born.map(b => `${b.name} ${b.date}`).join('; ')}; missing ${missing.map(b => b.name).join(', ')}` };
     },
   },

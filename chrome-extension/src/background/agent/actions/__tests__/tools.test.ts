@@ -36,7 +36,7 @@ describe('model-facing tool definitions', () => {
 
   it('covers every action with unique, provider-valid names', () => {
     const names = tools.map(tool => tool.function.name);
-    expect(names).toHaveLength(38);
+    expect(names).toHaveLength(39);
     expect(names).toEqual(expect.arrayContaining(['handle_dialog', 'click_element']));
     // The verbs folded into an argument of a tool the model already reaches for are gone from the menu.
     expect(names).not.toEqual(
@@ -94,13 +94,13 @@ describe('model-facing tool definitions', () => {
       'click_element', 'input_text', 'fill_form', 'upload_file',
       'handle_dialog', 'select_dropdown_option', 'switch_tab',
       'read_page', 'find_in_page', 'extract',
-      'save_findings', 'notes', 'todo_list', 'assert', 'scroll', 'view_screenshot', 'send_keys',
+      'save_findings', 'notes', 'todo_list', 'assert', 'calculate', 'scroll', 'view_screenshot', 'send_keys',
       'sniff_api', 'fetch_json', 'eval_js', 'download', 'read_file',
     ]);
     const defaultBlock = tools.filter(tool => defaults.has(tool.function.name));
     expect(defaultBlock).toHaveLength(defaults.size);
-    expect(JSON.stringify(defaultBlock).length).toBeLessThan(21_800);
-    expect(JSON.stringify(tools).length).toBeLessThan(30_100);
+    expect(JSON.stringify(defaultBlock).length).toBeLessThan(22_700); // +calculate: exact counts and rankings (live E3, E7, E11)
+    expect(JSON.stringify(tools).length).toBeLessThan(31_000);
     // No description carries a worked example or a retention detail no call can act on.
     for (const tool of tools) expect(tool.function.description.length).toBeLessThan(260);
   });

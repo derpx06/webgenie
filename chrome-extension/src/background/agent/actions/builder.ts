@@ -16,6 +16,7 @@ import {
   notesActionSchema,
   todoListActionSchema,
   assertActionSchema,
+  calculateActionSchema,
   selectDropdownOptionActionSchema,
   waitForActionSchema,
   scrollActionSchema,
@@ -316,6 +317,7 @@ export class ActionBuilder {
       new Action((input) => this.memoryHandler.handleNotes(input), notesActionSchema),
       new Action((input) => this.memoryHandler.handleTodoList(input), todoListActionSchema),
       new Action((input) => this.memoryHandler.handleAssert(input), assertActionSchema),
+      new Action((input) => this.memoryHandler.handleCalculate(input), calculateActionSchema),
     ];
   }
 
