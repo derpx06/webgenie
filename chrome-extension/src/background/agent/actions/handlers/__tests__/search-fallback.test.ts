@@ -4,10 +4,12 @@ vi.mock('webextension-polyfill', () => ({}));
 vi.mock('@extension/i18n', () => ({ t: (key: string) => key }));
 
 import { call, createHarness, done, plan, planDone, settle, stubChrome, textOf } from '../../../__tests__/fakes';
+import { resetSearchEngineMemory } from '../navigation';
 
 beforeEach(() => {
   vi.useFakeTimers();
   stubChrome();
+  resetSearchEngineMemory();
 });
 
 afterEach(() => {
@@ -88,5 +90,29 @@ describe('search_web when a search page does not load', () => {
     });
     await settle(h.executor.execute());
     expect(textOf(h.llm.requests.map(request => request.messages).flat())).toContain('duckduckgo did not open or showed a bot check, so duckduckgo-html was used');
+  });
+});
+
+describe('search engine memory', () => {
+  it('starts the next search with the engine that worked, skipping the one that just blocked', async () => {
+    const run = async () => {
+      const h = createHarness({
+        task: 'Search twice',
+        pages: [
+          { url: 'https://example.test/', title: 'Start', text: ['Start page'] },
+          { url: 'https://duckduckgo.com/?q=a', title: 'DuckDuckGo', text: ['Unfortunately, bots use DuckDuckGo too.'] },
+          { url: 'https://html.duckduckgo.com/html/?q=a', title: 'a at DuckDuckGo', text: ['Result A'] },
+          { url: 'https://html.duckduckgo.com/html/?q=b', title: 'b at DuckDuckGo', text: ['Result B'] },
+        ],
+        planner: [plan(), plan(), plan(), planDone('ok'), planDone('ok')],
+        navigator: [[call('search_web', { query: 'a' })], [call('search_web', { query: 'b' })], [done('ok')]],
+      });
+      await settle(h.executor.execute());
+      return textOf(h.llm.requests.map(request => request.messages).flat());
+    };
+    const sent = await run();
+    expect(sent).toContain('Web search opened for: a (duckduckgo did not open or showed a bot check, so duckduckgo-html was used)');
+    expect(sent).toContain('Web search opened for: b');
+    expect(sent).not.toContain('Web search opened for: b (');
   });
 });

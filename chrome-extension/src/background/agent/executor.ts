@@ -335,7 +335,9 @@ export class Executor {
       const sites = new Set(context.findings.map(line => /(https?:\/\/[^/\s]+)\S*$/.exec(line)?.[1]).filter(Boolean));
       if (sites.size === 1) {
         this.secondSourceRefused = true;
-        return this.refuseCompletion(planOutput, 'Not done: every saved finding comes from one site. Confirm the facts on a second, independent site (search_web, then read another source) and save them there with quote; if no other site has them, say so in the answer.');
+        const only = [...sites][0] ?? '';
+        const host = only.replace(/^https?:\/\//, '');
+        return this.refuseCompletion(planOutput, `Not done: every saved finding comes from one site (${host}). Confirm the facts on a second, independent site and save them there with quote: search_web again with the same question plus -site:${host.replace(/^www\./, '')}, and open a result from another site (an official site, a reference work, a news or academic source); if no other site has them, say so in the answer.`);
       }
     }
     // An answer quoting "Clicked button with index 2" reports what the agent did, not what the page shows. Two refusals

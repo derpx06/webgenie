@@ -57,6 +57,17 @@ export function explainHistoryFailure(raw: string, forward: boolean): string {
   return raw;
 }
 
+/** How long an engine that showed a bot check or did not load is skipped, for every task in this browser session. */
+const ENGINE_BLOCK_MS = 10 * 60_000;
+const blockedEngines = new Map<string, number>();
+let lastWorkingEngine: string | null = null;
+
+/** Forgets which engines blocked; for tests, which each start from a fresh browser. */
+export function resetSearchEngineMemory(): void {
+  blockedEngines.clear();
+  lastWorkingEngine = null;
+}
+
 export class NavigationHandler extends BaseHandler {
   async handleSearchWeb(input: z.infer<typeof searchWebActionSchema.schema>): Promise<ActionResult> {
     const intent = `Searching the web for: ${input.query}`;
@@ -78,8 +89,13 @@ export class NavigationHandler extends BaseHandler {
       google: `https://www.google.com/search?q=${q}`,
       wikipedia: `https://en.wikipedia.org/w/index.php?search=${q}&fulltext=1`,
     };
-    const requested = input.engine || 'duckduckgo';
-    const order = [requested, ...Object.keys(engines).filter(name => name !== requested)];
+    // Engines that just blocked are skipped for a while and the one that last worked goes first: a live research run
+    // walked the whole chain on every search, 35 blocked page loads in one task.
+    const requested = input.engine || lastWorkingEngine || 'duckduckgo';
+    const now = Date.now();
+    const ranked = [requested, ...Object.keys(engines).filter(name => name !== requested)];
+    const fresh = ranked.filter(name => (blockedEngines.get(name) ?? 0) <= now);
+    const order = fresh.length > 0 ? fresh : ranked;
     const blocked: string[] = [];
     for (const name of order) {
       await this.context.browserContext.navigateTo(engines[name]).catch(() => {});
@@ -96,8 +112,11 @@ export class NavigationHandler extends BaseHandler {
       })();
       if (!state || !landed || challengeOnPage(state)) {
         blocked.push(name);
+        blockedEngines.set(name, Date.now() + ENGINE_BLOCK_MS);
         continue;
       }
+      lastWorkingEngine = name;
+      blockedEngines.delete(name);
       const note = blocked.length > 0 ? ` (${blocked.join(', ')} did not open or showed a bot check, so ${name} was used)` : '';
       const msg = `Web search opened for: ${input.query}${note}`;
       this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_OK, msg);

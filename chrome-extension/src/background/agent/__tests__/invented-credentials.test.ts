@@ -61,7 +61,7 @@ describe('a research answer from one site', () => {
       extraArgs: { agentOptions: { research: true } },
     });
     await settle(h.executor.execute());
-    expect(textOf(h.llm.requests.map(request => request.messages).flat())).toContain('every saved finding comes from one site');
+    expect(textOf(h.llm.requests.map(request => request.messages).flat())).toContain('every saved finding comes from one site (books.test). Confirm');
   });
 });
 
