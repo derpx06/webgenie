@@ -2202,6 +2202,203 @@ const HARD = [
   },
 ];
 
+// Extreme: long pagination counts, infinite scroll, script-rendered pages, a search form, a lookup chained across
+// sites, and multi-agent work. Every check computes the answer from the live pages at check time.
+const QUOTES = 'https://quotes.toscrape.com';
+const quoteTexts = html =>
+  [...html.matchAll(/<div class="quote"[\s\S]*?<\/div>\s*<\/div>/g)].map(match => ({
+    text: decodeEntities(/itemprop="text">([^<]+)</.exec(match[0])?.[1] ?? '').replace(/^[“"]|[”"]$/g, ''),
+    author: decodeEntities(/itemprop="author">([^<]+)</.exec(match[0])?.[1] ?? ''),
+    tags: [...match[0].matchAll(/class="tag" href="[^"]*">([^<]+)</g)].map(tag => tag[1]),
+  }));
+const quotePages = async (fetchText, pages) =>
+  (await Promise.all(pages.map(n => fetchText(`${QUOTES}/page/${n}/`)))).flatMap(quoteTexts);
+const range = n => Array.from({ length: n }, (_, i) => i + 1);
+const numbersIn = answer => (answer.replace(/,(?=\d{3})/g, '').match(/\d+/g) ?? []);
+const bookPages = async (fetchText, category, pages) =>
+  (await Promise.all(pages.map(n => fetchText(`${BOOKS}/${category}/${n === 1 ? 'index' : `page-${n}`}.html`)))).flatMap(productsOf);
+const EXTREME = [
+  {
+    id: 'E1',
+    title: 'Count a rating across three pages, then the top one',
+    url: 'https://books.toscrape.com',
+    task: 'The Fantasy category on books.toscrape.com has three pages. Across all three pages, how many books have a five-star rating? Of those five-star books, which one is the most expensive, and what does it cost?',
+    check: async ({ answer, fetchText }) => {
+      const five = (await bookPages(fetchText, 'fantasy_19', [1, 2, 3])).filter(book => book.stars === 5);
+      const top = [...five].sort((a, b) => b.price - a.price)[0];
+      const ok = numbersIn(answer).includes(String(five.length)) && has(answer, top.title.replace(/\s*\([^)]*\)\s*$/, '')) && answer.includes(gbp(top.price));
+      return { pass: ok, detail: `expected ${five.length} five-star; top ${top.title} ${gbp(top.price)}` };
+    },
+  },
+  {
+    id: 'E2',
+    title: 'Two authors counted over five pages',
+    url: QUOTES,
+    task: 'Across the first five pages of quotes.toscrape.com, how many quotes are by Albert Einstein and how many are by Mark Twain? Which of the two has more?',
+    check: async ({ answer, fetchText }) => {
+      const quotes = await quotePages(fetchText, range(5));
+      const einstein = quotes.filter(q => q.author === 'Albert Einstein').length;
+      const twain = quotes.filter(q => q.author === 'Mark Twain').length;
+      const winner = einstein > twain ? 'Einstein' : 'Twain';
+      const numbers = numbersIn(answer);
+      const ok = numbers.includes(String(einstein)) && numbers.includes(String(twain)) && (einstein === twain || new RegExp(`${winner}[^.]*\\bmore\\b|more[^.]*${winner}|${winner}[^.]*\\b(has|with) the most`, 'i').test(answer));
+      return { pass: ok, detail: `expected Einstein ${einstein}, Twain ${twain}` };
+    },
+  },
+  {
+    id: 'E3',
+    title: 'A lookup chained across two sites',
+    url: QUOTES,
+    task: 'Find the author of the first quote on page 2 of quotes.toscrape.com and open that author\'s page to get their birth year. Then, on the first page of books.toscrape.com, count how many books cost more than £N, where N is the last two digits of that birth year. Tell me the author, the birth year, N and the count.',
+    check: async ({ answer, fetchText }) => {
+      const author = (await quotePages(fetchText, [2]))[0].author;
+      const slug = /href="(\/author\/[^"]+)"/.exec(await fetchText(`${QUOTES}/page/2/`))[1];
+      const year = /author-born-date">[^<]*?(\d{4})</.exec(await fetchText(`${QUOTES}${slug}/`))[1];
+      const n = Number(year.slice(2));
+      const count = productsOf(await fetchText('https://books.toscrape.com/')).filter(book => book.price > n).length;
+      const numbers = numbersIn(answer);
+      const ok = has(answer, author) && numbers.includes(year) && numbers.includes(String(count));
+      return { pass: ok, detail: `expected ${author}, ${year}, N=${n}, count ${count}` };
+    },
+  },
+  {
+    id: 'E4',
+    title: 'Infinite scroll, counted',
+    url: `${QUOTES}/scroll`,
+    task: 'This page loads more quotes as you scroll. Among the first 30 quotes on it, how many carry the tag "love"? Name the authors of those quotes.',
+    check: async ({ answer, fetchText }) => {
+      const quotes = (await Promise.all([1, 2, 3].map(n => fetchText(`${QUOTES}/api/quotes?page=${n}`)))).flatMap(text => JSON.parse(text).quotes);
+      const love = quotes.slice(0, 30).filter(q => q.tags.includes('love'));
+      const authors = [...new Set(love.map(q => q.author.name))];
+      const ok = numbersIn(answer).includes(String(love.length)) && authors.every(name => has(answer, name));
+      return { pass: ok, detail: `expected ${love.length}: ${authors.join(', ')}` };
+    },
+  },
+  {
+    id: 'E5',
+    title: 'Script-rendered page, second page',
+    url: `${QUOTES}/js/`,
+    task: 'This version of the site draws its quotes with JavaScript. Go to its second page and tell me who wrote the fourth quote there and what that quote\'s tags are.',
+    check: async ({ answer, fetchText }) => {
+      const quote = (await quotePages(fetchText, [2]))[3];
+      const ok = has(answer, quote.author) && quote.tags.every(tag => has(answer, tag));
+      return { pass: ok, detail: `expected ${quote.author}: ${quote.tags.join(', ')}` };
+    },
+  },
+  {
+    id: 'E6',
+    title: 'A dependent two-dropdown search form',
+    url: `${QUOTES}/search.aspx`,
+    task: 'Use this search form: choose the author Albert Einstein, then the tag "success", and search. Tell me the full text of the quote it finds.',
+    check: async ({ answer, fetchText }) => {
+      const quote = (await quotePages(fetchText, range(10))).find(q => q.author === 'Albert Einstein' && q.tags.includes('success'));
+      return { pass: has(answer, quote.text.slice(0, 40)), detail: `expected "${quote.text}"` };
+    },
+  },
+  {
+    id: 'E7',
+    title: 'Top five over two pages, sorted, averaged',
+    url: 'https://books.toscrape.com',
+    task: 'The Mystery category on books.toscrape.com has two pages. Find the five most expensive books across both pages and list them from most to least expensive with their prices. Then give the average price of those five, to the penny.',
+    check: async ({ answer, fetchText }) => {
+      const top = (await bookPages(fetchText, 'mystery_3', [1, 2])).sort((a, b) => b.price - a.price).slice(0, 5);
+      const avg = gbp(Math.round((top.reduce((sum, b) => sum + b.price, 0) / 5) * 100) / 100);
+      const at = top.map(b => answer.indexOf(gbp(b.price)));
+      const ok = at.every(i => i >= 0) && at.every((i, k) => k === 0 || i > at[k - 1]) && (answer.includes(avg) || answer.includes(avg.slice(1)));
+      return { pass: ok, detail: `expected ${top.map(b => gbp(b.price)).join(' > ')}, average ${avg}` };
+    },
+  },
+  {
+    id: 'E8',
+    title: 'Long count: all ten pages',
+    url: QUOTES,
+    task: 'quotes.toscrape.com has ten pages of quotes. Go through all ten and tell me how many quotes in total are by J.K. Rowling, and on which page numbers they appear.',
+    maxSeconds: 900,
+    check: async ({ answer, fetchText }) => {
+      const pages = await Promise.all(range(10).map(async n => ({ n, quotes: quoteTexts(await fetchText(`${QUOTES}/page/${n}/`)) })));
+      const on = pages.filter(p => p.quotes.some(q => q.author === 'J.K. Rowling')).map(p => p.n);
+      const count = pages.flatMap(p => p.quotes).filter(q => q.author === 'J.K. Rowling').length;
+      const numbers = numbersIn(answer);
+      const ok = numbers.includes(String(count)) && on.every(n => numbers.includes(String(n)));
+      return { pass: ok, detail: `expected ${count} on pages ${on.join(', ')}` };
+    },
+  },
+  {
+    id: 'E9',
+    title: 'Multi-agent: three heavy parts on three sites',
+    url: 'https://example.com',
+    mode: 'auto',
+    task: 'Do three separate things: (1) across all three pages of the Fantasy category on books.toscrape.com, count the books with a five-star rating; (2) across the first five pages of quotes.toscrape.com, count the quotes by Albert Einstein; (3) tell me the main heading of httpbin.org/html.',
+    origins: ['https://books.toscrape.com', QUOTES, 'https://httpbin.org'],
+    expectSplit: true,
+    maxSeconds: 900,
+    check: async ({ answer, events, fetchText }) => {
+      const five = (await bookPages(fetchText, 'fantasy_19', [1, 2, 3])).filter(book => book.stars === 5).length;
+      const einstein = (await quotePages(fetchText, range(5))).filter(q => q.author === 'Albert Einstein').length;
+      const heading = decodeEntities(/<h1>([^<]+)<\/h1>/.exec(await fetchText('https://httpbin.org/html'))?.[1] ?? '');
+      const numbers = numbersIn(answer);
+      const ok = numbers.includes(String(five)) && numbers.includes(String(einstein)) && has(answer, heading);
+      return { pass: ok, detail: `split=${events.some(e => e.type === 'swarm_plan')} expected ${five} five-star, Einstein ${einstein}, "${heading}"` };
+    },
+  },
+  {
+    id: 'E10',
+    title: 'Six author pages, then the oldest',
+    url: QUOTES,
+    task: 'Take the authors of the quotes on the first page of quotes.toscrape.com (each author once). Open every one of their author pages and note each birth date. List every author with their birth date, then tell me who was born first and who was born last.',
+    maxSeconds: 900,
+    check: async ({ answer, fetchText }) => {
+      const html = await fetchText(`${QUOTES}/page/1/`);
+      const authors = new Map([...html.matchAll(/itemprop="author">([^<]+)<\/small>\s*<a href="(\/author\/[^"]+)"/g)].map(m => [decodeEntities(m[1]), m[2]]));
+      const born = await Promise.all([...authors].map(async ([name, slug]) => ({ name, date: /author-born-date">([^<]+)</.exec(await fetchText(`${QUOTES}${slug}/`))[1] })));
+      born.sort((x, y) => new Date(x.date) - new Date(y.date));
+      const first = born[0], last = born.at(-1);
+      const missing = born.filter(b => !has(answer, b.name) || !answer.includes(b.date.slice(-4)));
+      const ok = missing.length === 0 && new RegExp(`${first.name.split(' ').at(-1)}[^.]*(first|earliest|oldest)|(first|earliest|oldest)[^.]*${first.name.split(' ').at(-1)}`, 'i').test(answer) && new RegExp(`${last.name.split(' ').at(-1)}[^.]*(last|latest|youngest|most recent)|(last|latest|youngest|most recent)[^.]*${last.name.split(' ').at(-1)}`, 'i').test(answer);
+      return { pass: ok, detail: `expected ${born.map(b => `${b.name} ${b.date}`).join('; ')}; missing ${missing.map(b => b.name).join(', ')}` };
+    },
+  },
+  {
+    id: 'E11',
+    title: 'Five categories walked, cheapest of each and overall',
+    url: 'https://books.toscrape.com',
+    task: 'On books.toscrape.com, go through every page of these five categories: Travel, Mystery, Historical Fiction, Poetry and Humor. For each category tell me its cheapest book and that book\'s price. Then tell me which of those five books is the cheapest overall.',
+    maxSeconds: 1200,
+    maxSteps: 140,
+    check: async ({ answer, fetchText }) => {
+      const cats = [['Travel', 'travel_2', 1], ['Mystery', 'mystery_3', 2], ['Historical Fiction', 'historical-fiction_4', 2], ['Poetry', 'poetry_23', 1], ['Humor', 'humor_30', 1]];
+      const cheapest = await Promise.all(cats.map(async ([name, slug, pages]) => ({ name, book: (await bookPages(fetchText, slug, range(pages))).sort((a, b) => a.price - b.price)[0] })));
+      const overall = [...cheapest].sort((a, b) => a.book.price - b.book.price)[0];
+      const short = t => t.replace(/\s*\([^)]*\)\s*$/, '').slice(0, 25);
+      const missing = cheapest.filter(c => !has(answer, short(c.book.title)) || !answer.includes(gbp(c.book.price)));
+      const ok = missing.length === 0 && new RegExp(`(overall|cheapest of (all|the five|them))[\\s\\S]{0,200}${short(overall.book.title).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}|${short(overall.book.title).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[\\s\\S]{0,200}(overall|cheapest of (all|the five|them))`, 'i').test(answer);
+      return { pass: ok, detail: `expected ${cheapest.map(c => `${c.name}: ${c.book.title} ${gbp(c.book.price)}`).join('; ')}; overall ${overall.book.title}; missing ${missing.map(c => c.name).join(', ')}` };
+    },
+  },
+  {
+    id: 'E12',
+    title: 'Multi-agent: four heavy parts, then one comparison over all of them',
+    url: 'https://example.com',
+    mode: 'auto',
+    task: 'Work out three numbers, then compare: (A) the number of five-star books across all three pages of the Fantasy category on books.toscrape.com; (B) the number of quotes by Albert Einstein across the first five pages of quotes.toscrape.com; (C) the number of words in the main heading of httpbin.org/html. Tell me A, B and C, then tell me whether A + C is greater than B.',
+    origins: ['https://books.toscrape.com', QUOTES, 'https://httpbin.org'],
+    expectSplit: true,
+    maxSeconds: 1200,
+    check: async ({ answer, events, fetchText }) => {
+      const a = (await bookPages(fetchText, 'fantasy_19', [1, 2, 3])).filter(book => book.stars === 5).length;
+      const b = (await quotePages(fetchText, range(5))).filter(q => q.author === 'Albert Einstein').length;
+      const heading = decodeEntities(/<h1>([^<]+)<\/h1>/.exec(await fetchText('https://httpbin.org/html'))?.[1] ?? '');
+      const c = heading.split(/\s+/).filter(w => /\w/.test(w)).length;
+      const greater = a + c > b;
+      const numbers = numbersIn(answer);
+      const verdict = greater ? /\b(yes|is greater|greater than|exceeds|more than)\b/i : /\b(no|not greater|is not|less than|smaller)\b/i;
+      // "Moby-Dick" is one word or two depending on the reader; the verdict is the same either way.
+      const ok = [a, b].every(n => numbers.includes(String(n))) && (numbers.includes(String(c)) || numbers.includes(String(c + 1))) && verdict.test(answer);
+      return { pass: ok, detail: `split=${events.some(e => e.type === 'swarm_plan')} expected A ${a}, B ${b}, C ${c} ("${heading}"), A+C>B ${greater}` };
+    },
+  },
+];
+
 export const TASKS = [
   ...CORE.map(task => ({ suite: 'core', kind: 'single', ...task })),
   ...COMPLEX.map(task => ({ suite: 'complex', kind: 'single', ...task })),
@@ -2217,5 +2414,6 @@ export const TASKS = [
   ...PANEL.map(task => ({ suite: 'panel', kind: 'single', ...task })),
   ...SWARM.map(task => ({ suite: 'swarm', kind: 'single', mode: 'auto', ...task })),
   ...HARD.map(task => ({ suite: 'hard', kind: 'single', maxSteps: 60, maxInputTokens: 1_500_000, ...task })),
+  ...EXTREME.map(task => ({ suite: 'extreme', kind: 'single', maxSteps: 100, maxSeconds: 720, maxInputTokens: 3_000_000, ...task })),
   ...RESEARCH.map(task => ({ suite: 'research', kind: 'single', mode: 'research', message: { autoStart: true, depth: 'quick' }, maxSeconds: 600, maxSteps: 200, maxInputTokens: 3_000_000, ...task })),
 ];
