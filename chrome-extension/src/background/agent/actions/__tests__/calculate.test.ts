@@ -7,7 +7,7 @@ describe('calculate', () => {
     expect(out).toContain('count 4; total 114.11; average 28.53');
     expect(out).toContain('largest C: 54.21; smallest B: 10.69');
     expect(out).toContain('largest to smallest: C: 54.21; D: 26; A: 23.21; B: 10.69');
-    expect(out).toContain('above 26: 1; below: 2; equal: 1');
+    expect(out.split('\n')[0]).toBe('above 26: 1; below 26: 2; equal to 26: 1');
   });
   it('says so when given nothing usable', () => {
     expect(calculate([], 1)).toMatch(/no numeric values/);

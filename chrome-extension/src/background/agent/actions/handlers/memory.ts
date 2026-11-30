@@ -150,15 +150,18 @@ export function calculate(values: { label: string; value: number }[], threshold?
   const sorted = [...items].sort((a, b) => b.value - a.value);
   const sum = items.reduce((total, item) => total + item.value, 0);
   const line = (item: { label: string; value: number }) => `${item.label}: ${item.value}`;
-  const lines = [
-    `count ${items.length}; total ${round(sum)}; average ${round(sum / items.length)}`,
-    `largest ${line(sorted[0])}; smallest ${line(sorted[sorted.length - 1])}`,
-    `largest to smallest: ${sorted.map(line).join('; ')}`,
-  ];
+  // Shortest and most asked first, the long sorted list last: a later step sees this result cut short, and live E3
+  // reported "count 20" because the threshold count sat after the list and was cut off.
+  const lines: string[] = [];
   if (threshold !== undefined) {
     const above = items.filter(item => item.value > threshold).length;
     const below = items.filter(item => item.value < threshold).length;
-    lines.push(`above ${threshold}: ${above}; below: ${below}; equal: ${items.length - above - below}`);
+    lines.push(`above ${threshold}: ${above}; below ${threshold}: ${below}; equal to ${threshold}: ${items.length - above - below}`);
   }
+  lines.push(
+    `count ${items.length}; total ${round(sum)}; average ${round(sum / items.length)}`,
+    `largest ${line(sorted[0])}; smallest ${line(sorted[sorted.length - 1])}`,
+    `largest to smallest: ${sorted.map(line).join('; ')}`,
+  );
   return lines.join('\n');
 }
