@@ -491,6 +491,15 @@ describe('committing actions', () => {
     commitTarget('click_element', { index: 1, ...args }, 'https://shop.test/checkout?step=2', node, form);
   const noForm: FormCommitInfo = { inForm: false, isSubmitter: false, paymentFields: false, submitLabels: [] };
 
+  it('does not gate choosing a radio option or ticking a box on the model\'s flag alone', () => {
+    const radio = element(1, { attributes: { type: 'radio', 'aria-label': 'Medium' } });
+    const box = element(1, { attributes: { role: 'checkbox', 'aria-label': 'Bacon' } });
+    expect(click(radio, { commits: 'order' })).toBeNull();
+    expect(click(box, { commits: 'order' })).toBeNull();
+    // Commit wording still gates it whatever the control is.
+    expect(click(element(1, { attributes: { type: 'checkbox', 'aria-label': 'Place order' } }), { commits: 'order' })?.label).toBe('Place order');
+  });
+
   it('marks a control as only declared when the model\'s own flag is the sole reason it is a commit', () => {
     expect(click(button('Submit application'), { commits: 'data_change' })?.declared).toBe(true);
     expect(click(button('Change photo'), { commits: 'account_change' })?.declared).toBe(true);

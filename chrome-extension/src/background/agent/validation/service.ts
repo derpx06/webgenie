@@ -196,7 +196,10 @@ export function commitTarget(
     label = parts.find(isCommitLabel);
     // An address that commits by being fetched: the words can be innocuous while the href is the order submit.
     if (!label && node?.attributes.href && COMMIT_HREF.test(node.attributes.href)) label = parts[0] ?? 'this link';
-    if (!label && ((form?.isSubmitter && commitsForm) || modelSaysCommit)) label = parts[0] ?? form?.submitLabels[0] ?? 'this button';
+    // Choosing a radio option or ticking a box submits nothing; the form's submit is gated on its own. The model's flag
+    // alone does not gate it (live T17 asked the user to confirm choosing the "Medium" size).
+    const choice = /^(radio|checkbox)$/i.test(node?.attributes.type ?? '') || /^(radio|checkbox|switch|menuitemradio|menuitemcheckbox)$/i.test(node?.attributes.role ?? '');
+    if (!label && ((form?.isSubmitter && commitsForm) || (modelSaysCommit && !choice))) label = parts[0] ?? form?.submitLabels[0] ?? 'this button';
   } else if (actionName === 'send_keys' || actionName === 'input_text' || actionName === 'fill_form') {
     // A card, CVC or bank field: the typing itself is the thing, with or without a submit after it.
     if (form?.targetIsPaymentField) label = 'the payment details on this page';
