@@ -16,6 +16,8 @@ const EARLIER_STEPS_CHARS = 1500;
 const PLANNER_STEPS_CHARS = 4000;
 const STEP_TEXT_CHARS = 200;
 const FINDINGS_CHARS = 1500;
+/** Room for older findings shown as their claim only, past the budget for whole findings. */
+const FINDINGS_CLAIMS_CHARS = 2500;
 /** Research keeps many sourced findings, each with its quote and address; its answer is written from them. */
 const RESEARCH_FINDINGS_CHARS = 8000;
 /** The agent's own notes, and how many of the latest are kept; it is a scratchpad, not the task's output. */
@@ -181,14 +183,20 @@ export class ContextBuilder {
       sections.push(`[PROGRESS]\n${context.ledger.progressLine(context.nSteps, (context.findings ?? []).length, applied, requirements.length)}`);
     }
 
-    // Saved findings, newest kept within the budget, shown oldest first.
+    // Saved findings, newest first into the budget, shown oldest first. Findings are the task's output, so an older one
+    // that does not fit whole keeps its claim and address without its quote (the quote was checked against the page when
+    // it was saved); dropping it made a ten-page count answer from the last five pages (live E8 said 7 for 9).
     const findings: string[] = [];
     let used = 0;
     const saved = context.findings ?? [];
     const findingsBudget = context.options?.research ? RESEARCH_FINDINGS_CHARS : FINDINGS_CHARS;
     for (let i = saved.length - 1; i >= 0; i--) {
-      const line = `- ${saved[i].trim()}`.slice(0, findingsBudget);
-      if (used + line.length + 1 > findingsBudget) {
+      const full = `- ${saved[i].trim()}`.slice(0, findingsBudget);
+      const line =
+        used + full.length + 1 <= findingsBudget
+          ? full
+          : `- ${saved[i].trim().replace(/ — "[\s\S]*" — (https?:\/\/\S+)$/, ' — $1')}`.slice(0, STEP_TEXT_CHARS);
+      if (used + line.length + 1 > findingsBudget + FINDINGS_CLAIMS_CHARS) {
         findings.unshift(`- ...${i + 1} earlier findings omitted`);
         break;
       }

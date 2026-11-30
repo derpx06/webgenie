@@ -373,9 +373,16 @@ function isInexact(item: PlannerRequirement): boolean {
 /** One thing wrong with an applied requirement's evidence, in the order `requirementProblem` reports them. */
 export type RequirementProblem = 'stale' | 'search-only' | 'inexact' | 'unevidenced';
 
+/**
+ * A requirement that is reading or working something out, not a constraint the page applies: nothing on the page shows
+ * it, so the findings carry it. Refusing it for want of page evidence sent back a correct answer and the rewrite got the
+ * comparison wrong (live E10: "Find who was born first and last").
+ */
+const READ_OR_DERIVE = /^(list|find|count|tell|compare|note|get|read|record|calculate|compute|work out|identify|report|name|give|determine|check|collect|gather|extract|look up|sum|total|add up|rank|pick|choose|decide|answer)\b/i;
+
 /** What one applied requirement is a problem for, on a page already read; null when it is not. */
 function problemOn(page: string | null, item: PlannerRequirement): RequirementProblem | null {
-  if (item.status === 'applied' && !item.evidence?.trim()) return 'unevidenced';
+  if (item.status === 'applied' && !item.evidence?.trim()) return READ_OR_DERIVE.test(item.requirement.trim()) ? null : 'unevidenced';
   if (page !== null && isStale(page, item)) return 'stale';
   if (isSearchOnly(item)) return 'search-only';
   if (isInexact(item)) return 'inexact';

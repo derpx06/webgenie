@@ -18,6 +18,12 @@ describe('completion gates from the failure analysis', () => {
     const ctx = {} as never;
     expect(requirementProblem(ctx, { requirement: 'Samsung', status: 'applied', evidence: '  ' })).toBe('unevidenced');
     expect(requirementProblem(ctx, { requirement: 'Samsung', status: 'pending', evidence: '' })).toBeNull();
+    expect(requirementProblem(ctx, { requirement: 'Sort by price, lowest first', status: 'applied', evidence: '' })).toBe('unevidenced');
+  });
+  it('does not ask page evidence of a requirement that reads or works out the answer', () => {
+    const ctx = {} as never;
+    expect(requirementProblem(ctx, { requirement: 'Find who was born first and last', status: 'applied', evidence: '' })).toBeNull();
+    expect(requirementProblem(ctx, { requirement: 'List authors and birth dates', status: 'applied', evidence: '' })).toBeNull();
   });
 });
 
