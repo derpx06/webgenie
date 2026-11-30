@@ -35,6 +35,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   asked to close); this sent a live run back to reopen what it had closed.
 
 ### Fixed
+- Search confirms the tab really reached the search engine before reporting a search, skips an engine that just showed a
+  bot check for ten minutes, and puts the one that last worked first; research workers no longer get stuck on a blank tab.
+- A password field takes only a password you gave or the page itself shows; the agent never makes up sign-in details.
+- Star ratings drawn only with CSS icons are read ("Rating: 3 of 5"); the agent used to guess them.
+- A count written as a word ("ten") counts as an answer, and a task never finishes with an empty answer.
+- Parallel and Auto: a part's evidence includes every claim it checked; the final check accepts a worked-out count or
+  total when its facts are in the evidence, keeps a part it did not judge, and the writer copies each number before
+  calculating.
 - A password written in the task is hidden from the moment the task starts, not only once it is typed; and the panel is
   told what a to-do update changed, not the items, so a password the page printed cannot reach it either.
 - The stall check now sees three actions taken in turn (x, y, z, x, y, z), which ran to the step limit before.
