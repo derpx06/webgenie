@@ -26,7 +26,10 @@ export function verifierPrompt(task: string, claims: Claim[], evidence: string):
     '',
     'For each claim say whether the evidence supports it. Judge only from the evidence above, never from what you know',
     'or what is well known: a claim that the evidence neither shows nor contradicts does not hold. Evidence of the form',
-    '"<words>" shown on <address> means a page showed those words. Answer with JSON only, in this shape:',
+    '"<words>" shown on <address> means a page showed those words. A count, total, comparison or ranking is worked',
+    'out from facts and is rarely written on any page: it holds when the evidence contains the facts it follows from and',
+    'nothing in the evidence contradicts it; it does not hold only when the evidence contradicts it or lacks those facts.',
+    'Answer with JSON only, in this shape:',
     '{"verdicts":[{"nodeId":"<id>","holds":true|false,"reason":"<one short sentence>"}]}',
   ].join('\n');
 }
