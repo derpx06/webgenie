@@ -935,9 +935,11 @@ export function buildDomState(frames: FrameTree[], viewport: { width: number; he
       const indexedBefore = selectorMap.size;
       let hasText = visitChildren(element, insideControl || interactive);
       // Stars drawn only with CSS say their rating as text, where the page shows them.
+      // The icons inside such stars are empty text nodes (live: five blank lines and no rating), so the test is whether
+      // the element's text is blank, not whether it has text nodes.
       const rating = layout?.attributes['data-rating'];
-      if (!hasText && rating) {
-        element.children.push(new DOMTextNode(`Rating: ${rating}`, true, element));
+      if (rating && !element.getAllTextTillNextClickableElement().trim()) {
+        element.children = [new DOMTextNode(`Rating: ${rating}`, true, element)];
         hasText = true;
       }
       // The accessibility tree drops the names and roles under aria-hidden, so a control kept from there says what it

@@ -672,3 +672,24 @@ describe('ratingFromClass', () => {
     expect(ratingFromClass('rating-widget')).toBeNull();
   });
 });
+
+describe('stars drawn with CSS', () => {
+  it('reads the rating of a paragraph whose star icons are empty text', () => {
+    const layout = (entries: Array<[number, Record<string, string>]>) => ({
+      scrollX: 0,
+      scrollY: 0,
+      nodes: new Map(entries.map(([id, attributes]) => [id, { tagName: 'p', attributes, x: 0, y: 0, width: 200, height: 20 }])),
+    });
+    const nodes: AXNode[] = [
+      { nodeId: '1', role: { value: 'RootWebArea' }, childIds: ['2', '6'] },
+      { nodeId: '2', role: { value: 'paragraph' }, backendDOMNodeId: 30, childIds: ['3'] },
+      { nodeId: '3', role: { value: 'none' }, ignored: true, backendDOMNodeId: 31, childIds: ['4'] },
+      { nodeId: '4', role: { value: 'generic' }, backendDOMNodeId: 32, childIds: ['5'] },
+      { nodeId: '5', role: { value: 'StaticText' }, name: { value: '' } },
+      { nodeId: '6', role: { value: 'StaticText' }, name: { value: '£23.88' }, backendDOMNodeId: 40 },
+    ];
+    const rendered = pruneAXTree(buildDomState([{ key: 'main', nodes, layout: layout([[30, { 'data-rating': '1 of 5' }]]) }], null)).elementTree.clickableElementsToString();
+    expect(rendered).toContain('Rating: 1 of 5');
+    expect(rendered).toContain('£23.88');
+  });
+});
