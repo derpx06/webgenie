@@ -34,52 +34,52 @@ async function run(calls: ToolCall[]) {
   };
 }
 
-describe('notes', () => {
+describe('task_notes: notes', () => {
   it('shows every note in a later step, to both agents', async () => {
-    const { prompts, last } = await run([call('notes', { action: 'add', text: 'The filters live behind "More"' })]);
-    expect(last).toContain('[YOUR NOTES]');
-    expect(last).toContain('- The filters live behind "More"');
+    const { prompts, last } = await run([call('task_notes', { action: 'note', items: ['The filters live behind "More"'] })]);
+    expect(last).toContain('[TASK NOTES]\nNotes:\n- The filters live behind "More"');
     // The first prompt was sent before the note existed, so the block is what carries it forward.
-    expect(prompts[0]).not.toContain('[YOUR NOTES]');
+    expect(prompts[0]).not.toContain('[TASK NOTES]');
   });
 
   it('does not keep the same note twice, and replace and clear do what they say', async () => {
     const twice = await run([
-      call('notes', { action: 'add', text: 'Tried the site search; it ignores the location' }),
-      call('notes', { action: 'add', text: 'Tried the site search; it ignores the location' }),
+      call('task_notes', { action: 'note', items: ['Tried the site search; it ignores the location'] }),
+      call('task_notes', { action: 'note', items: ['Tried the site search; it ignores the location'] }),
     ]);
     expect(twice.context.notes).toEqual(['Tried the site search; it ignores the location']);
 
     const replaced = await run([
-      call('notes', { action: 'add', text: 'first' }),
-      call('notes', { action: 'replace', text: 'second' }),
+      call('task_notes', { action: 'note', items: ['first'] }),
+      call('task_notes', { action: 'replace_notes', items: ['second'] }),
     ]);
     expect(replaced.context.notes).toEqual(['second']);
 
-    const cleared = await run([call('notes', { action: 'add', text: 'first' }), call('notes', { action: 'clear' })]);
+    const cleared = await run([call('task_notes', { action: 'note', items: ['first'] }), call('task_notes', { action: 'clear_notes' })]);
     expect(cleared.context.notes).toEqual([]);
-    expect(cleared.last).not.toContain('[YOUR NOTES]');
+    expect(cleared.last).not.toContain('[TASK NOTES]');
   });
 
   it('refuses a note with no text', async () => {
-    const { prompts } = await run([call('notes', { action: 'add' })]);
-    expect(prompts.join('\n')).toContain('Nothing written: notes add needs the text of the note.');
+    const { prompts } = await run([call('task_notes', { action: 'note' })]);
+    expect(prompts.join('\n')).toContain('Nothing changed: task_notes note needs items.');
   });
 });
 
-describe('todo_list', () => {
-  it('shows every part of the task, done and not done, in a later step', async () => {
+describe('task_notes: the checklist', () => {
+  it('shows every part of the task, done and not done, above the notes in a later step', async () => {
     const { last } = await run([
-      call('todo_list', { action: 'add', items: ['Find the opening hours', 'Find the phone number'] }),
-      call('todo_list', { action: 'complete', items: ['Find the opening hours'] }),
+      call('task_notes', { action: 'add_parts', items: ['Find the opening hours', 'Find the phone number'] }),
+      call('task_notes', { action: 'complete_parts', items: ['Find the opening hours'] }),
+      call('task_notes', { action: 'note', items: ['Hours are in the footer'] }),
     ]);
-    expect(last).toContain('[TASK PARTS]\n1. [x] Find the opening hours\n2. [ ] Find the phone number');
+    expect(last).toContain('[TASK NOTES]\nParts of the task:\n1. [x] Find the opening hours\n2. [ ] Find the phone number\nNotes:\n- Hours are in the footer');
   });
 
   it('completes by number as well as by text, and says what it could not find', async () => {
     const { context, prompts } = await run([
-      call('todo_list', { action: 'add', items: ['one', 'two'] }),
-      call('todo_list', { action: 'complete', items: ['2', 'three'] }),
+      call('task_notes', { action: 'add_parts', items: ['one', 'two'] }),
+      call('task_notes', { action: 'complete_parts', items: ['2', 'three'] }),
     ]);
     expect(context.todos).toEqual([{ text: 'one', done: false }, { text: 'two', done: true }]);
     expect(prompts.join('\n')).toContain('Not on the list: "three".');
@@ -87,8 +87,8 @@ describe('todo_list', () => {
 
   it('adds an item once and reorders by number', async () => {
     const { context } = await run([
-      call('todo_list', { action: 'add', items: ['one', 'two', 'one'] }),
-      call('todo_list', { action: 'reorder', items: ['2'] }),
+      call('task_notes', { action: 'add_parts', items: ['one', 'two', 'one'] }),
+      call('task_notes', { action: 'reorder_parts', items: ['2'] }),
     ]);
     expect(context.todos.map(item => item.text)).toEqual(['two', 'one']);
   });
@@ -202,13 +202,13 @@ describe('earlier evidence is not a loophole', () => {
   });
 });
 
-describe('todo_list in the panel', () => {
+describe('the task_notes checklist in the panel', () => {
   it('tells the panel what changed but never the items the model wrote', async () => {
     const h = createHarness({
       task: 'Log in with the password shown on this page',
       pages: [{ url: 'https://app.test/', title: 'App', text: ['Use password Hunter2-Shown!'] }],
       planner: [plan(), plan(), plan()],
-      navigator: [[call('todo_list', { action: 'add', items: ['Type password Hunter2-Shown!', 'Click Login'] })], [done('Done')]],
+      navigator: [[call('task_notes', { action: 'add_parts', items: ['Type password Hunter2-Shown!', 'Click Login'] })], [done('Done')]],
     });
     const run = h.executor.execute();
     await until(() => h.llm.remaining('navigator') === 0);

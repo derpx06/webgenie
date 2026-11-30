@@ -33,6 +33,12 @@ const LEGACY_ACTIONS: Record<string, LegacyUpgrade> = {
   cache_content: args => ({ save_findings: { text: String(args.content ?? '') } }),
   search_google: args => ({ search_web: { query: String(args.query ?? ''), engine: 'google' } }),
   get_dropdown_options: () => null,
+  // The two scratchpads are one tool now: the checklist and the notes are actions of task_notes.
+  todo_list: args => ({ task_notes: { action: `${String(args.action ?? 'add')}_parts`, items: args.items ?? [] } }),
+  notes: args =>
+    args.action === 'clear'
+      ? { task_notes: { action: 'clear_notes' } }
+      : { task_notes: { action: args.action === 'replace' ? 'replace_notes' : 'note', items: [String(args.text ?? '')] } },
   // Every wait is wait_for now; a saved conditional wait keeps its condition, a blind one waits for loading to finish.
   wait: args =>
     args.text || args.text_gone

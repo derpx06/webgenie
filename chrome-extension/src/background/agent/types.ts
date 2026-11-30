@@ -233,13 +233,13 @@ export class AgentContext {
   searchUrls = new Set<string>();
   /** What the navigator kept with save_findings, oldest first; both agents see the newest every step. */
   findings: string[] = [];
-  /** The agent's own scratchpad (the `notes` tool): what it tried and what to do next, kept apart from the task's output. */
+  /** The agent's own scratchpad (task_notes' notes): what it tried and what to do next, kept apart from the task's output. */
   notes: string[] = [];
   /** Values the `calculate` tool collected under a list name, by label, so a count or ranking can span several pages. */
   calculations = new Map<string, Map<string, number>>();
   /** Whether this task has called `calculate` at all. */
   calculated = false;
-  /** The parts of the task (the `todo_list` tool), in order, so a task asking for several things answers all of them. */
+  /** The parts of the task (task_notes' checklist), in order, so a task asking for several things answers all of them. */
   todos: TodoItem[] = [];
   /** Claims the agent backed with a quote from a page (the `assert` tool), and whether that page really showed it. */
   assertions: Assertion[] = [];

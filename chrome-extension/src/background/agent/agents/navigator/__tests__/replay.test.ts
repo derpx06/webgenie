@@ -18,6 +18,10 @@ describe('replaying saved histories', () => {
       [{ scroll_to_percent: { yPercent: 80 } }, { scroll: { direction: 'bottom' } }],
       [{ cache_content: { content: 'Book A: $10' } }, { save_findings: { text: 'Book A: $10' } }],
       [{ search_google: { query: 'weather' } }, { search_web: { query: 'weather', engine: 'google' } }],
+      [{ todo_list: { action: 'complete', items: ['2'] } }, { task_notes: { action: 'complete_parts', items: ['2'] } }],
+      [{ notes: { action: 'add', text: 'More filters' } }, { task_notes: { action: 'note', items: ['More filters'] } }],
+      [{ notes: { action: 'replace', text: 'x' } }, { task_notes: { action: 'replace_notes', items: ['x'] } }],
+      [{ notes: { action: 'clear' } }, { task_notes: { action: 'clear_notes' } }],
     ];
     for (const [saved, now] of cases) {
       const upgraded = upgradeLegacyAction(saved)!;

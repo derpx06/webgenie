@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed: exact arithmetic, one working-memory tool, findings that survive long tasks
+- New `calculate` tool: exact count, total, average, smallest, largest, sorted order and counts above or below a number,
+  over values the agent read, with named lists that add up across pages. A count, total or ranking answered from three
+  or more findings without it is sent back once.
+- `notes` and `todo_list` are one tool, `task_notes`: the task's parts as a checklist and the agent's own notes, shown
+  together in one block every step. Saved histories using the old names replay as the new tool.
+- Older findings keep their claim when the findings budget is full, instead of being dropped, so a count over many pages
+  sees every page. A requirement that reads or works out the answer is no longer sent back for want of page evidence.
+- e2e: new `extreme` suite, twelve long very hard tasks (counts over up to ten pages, infinite scroll, script-rendered
+  pages, a dependent search form, cross-site lookups, multi-agent comparisons).
+
 ### Added: Parallel and Auto modes
 - A mode picker in the composer: Normal, Auto, Parallel and Research. Auto lets WebGenie split a task into parts that run
   side by side in their own tabs, in the task's tab group; Parallel asks it to. It splits only into parts that are clearly

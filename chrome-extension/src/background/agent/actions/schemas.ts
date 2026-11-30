@@ -210,27 +210,19 @@ export const saveFindingsActionSchema: ActionSchema = {
   }),
 };
 
-export const notesActionSchema: ActionSchema = {
-  name: 'notes',
+export const taskNotesActionSchema: ActionSchema = {
+  name: 'task_notes',
   irreversible: 'never',
   description:
-    'Your own scratchpad for this task, shown in every later step and never summarized away: what you tried, what did not work, where things are, what to do next. Not the answer; that is save_findings.',
+    "Your working memory, shown every step: the task's parts as a checklist (add them first on a multi-part task, complete each once answered) and notes on what you tried and what is next. The answer goes in save_findings.",
   schema: z.object({
-    action: z.enum(['add', 'replace', 'clear']).describe('append a note, replace every note with this one, or drop them all'),
-    text: z.string().optional().describe('the note; not needed for clear'),
-  }),
-};
-
-export const todoListActionSchema: ActionSchema = {
-  name: 'todo_list',
-  irreversible: 'never',
-  description:
-    'The parts of the task, numbered and shown in every step, so a task asking for several things loses none of them. Add them once, complete each as its answer is in hand.',
-  schema: z.object({
-    action: z.enum(['add', 'complete', 'reorder']).describe('append items, mark items done, or put them in this order'),
+    action: z
+      .enum(['add_parts', 'complete_parts', 'reorder_parts', 'note', 'replace_notes', 'clear_notes'])
+      .describe('change the checklist, or write, replace or clear your notes'),
     items: z
       .array(z.string())
-      .describe('the items: their text to add, their text or number to complete, or every item by number in the order wanted'),
+      .optional()
+      .describe('parts to add; parts to complete or reorder, by text or number; or the notes to write'),
   }),
 };
 
@@ -614,8 +606,7 @@ export const ALL_ACTION_SCHEMAS: ActionSchema[] = [
   uploadFileActionSchema,
   switchTabActionSchema,
   saveFindingsActionSchema,
-  notesActionSchema,
-  todoListActionSchema,
+  taskNotesActionSchema,
   assertActionSchema,
   calculateActionSchema,
   scrollActionSchema,

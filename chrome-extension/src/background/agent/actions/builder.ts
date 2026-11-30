@@ -13,8 +13,7 @@ import {
   type ActionSchema,
   sendKeysActionSchema,
   saveFindingsActionSchema,
-  notesActionSchema,
-  todoListActionSchema,
+  taskNotesActionSchema,
   assertActionSchema,
   calculateActionSchema,
   selectDropdownOptionActionSchema,
@@ -314,8 +313,7 @@ export class ActionBuilder {
 
   private buildMemoryActions(): Action[] {
     return [
-      new Action((input) => this.memoryHandler.handleNotes(input), notesActionSchema),
-      new Action((input) => this.memoryHandler.handleTodoList(input), todoListActionSchema),
+      new Action((input) => this.memoryHandler.handleTaskNotes(input), taskNotesActionSchema),
       new Action((input) => this.memoryHandler.handleAssert(input), assertActionSchema),
       new Action((input) => this.memoryHandler.handleCalculate(input), calculateActionSchema),
     ];

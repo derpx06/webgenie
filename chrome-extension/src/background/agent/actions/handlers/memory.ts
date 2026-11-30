@@ -1,5 +1,5 @@
 import { ActionResult, renderTodos } from '@src/background/agent/types';
-import type { assertActionSchema, calculateActionSchema, notesActionSchema, todoListActionSchema } from '../schemas';
+import type { assertActionSchema, calculateActionSchema, taskNotesActionSchema } from '../schemas';
 import type { TodoItem } from '@src/background/agent/types';
 import type { z } from 'zod';
 import { Actors, ExecutionState } from '../../event/types';
@@ -9,27 +9,74 @@ import { evidenceOnPage } from '../../validation/done-evidence';
 /** The agent's memory of its own work: the scratchpad it keeps for itself, apart from the findings it keeps for the user. */
 export class MemoryHandler extends BaseHandler {
   /**
-   * A note the model writes to itself. Findings are the task's output and are quoted back to the user; notes are how the
-   * agent remembers what it tried, and they are rendered in the state block, which no compaction can drop.
+   * The agent's working memory, one tool: the task's parts as a checklist and its own notes. Two near-identical
+   * scratchpads were two choices for a small model to confuse; both render in one [TASK NOTES] block every step.
    */
-  async handleNotes(input: z.infer<typeof notesActionSchema.schema>): Promise<ActionResult> {
-    this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_START, 'Writing a note');
-    const text = input.text?.trim() ?? '';
-    if (input.action !== 'clear' && !text) {
-      const msg = `Nothing written: notes ${input.action} needs the text of the note.`;
+  async handleTaskNotes(input: z.infer<typeof taskNotesActionSchema.schema>): Promise<ActionResult> {
+    const action = input.action as 'add_parts' | 'complete_parts' | 'reorder_parts' | 'note' | 'replace_notes' | 'clear_notes';
+    // The schema is typed as a plain object schema, so the array's element type is spelled out here.
+    const items: string[] = ((input.items ?? []) as string[]).map(item => String(item).trim()).filter(Boolean);
+    const notesAction = action === 'note' || action === 'replace_notes' || action === 'clear_notes';
+    this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_START, notesAction ? 'Writing a note' : 'Updating the task checklist');
+    if (action !== 'clear_notes' && items.length === 0) {
+      const msg = `Nothing changed: task_notes ${action} needs items.`;
       this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_FAIL, msg);
       return new ActionResult({ error: msg, includeInMemory: true });
     }
-    if (input.action === 'clear') this.context.notes = [];
-    else if (input.action === 'replace') this.context.notes = [text];
-    // The same note twice says nothing new; live runs saved the same finding three times in six steps.
-    else if (!this.context.notes.includes(text)) this.context.notes.push(text);
+    return notesAction ? this.writeNotes(action, items) : this.changeParts(action, items);
+  }
 
-    const msg = this.context.notes.length === 0
-      ? 'Your notes are empty.'
-      : `Noted; you have ${this.context.notes.length} note${this.context.notes.length === 1 ? '' : 's'}, shown in every later step.`;
+  /**
+   * Notes the model writes to itself. Findings are the task's output and are quoted back to the user; notes are how the
+   * agent remembers what it tried, and they are rendered in the state block, which no compaction can drop.
+   */
+  private writeNotes(action: 'note' | 'replace_notes' | 'clear_notes', items: string[]): ActionResult {
+    if (action === 'clear_notes') this.context.notes = [];
+    else if (action === 'replace_notes') this.context.notes = [...new Set(items)];
+    // The same note twice says nothing new; live runs saved the same finding three times in six steps.
+    else for (const text of items) if (!this.context.notes.includes(text)) this.context.notes.push(text);
+
+    const count = this.context.notes.length;
+    const msg = count === 0 ? 'Your notes are empty.' : `Noted; you have ${count} note${count === 1 ? '' : 's'}, shown in every later step.`;
     this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_OK, msg);
     return new ActionResult({ extractedContent: msg, includeInMemory: true });
+  }
+
+  /**
+   * The parts of the task, so a multi-part one loses none of them: 8 of 261 judged answers in the reviewed runs answered
+   * a question of several parts with one of them. The checklist is rendered in the state block on every call.
+   */
+  private changeParts(action: 'add_parts' | 'complete_parts' | 'reorder_parts', wanted: string[]): ActionResult {
+    const todos = this.context.todos;
+    let msg: string;
+    if (action === 'add_parts') {
+      // Checked against the list as it grows, so one call cannot add the same part twice either.
+      const added: string[] = [];
+      for (const text of wanted) {
+        if (todos.some(item => same(item.text, text))) continue;
+        todos.push({ text, done: false });
+        added.push(text);
+      }
+      msg = added.length === wanted.length ? `${added.length} added.` : `${added.length} added; the rest were already on the list.`;
+    } else {
+      const picked = wanted.map(item => find(todos, item));
+      const missing = wanted.filter((_, i) => picked[i] === undefined);
+      if (action === 'complete_parts') {
+        for (const item of picked) if (item) item.done = true;
+        msg = `${picked.filter(Boolean).length} completed.`;
+      } else {
+        const order = [...new Set(picked.filter((item): item is TodoItem => !!item))];
+        this.context.todos = [...order, ...todos.filter(item => !order.includes(item))];
+        msg = 'Reordered.';
+      }
+      if (missing.length > 0) msg += ` Not on the list: ${missing.map(item => JSON.stringify(item)).join(', ')}.`;
+    }
+
+    // The panel hears what changed, not the items: the model writes them and can copy into them what the page showed (a
+    // password printed on a demo login page reached the panel this way before it was typed and registered as a secret).
+    this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_OK, msg);
+    const full = `${msg} ${renderTodos(this.context.todos) || 'The checklist is empty.'}`;
+    return new ActionResult({ extractedContent: full, includeInMemory: true });
   }
 
   /**
@@ -52,53 +99,6 @@ export class MemoryHandler extends BaseHandler {
     const msg = `${name ? `list "${name}", ${values.length} values so far\n` : ''}${calculate(values, input.threshold)}`;
     this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_OK, 'Calculated');
     return new ActionResult({ extractedContent: msg, includeInMemory: true });
-  }
-
-  /**
-   * The parts of the task, so a multi-part one loses none of them: 8 of 261 judged answers in the reviewed runs answered
-   * a question of several parts with one of them. The list is rendered in the state block on every call.
-   */
-  async handleTodoList(input: z.infer<typeof todoListActionSchema.schema>): Promise<ActionResult> {
-    this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_START, `Updating the to-do list (${input.action})`);
-    const todos = this.context.todos;
-    // The schema is typed as a plain object schema, so the array's element type is spelled out here.
-    const wanted: string[] = (input.items as string[]).map(item => item.trim()).filter(Boolean);
-    let msg: string;
-
-    if (wanted.length === 0) {
-      msg = `Nothing changed: todo_list ${input.action} needs items.`;
-      this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_FAIL, msg);
-      return new ActionResult({ error: msg, includeInMemory: true });
-    }
-
-    if (input.action === 'add') {
-      // Checked against the list as it grows, so one call cannot add the same part twice either.
-      const added: string[] = [];
-      for (const text of wanted) {
-        if (todos.some(item => same(item.text, text))) continue;
-        todos.push({ text, done: false });
-        added.push(text);
-      }
-      msg = added.length === wanted.length ? `${added.length} added.` : `${added.length} added; the rest were already on the list.`;
-    } else {
-      const picked = wanted.map(item => find(todos, item));
-      const missing = wanted.filter((_, i) => picked[i] === undefined);
-      if (input.action === 'complete') {
-        for (const item of picked) if (item) item.done = true;
-        msg = `${picked.filter(Boolean).length} completed.`;
-      } else {
-        const order = [...new Set(picked.filter((item): item is TodoItem => !!item))];
-        this.context.todos = [...order, ...todos.filter(item => !order.includes(item))];
-        msg = 'Reordered.';
-      }
-      if (missing.length > 0) msg += ` Not on the list: ${missing.map(item => JSON.stringify(item)).join(', ')}.`;
-    }
-
-    // The panel hears what changed, not the items: the model writes them and can copy into them what the page showed (a
-    // password printed on a demo login page reached the panel this way before it was typed and registered as a secret).
-    this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_OK, msg);
-    const full = `${msg} ${renderTodos(this.context.todos) || 'The list is empty.'}`;
-    return new ActionResult({ extractedContent: full, includeInMemory: true });
   }
 
   /**

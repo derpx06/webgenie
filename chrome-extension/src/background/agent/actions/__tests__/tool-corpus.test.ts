@@ -30,7 +30,7 @@ const LEGACY_NAMES = new Set([
   'scroll_to_top', 'scroll_to_bottom', 'next_page', 'previous_page', 'scroll_to_percent',
   'cache_content', 'search_google', 'get_dropdown_options', 'wait', 'hover_element',
   'right_click_element', 'drag_element', 'go_forward', 'open_tab', 'close_tab',
-  'scroll_to_text', 'get_complete_page_content',
+  'scroll_to_text', 'get_complete_page_content', 'todo_list', 'notes',
 ]);
 
 /** Tools that are not navigator actions: the planner's own tool, the two internal model calls. */

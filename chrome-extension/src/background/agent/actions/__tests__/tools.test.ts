@@ -36,7 +36,7 @@ describe('model-facing tool definitions', () => {
 
   it('covers every action with unique, provider-valid names', () => {
     const names = tools.map(tool => tool.function.name);
-    expect(names).toHaveLength(39);
+    expect(names).toHaveLength(38);
     expect(names).toEqual(expect.arrayContaining(['handle_dialog', 'click_element']));
     // The verbs folded into an argument of a tool the model already reaches for are gone from the menu.
     expect(names).not.toEqual(
@@ -94,7 +94,7 @@ describe('model-facing tool definitions', () => {
       'click_element', 'input_text', 'fill_form', 'upload_file',
       'handle_dialog', 'select_dropdown_option', 'switch_tab',
       'read_page', 'find_in_page', 'extract',
-      'save_findings', 'notes', 'todo_list', 'assert', 'calculate', 'scroll', 'view_screenshot', 'send_keys',
+      'save_findings', 'task_notes', 'assert', 'calculate', 'scroll', 'view_screenshot', 'send_keys',
       'sniff_api', 'fetch_json', 'eval_js', 'download', 'read_file',
     ]);
     const defaultBlock = tools.filter(tool => defaults.has(tool.function.name));

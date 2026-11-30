@@ -52,8 +52,8 @@ describe('NavigatorActionRegistry tools', () => {
    * click_element, 4.7 notes/todo_list/assert into save_findings and the per-call memory).
    */
   it('keeps the default tool list small', () => {
-    expect(names().length).toBeLessThanOrEqual(24);
-    expect(names({ useVision: true }).length).toBeLessThanOrEqual(24);
+    expect(names().length).toBeLessThanOrEqual(23);
+    expect(names({ useVision: true }).length).toBeLessThanOrEqual(23);
     expect(names()).toEqual([
       'done',
       'ask_human',
@@ -74,8 +74,7 @@ describe('NavigatorActionRegistry tools', () => {
       'find_in_page',
       'extract',
       'send_keys',
-      'notes',
-      'todo_list',
+      'task_notes',
       'assert',
       'calculate',
     ]);
