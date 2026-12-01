@@ -80,7 +80,7 @@ async function getJson(url: string, headers: Record<string, string>, signal?: Ab
 const ids = (body: Record<string, unknown>) => ((body.data ?? []) as { id?: string }[]).map(model => model.id ?? '');
 
 /** Models that are not chat models: embeddings, speech, images, moderation, search and legacy completions. */
-const NOT_CHAT = /(embed|tts|whisper|transcribe|audio|realtime|speech|image|imagen|dall-e|veo|moderation|guard|search|davinci|babbage|instruct$|aqa|vision-preview|-live)/i;
+const NOT_CHAT = /(embed|tts|whisper|transcribe|audio|realtime|speech|image|imagen|dall-e|veo|moderation|guard|search|davinci|babbage|instruct$|aqa|vision-preview|-live|:batch$)/i;
 
 /** Chat models only, each once, newest-looking first (higher version numbers sort first). */
 export function chatModels(names: string[]): string[] | null {

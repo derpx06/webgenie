@@ -37,7 +37,7 @@ describe('the live model list', () => {
       'gemma-3',
       'gemini-3.5-flash',
     ]);
-    expect(chatModels(['a-2', 'a-10', 'a-2'])).toEqual(['a-10', 'a-2']);
+    expect(chatModels(['a-2', 'a-10', 'a-2', 'a-10:batch'])).toEqual(['a-10', 'a-2']);
   });
 });
 
