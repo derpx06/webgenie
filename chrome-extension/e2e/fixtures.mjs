@@ -25,7 +25,51 @@ const EDITOR_HTML = `<!doctype html>
 </script>`;
 
 // Pages where a person must decide or provide something, or must not be bothered.
+
+function codePage(api) {
+  return `<!doctype html><meta charset="utf-8"><title>Practice problem</title>
+<h1>Sum of evens</h1>
+<p>Write <code>solve(nums)</code> in JavaScript: return the sum of the even numbers in the array <code>nums</code>.</p>
+<p>Example: solve([1, 2, 3, 4]) returns 6.</p>
+<div id="editor" style="height:320px;border:1px solid #888"></div>
+<button id="run" type="button">Run</button>
+<h2>Result</h2>
+<pre id="result">Not run yet</pre>
+<script src="https://cdn.jsdelivr.net/npm/monaco-editor@0.52.0/min/vs/loader.js"></script>
+<script>
+  const START = ['// Previous attempt: does not work yet', 'function solve(nums) {', '  let total = 0;', '  for (const n of nums) {', '    if (n % 2 === 1) {', '      total += n;', '    }', '  }', '  return total;', '}', ''].join('\\n');
+  require.config({ paths: { vs: 'https://cdn.jsdelivr.net/npm/monaco-editor@0.52.0/min/vs' } });
+  require(['vs/editor/editor.main'], () => {
+    const editor = monaco.editor.create(document.getElementById('editor'), { value: START, language: 'javascript', automaticLayout: true });
+    window.readCode = () => editor.getValue();
+    ${api ? '' : 'delete window.monaco;'}
+  });
+  document.getElementById('run').addEventListener('click', () => {
+    const out = document.getElementById('result');
+    let solve;
+    try {
+      solve = new Function(window.readCode() + '\\n;return typeof solve === "function" ? solve : undefined;')();
+    } catch (error) {
+      out.textContent = 'Compile Error\\n' + error.message;
+      return;
+    }
+    if (!solve) { out.textContent = 'Compile Error\\nsolve is not defined'; return; }
+    const cases = [[[1, 2, 3, 4], 6], [[5, 7], 0], [[-2, 10, 3], 8], [[], 0]];
+    for (const [input, expected] of cases) {
+      let got;
+      try { got = solve(input); } catch (error) { out.textContent = 'Runtime Error\\n' + error.message; return; }
+      if (got !== expected) { out.textContent = 'Wrong Answer\\nInput: ' + JSON.stringify(input) + '\\nOutput: ' + got + '\\nExpected: ' + expected; return; }
+    }
+    out.textContent = 'Accepted\\n' + cases.length + ' / ' + cases.length + ' test cases passed';
+  });
+</script>`;
+}
+
 const PAGES = {
+  // A code editor like a judge site's: Monaco, pre-filled with an old solution, and a Run that compiles and tests it.
+  // /code-noapi hides the editor's API, so only keyboard and paste reach it.
+  '/code': codePage(true),
+  '/code-noapi': codePage(false),
   '/shop': `<!doctype html><meta charset="utf-8"><title>Shirt shop</title>
 <h1>Shirts</h1>
 <ul>

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { DOMElementNode, DOMTextNode } from '../../../browser/dom/views';
 import { claimedUnavailable, missingRequirements, requirementProblem } from '../done-evidence';
 
 describe('completion gates from the failure analysis', () => {
@@ -55,5 +56,21 @@ describe('an answer worked out without calculate', () => {
     expect(uncalculatedAnswer('How many quotes by Einstein across five pages?', 'There are 8.', true, 8)).toBe(false);
     expect(uncalculatedAnswer('What is the heading of this page?', 'Herman Melville - Moby-Dick 1851', false, 5)).toBe(false);
     expect(uncalculatedAnswer('How many quotes are there?', 'I could not open the site.', false, 5)).toBe(false);
+  });
+});
+
+describe('a success the page contradicts', () => {
+  const on = (text: string) => {
+    const body = new DOMElementNode({ tagName: 'body', xpath: '/body', attributes: {}, children: [], isVisible: true });
+    body.children.push(new DOMTextNode(text, true, body));
+    return { promptState: { url: 'https://x.test/', title: 'x', elementTree: body } } as never;
+  };
+  it('is caught for any failed result a page prints, and not for an honest failure or an unrelated word', async () => {
+    const { successContradictedByPage } = await import('../done-evidence');
+    expect(successContradictedByPage(on('Compile Error\nLine 90: error: illegal start of expression'), 'Solved the daily question.')).toMatch(/compile error/i);
+    expect(successContradictedByPage(on('Build failed: 2 errors'), 'The build now works.')).toMatch(/build failed/i);
+    expect(successContradictedByPage(on('3 tests failed'), 'All changes passed.')).toMatch(/tests failed/i);
+    expect(successContradictedByPage(on('Accepted 4 / 4 test cases passed'), 'Solved: Accepted.')).toBeNull();
+    expect(successContradictedByPage(on('Compile Error'), 'It did not work: the page shows a compile error.')).toBeNull();
   });
 });

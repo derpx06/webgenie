@@ -2247,6 +2247,10 @@ export default class Page {
           error:
             'The field is read-only: the page fills it through its own control (a picker, a list, a pair of buttons). Click the field or that control and choose the value there instead of typing',
         };
+      // A code editor (Monaco, CodeMirror, Ace) takes input through a hidden textarea: selecting that selects nothing,
+      // typing goes through auto-indent and auto-closing brackets, and its value is not the code. Live: a LeetCode
+      // solution was inserted beside the old one, twice per attempt, until the editor held 718 lines that did not compile.
+      if (el.closest('.monaco-editor, .cm-editor, .CodeMirror, .ace_editor')) return { mode: 'code', type: 'code', secret: false };
       if (tag === 'input' && ['date', 'datetime-local', 'time', 'month', 'week', 'color', 'range'].includes(input.type)) {
         return { mode: 'setter', type: input.type, secret: false };
       }
@@ -2275,6 +2279,11 @@ export default class Page {
         el.dispatchEvent(new Event('change', { bubbles: true }));
       }, value);
 
+    if (field.mode === 'code') {
+      const code = await this._setCodeEditor(handle, text);
+      const same = code !== null && code.replace(/\s+$/gm, '').trim() === text.replace(/\s+$/gm, '').trim();
+      return { matched: same, secret: false, actualLength: code?.length ?? 0, actual: code };
+    }
     if (field.mode === 'setter') {
       await setValue(expected);
     } else {
@@ -2317,6 +2326,73 @@ export default class Page {
       actual = await readBack();
     }
     return { matched: same(actual), secret: field.secret, actualLength: actual.length, actual: field.secret ? null : actual };
+  }
+
+  /**
+   * Replaces a code editor's whole content and returns what the editor then holds, or null when it cannot be read.
+   * The editor's own API first (exact: no auto-indent or bracket closing); else select all and a paste, which editors
+   * insert as given rather than as typed.
+   */
+  private async _setCodeEditor(handle: ElementHandle<Element>, text: string): Promise<string | null> {
+    const viaApi = (value: string | null) =>
+      handle.evaluate((el, next) => {
+        type Editor = { getContainerDomNode(): Element; getModel(): { getValue(): string; setValue(v: string): void } | null; focus(): void };
+        const w = window as unknown as {
+          monaco?: { editor?: { getEditors?(): Editor[] } };
+          ace?: { edit(host: Element): { getValue(): string; setValue(v: string, cursor: number): void } };
+        };
+        const monacoHost = el.closest('.monaco-editor');
+        if (monacoHost) {
+          const editor = w.monaco?.editor?.getEditors?.().find(candidate => candidate.getContainerDomNode().contains(el));
+          const model = editor?.getModel();
+          if (!model) return null;
+          if (next !== null) {
+            model.setValue(next);
+            editor!.focus();
+          }
+          return model.getValue();
+        }
+        const cm5 = el.closest('.CodeMirror') as (Element & { CodeMirror?: { getValue(): string; setValue(v: string): void } }) | null;
+        if (cm5?.CodeMirror) {
+          if (next !== null) cm5.CodeMirror.setValue(next);
+          return cm5.CodeMirror.getValue();
+        }
+        const cm6 = el.closest('.cm-editor')?.querySelector('.cm-content') as
+          | (Element & { cmView?: { view?: { state: { doc: { length: number; toString(): string } }; dispatch(t: unknown): void } } })
+          | null;
+        const view = cm6?.cmView?.view;
+        if (view) {
+          if (next !== null) view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: next } });
+          return view.state.doc.toString();
+        }
+        const aceHost = el.closest('.ace_editor');
+        if (aceHost && w.ace) {
+          const editor = w.ace.edit(aceHost);
+          if (next !== null) editor.setValue(next, 1);
+          return editor.getValue();
+        }
+        return null;
+      }, value);
+
+    const set = await viaApi(text).catch(() => null);
+    if (set !== null) return set;
+
+    // No reachable API: focus the editor, select all, and paste the text in one piece.
+    await this._dispatchMouse(handle, 'click', { checkCover: false });
+    const mac = await handle.evaluate(() => /Mac/i.test(navigator.platform));
+    const keyboard = this._puppeteerPage!.keyboard;
+    const modifier = mac ? 'Meta' : 'Control';
+    await keyboard.down(modifier);
+    await keyboard.press('KeyA');
+    await keyboard.up(modifier);
+    await handle.evaluate((_el, next) => {
+      const target = document.activeElement ?? document.body;
+      const data = new DataTransfer();
+      data.setData('text/plain', next);
+      target.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+    }, text);
+    await sleep(200);
+    return viaApi(null).catch(() => null);
   }
 
   /** Selects by visible text: sets a native select, or opens an ARIA widget and clicks the matching option. */

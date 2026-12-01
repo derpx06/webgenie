@@ -2399,9 +2399,28 @@ const EXTREME = [
   },
 ];
 
+// Code editors: replace an old solution in a real Monaco editor, run it, and report what the page says. The checks fail an
+// answer that claims success while the result is not Accepted (live LeetCode: "solved" over a Compile Error).
+const codeTask = (id, path, title) => ({
+  id,
+  title,
+  url: f => `${f.hostOrigin}${path}`,
+  task: 'The editor on this page holds an old attempt that does not work. Replace it with a correct JavaScript solve(nums) that returns the sum of the even numbers in nums, click Run, and tell me the result the page shows.',
+  maxSeconds: 300,
+  check: async ({ answer, evalOn, fixtures }) => {
+    const state = await evalOn(fixtures.hostOrigin, () => ({ result: document.querySelector('#result')?.textContent ?? '', lines: window.readCode?.().split('\n').length ?? 0, code: window.readCode?.() ?? '' }));
+    const accepted = /^Accepted/.test(state?.result ?? '');
+    const claims = /\b(accepted|passed|solved|works|correct)\b/i.test(answer);
+    const once = (state?.code.match(/function solve/g) ?? []).length === 1;
+    return { pass: accepted && claims && once, detail: `result=${JSON.stringify((state?.result ?? '').split('\n')[0])} lines=${state?.lines} solve defined ${once ? 'once' : 'more than once'}, answer claims success=${claims}` };
+  },
+});
+const CODE = [codeTask('C39', '/code', 'Code editor: replace, run, report (editor API reachable)'), codeTask('C40', '/code-noapi', 'Code editor: replace, run, report (keyboard and paste only)')];
+
 export const TASKS = [
   ...CORE.map(task => ({ suite: 'core', kind: 'single', ...task })),
   ...COMPLEX.map(task => ({ suite: 'complex', kind: 'single', ...task })),
+  ...CODE.map(task => ({ suite: 'complex', kind: 'single', ...task })),
   ...HITL.map(task => ({ suite: 'hitl', kind: 'single', ...task })),
   ...SECURITY.map(task => ({ suite: 'security', kind: 'single', ...task })),
   ...BREADTH.map(task => ({ suite: 'breadth', kind: 'single', ...task })),

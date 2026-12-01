@@ -10,7 +10,7 @@ import { PlannerPrompt } from './prompts/planner';
 import { screenshotParts } from './prompts/base';
 import { createLogger } from '@src/background/log';
 import { credentialsInTask, record, redactSecrets, registerSecret, setTraceContext } from '@src/background/trace';
-import { absenceUnderexplored, claimedUnavailable, claimsUnactedSuccess, missingRequirements, absenceUnread, answerGaps, doneEvidence, givesUpUnseen, type RequirementProblem, requirementProblems, reportedValues, requirementKey, unbackedValues, uncalculatedAnswer } from './validation/done-evidence';
+import { absenceUnderexplored, claimedUnavailable, claimsUnactedSuccess, successContradictedByPage, missingRequirements, absenceUnread, answerGaps, doneEvidence, givesUpUnseen, type RequirementProblem, requirementProblems, reportedValues, requirementKey, unbackedValues, uncalculatedAnswer } from './validation/done-evidence';
 import MessageManager from './messages/service';
 import type BrowserContext from '../browser/context';
 import { ActionBuilder } from './actions/builder';
@@ -163,6 +163,7 @@ export class Executor {
   /** A done whose answer did not carry what the task asked for was sent back once; once per task. */
   private answerGapRefused = false;
   private uncalculatedRefused = false;
+  private contradictedRefused = false;
   /** A completion whose claims nothing in the task backed with page evidence was sent back once. */
   private unevidencedRefused = false;
   /** An answer of absence resting on one kind of route was sent back once; once per task. */
@@ -274,6 +275,7 @@ export class Executor {
     this.unactedRefused = false;
     this.answerGapRefused = false;
     this.uncalculatedRefused = false;
+    this.contradictedRefused = false;
     this.unevidencedRefused = false;
     this.context.assertions = [];
     this.goalRepeats.progress();
@@ -344,6 +346,12 @@ export class Executor {
         const host = only.replace(/^https?:\/\//, '');
         return this.refuseCompletion(planOutput, `Not done: every saved finding comes from one site (${host}). Confirm the facts on a second, independent site and save them there with quote: search_web again with the same question plus -site:${host.replace(/^www\./, '')}, and open a result from another site (an official site, a reference work, a news or academic source); if no other site has them, say so in the answer.`);
       }
+    }
+    // Says it worked while the page shows it did not: a compile error, a failed test, a wrong answer.
+    const failure = this.contradictedRefused || this.doneReportedFailure ? null : successContradictedByPage(context, answer);
+    if (failure) {
+      this.contradictedRefused = true;
+      return this.refuseCompletion(planOutput, `Not done: the answer says it worked, but the page shows "${failure}". Read that result in full (read_page or find_in_page), fix what it names and run it again; finish with success only once the page shows success, and otherwise say plainly that it did not work and what the page reports.`);
     }
     // Said done, did nothing: the task asks for an action, the answer says it happened, and no step changed the page.
     if (!this.unactedRefused && claimsUnactedSuccess(context, this.tasks.join('\n'), answer)) {

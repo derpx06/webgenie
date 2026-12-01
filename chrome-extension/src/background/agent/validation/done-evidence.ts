@@ -549,3 +549,19 @@ export function uncalculatedAnswer(task: string, answer: string, calculated: boo
   // Three or more saved values is when it adds up in its head; one value off a page the site sorted needs no arithmetic.
   return !calculated && findings >= 3 && AGGREGATE_TASK.test(task) && /\d/.test(answer);
 }
+
+/** An answer that says the task worked: solved, passed, compiles, accepted, done without error. */
+const CLAIMS_WORKED = /\b(solved|passe[sd]|accepted|compiles|compiled|runs without (an )?error|no errors?|working|works|succeeded|successfully|is correct)\b/i;
+/** A result a page shows when code, a build or a test did not work. Phrases a result panel prints, not the word "error" alone. */
+const FAILURE_RESULT = /\b(compile error|compilation (error|failed)|runtime error|wrong answer|time limit exceeded|memory limit exceeded|output limit exceeded|syntax ?error|build failed|tests? failed|[0-9]+ (tests? )?failed|line \d+: error|error: [a-z][^\n]{0,60}expected|exception in thread|traceback \(most recent call last\))/i;
+
+/**
+ * The failure result the current page shows while the answer says the task worked, or null. Live: LeetCode showed
+ * "Compile Error" under the editor and the agent reported the daily question solved four times.
+ */
+export function successContradictedByPage(context: AgentContext, answer: string): string | null {
+  if (!CLAIMS_WORKED.test(answer) || ABSENCE.test(answer)) return null;
+  const state = context.promptState;
+  if (!state || state.unreadable) return null;
+  return FAILURE_RESULT.exec(visibleText(state))?.[0] ?? null;
+}
