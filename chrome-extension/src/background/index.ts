@@ -64,6 +64,10 @@ import { TabOrchestrator } from './core/tab-orchestrator/index';
 import * as allSchemas from './agent/actions/schemas';
 import type { ActionSchema } from './agent/actions/schemas';
 import { clearHighlightOverlays } from './browser/dom/service';
+import { applyDevSeed } from './dev-seed';
+
+// A local build's preset model (pnpm build:vertex); a release build has none and this does nothing.
+void applyDevSeed();
 
 const logger = createLogger('background');
 
