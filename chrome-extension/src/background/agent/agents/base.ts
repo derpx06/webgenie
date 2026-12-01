@@ -12,7 +12,7 @@ import {
   mergeSuccessiveMessages,
   removeThinkTags,
 } from '../messages/utils';
-import { isBadRequestError, isNetworkError, isRateLimitError, ResponseParseError } from './errors';
+import { isBadRequestError, isModelNotFoundError, isNetworkError, isRateLimitError, ResponseParseError } from './errors';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type CallOptions = Record<string, any>;
@@ -45,7 +45,8 @@ export interface BaseAgentOptions {
  * cancel would fail the same way on any model the user's settings name, or are the user's to fix, so they end the task.
  */
 export function shouldUseFallback(error: unknown): boolean {
-  return isRateLimitError(error) || isNetworkError(error) || isTransientLLMError(error);
+  // A retired model is the clearest case for the backup: the main one will never answer again.
+  return isRateLimitError(error) || isNetworkError(error) || isTransientLLMError(error) || isModelNotFoundError(error);
 }
 export interface ExtraAgentOptions {
   id?: string;

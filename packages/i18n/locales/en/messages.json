@@ -1277,6 +1277,9 @@
   "fail_rateLimit": {
     "message": "The AI service is busy and asked me to slow down. Wait a minute, then try again."
   },
+  "fail_modelGone": {
+    "message": "This AI model is no longer offered by its provider. Open Settings → Models and pick another one; the list there updates from your provider."
+  },
   "fail_noAccess": {
     "message": "The AI service says this key isn't allowed to do that. Check its permissions, or use a different key."
   },

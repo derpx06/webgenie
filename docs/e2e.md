@@ -21,7 +21,7 @@ E2E_ORACLE=1 E2E_SUITE=all pnpm -F chrome-extension e2e   # no browser agent, no
 | `E2E_HEADLESS` | headed | Any value runs headless |
 | `E2E_LANG` | machine's | Browser language, e.g. `en-US` (UI language and Accept-Language) |
 | `E2E_TZ` | machine's | Browser time zone, e.g. `America/New_York` |
-| `E2E_MODEL` | `gemini-2.5-flash` | Navigator model (and planner, unless the next is set) |
+| `E2E_MODEL` | `gemini-3.5-flash-lite` | Navigator model (and planner, unless the next is set) |
 | `E2E_PLANNER_MODEL` | `E2E_MODEL` | Planner model |
 | `E2E_ADC` | unset | Path to a Google credentials file. The harness hands the path to `gcloud auth application-default print-access-token` and never reads the file, so a service account works without a gcloud login |
 | `E2E_DIST` | `dist/` | Extension build to load. Point it at another checkout's `dist/` to run two builds side by side |

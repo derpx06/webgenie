@@ -125,6 +125,19 @@ export function isAuthenticationError(error: unknown): boolean {
 }
 
 /**
+ * The chosen model does not exist at the provider any more (retired, renamed, or never offered to this key). Providers
+ * say so with a 404 or NOT_FOUND that names the model; retrying cannot help, so the task ends with a way to fix it.
+ */
+export function isModelNotFoundError(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  const message = error.message || '';
+  return (
+    /model/i.test(message) &&
+    /(\b404\b|NOT_FOUND|model_not_found|does not exist|no longer available|is not found|not found for API version|not supported for generateContent)/i.test(message)
+  );
+}
+
+/**
  * Checks if an error is related 403 Forbidden
  *
  * @param error - The error to check
@@ -405,8 +418,9 @@ export class ResponseParseError extends Error {
  * i18n key, or null when the raw message is all there is to say. The raw message is still shown below it.
  */
 export function friendlyFailureKey(error: unknown):
-  | 'fail_badKey' | 'fail_noCredit' | 'fail_offline' | 'fail_rateLimit' | 'fail_noAccess' | null {
+  | 'fail_badKey' | 'fail_noCredit' | 'fail_offline' | 'fail_rateLimit' | 'fail_noAccess' | 'fail_modelGone' | null {
   if (!(error instanceof Error)) return null;
+  if (isModelNotFoundError(error)) return 'fail_modelGone';
   if (isQuotaExhaustedError(error) || isPaymentRequiredError(error)) return 'fail_noCredit';
   if (isAuthenticationError(error)) return 'fail_badKey';
   if (isForbiddenError(error)) return 'fail_noAccess';

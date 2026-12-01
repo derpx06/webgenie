@@ -27,6 +27,10 @@ export enum ProviderTypeEnum {
 }
 
 // Default supported models for each built-in provider
+/**
+ * The recommended models per provider: what a new provider starts with and the order the list leads with. The options
+ * page replaces each list with the provider's own live one (modelCatalog.ts), keeping these first where still offered.
+ */
 export const llmProviderModelNames = {
   [ProviderTypeEnum.OpenAI]: [
     'gpt-5.1',
@@ -38,13 +42,13 @@ export const llmProviderModelNames = {
     'gpt-4.1-mini',
     'gpt-4o',
   ],
-  [ProviderTypeEnum.Anthropic]: ['claude-sonnet-4-5', 'claude-haiku-4-5', 'claude-opus-4-1'],
+  [ProviderTypeEnum.Anthropic]: ['claude-sonnet-5-5', 'claude-opus-5-5', 'claude-haiku-5-5', 'claude-fable-5-2'],
   [ProviderTypeEnum.DeepSeek]: ['deepseek-chat', 'deepseek-reasoner'],
-  [ProviderTypeEnum.Gemini]: ['gemini-3-pro-preview', 'gemini-2.5-flash', 'gemini-2.5-pro'],
+  [ProviderTypeEnum.Gemini]: ['gemini-3.8-flash', 'gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-pro-preview'],
   [ProviderTypeEnum.Grok]: ['grok-4', 'grok-4-fast-non-reasoning', 'grok-3', 'grok-3-fast'],
   [ProviderTypeEnum.Ollama]: ['qwen3:14b', 'falcon3:10b', 'qwen2.5-coder:14b', 'mistral-small:24b'],
   [ProviderTypeEnum.AzureOpenAI]: ['gpt-5', 'gpt-5-mini', 'gpt-4.1', 'gpt-4.1-mini', 'gpt-4o'],
-  [ProviderTypeEnum.OpenRouter]: ['google/gemini-2.5-pro', 'google/gemini-2.5-flash', 'openai/gpt-4o-2024-11-20'],
+  [ProviderTypeEnum.OpenRouter]: ['google/gemini-3.5-flash', 'google/gemini-3.1-pro-preview', 'openai/gpt-5.1'],
   [ProviderTypeEnum.Groq]: ['llama-3.3-70b-versatile'],
   [ProviderTypeEnum.Cerebras]: ['llama-3.3-70b'],
   [ProviderTypeEnum.Llama]: [
@@ -64,12 +68,7 @@ export const llmProviderModelNames = {
     'meta.llama3-8b-instruct-v1:0',
     'meta.llama3-70b-instruct-v1:0',
   ],
-  [ProviderTypeEnum.VertexAI]: [
-    'gemini-2.5-flash',
-    'gemini-2.5-pro',
-    'gemini-1.5-flash',
-    'gemini-1.5-pro',
-  ],
+  [ProviderTypeEnum.VertexAI]: ['gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-pro-preview'],
   // Custom OpenAI providers don't have predefined models as they are user-defined
 };
 

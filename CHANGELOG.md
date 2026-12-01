@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed: model lists come from the provider
+- Each provider's model list is read live from the provider (Gemini, OpenAI, Anthropic, Grok, DeepSeek, Groq, Cerebras,
+  OpenRouter, Ollama and OpenAI-compatible endpoints) when Settings opens and when a key is saved, with the recommended
+  models first. An agent set to a model its provider no longer offers moves to the first one it does. The built-in
+  lists are current and only a fallback.
+- A retired or unknown model ends the task at once with a clear message (or hands it to the backup model) instead of
+  failing four steps in a row.
+- Saving a provider no longer writes its configuration, API key included, to the console.
+
 ### Changed: exact arithmetic, one working-memory tool, findings that survive long tasks
 - New `calculate` tool: exact count, total, average, smallest, largest, sorted order and counts above or below a number,
   over values the agent read, with named lists that add up across pages. A count, total or ranking answered from three

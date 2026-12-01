@@ -8,3 +8,4 @@ export * from './analyticsSettings';
 export * from './advancedSettings';
 export * from './llmCapabilities';
 export * from './searchSettings';
+export * from './modelCatalog';

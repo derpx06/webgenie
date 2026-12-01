@@ -10,7 +10,7 @@ import {
   getDefaultAgentModelParams,
   getDefaultProviderConfig,
   getProviderTypeByProviderId,
-  type ProviderConfig, getLlmCapabilities } from '@extension/storage';
+  type ProviderConfig, getLlmCapabilities, fetchProviderModels, mergeModelLists } from '@extension/storage';
 import { isAnthropicModel } from './ModelSettingsUtils';
 import { t } from '@extension/i18n';
 
@@ -57,6 +57,42 @@ export const useModelSettings = (_isDarkMode: boolean) => {
     return 'Failed to save provider configuration. Please verify your settings and try again.';
   };
 
+  /**
+   * The provider's live model list, recommended models first, or null when it has none or cannot be read now. A
+   * hard-coded list went stale as providers retired models, and tasks then failed with a 404 for the chosen model.
+   */
+  const liveModelNames = async (provider: string, config: ProviderConfig): Promise<string[] | null> => {
+    const type = (config.type ?? getProviderTypeByProviderId(provider)) as ProviderTypeEnum;
+    const live = await fetchProviderModels(type, config);
+    return live ? mergeModelLists(llmProviderModelNames[type as keyof typeof llmProviderModelNames] ?? [], live) : null;
+  };
+
+  /**
+   * Brings every saved provider's model list up to date, and moves an agent off a model its provider no longer offers
+   * onto the first one it does (the recommended model where it is still offered).
+   */
+  const refreshSavedModelLists = async (saved: Record<string, ProviderConfig>) => {
+    let changed = false;
+    for (const [provider, config] of Object.entries(saved)) {
+      if (config.type === ProviderTypeEnum.AzureOpenAI) continue;
+      const names = await liveModelNames(provider, config);
+      if (!names || names.length === 0) continue;
+      if (JSON.stringify(names) !== JSON.stringify(config.modelNames ?? [])) {
+        await llmProviderStore.setProvider(provider, { ...config, modelNames: names });
+        setProviders(prev => (prev[provider] ? { ...prev, [provider]: { ...prev[provider], modelNames: names } } : prev));
+        changed = true;
+      }
+      for (const agentName of [AgentNameEnum.Navigator, AgentNameEnum.Planner, AgentNameEnum.Fallback]) {
+        const chosen = await agentModelStore.getAgentModel(agentName);
+        if (!chosen || chosen.provider !== provider || names.includes(chosen.modelName)) continue;
+        await agentModelStore.setAgentModel(agentName, { ...chosen, modelName: names[0] });
+        setSelectedModels(prev => ({ ...prev, [agentName]: `${provider}>${names[0]}` }));
+        changed = true;
+      }
+    }
+    if (changed) setAvailableModels(await getAvailableModelsCallback());
+  };
+
   useEffect(() => {
     const loadProviders = async () => {
       try {
@@ -75,6 +111,8 @@ export const useModelSettings = (_isDarkMode: boolean) => {
           ...migrationProviders,
           ...prev,
         }));
+        // In the background: the page is usable at once with the saved lists.
+        void refreshSavedModelLists(migrationProviders).catch(error => console.error('Could not refresh model lists:', error));
       } catch (error) {
         console.error('Error loading providers:', error);
         setProvidersFromStorage(new Set());
@@ -411,7 +449,13 @@ export const useModelSettings = (_isDarkMode: boolean) => {
       if (configToSave.type === ProviderTypeEnum.AzureOpenAI) {
         configToSave.modelNames = undefined;
       } else {
-        configToSave.modelNames = providers[provider].modelNames || llmProviderModelNames[provider as keyof typeof llmProviderModelNames] || [];
+        // The provider's own list when the key can read it, so a new key never starts on a retired model.
+        configToSave.modelNames =
+          (await liveModelNames(provider, configToSave)) ??
+          providers[provider].modelNames ??
+          llmProviderModelNames[provider as keyof typeof llmProviderModelNames] ??
+          [];
+        setProviders(prev => ({ ...prev, [provider]: { ...prev[provider], modelNames: configToSave.modelNames } }));
       }
 
       await llmProviderStore.setProvider(provider, configToSave);

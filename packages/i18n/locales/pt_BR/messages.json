@@ -1277,6 +1277,9 @@
   "fail_rateLimit": {
     "message": "O serviço de IA está ocupado e pediu para eu ir mais devagar. Espere um minuto e tente de novo."
   },
+  "fail_modelGone": {
+    "message": "Este modelo de IA não é mais oferecido pelo provedor. Abra Configurações → Modelos e escolha outro; a lista é atualizada a partir do seu provedor."
+  },
   "fail_noAccess": {
     "message": "O serviço de IA diz que esta chave não tem permissão. Verifique as permissões ou use outra chave."
   },

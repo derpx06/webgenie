@@ -11,6 +11,7 @@ import {
   isBadRequestError,
   isExtensionConflictError,
   isForbiddenError,
+  isModelNotFoundError,
   isNetworkError,
   isRateLimitError,
   isPaymentRequiredError,
@@ -32,6 +33,11 @@ export function handleAgentError(error: unknown, fallbackPrefix: string): never 
 
   if (isAuthenticationError(error)) {
     throw new ChatModelAuthError(errorMessage, error);
+  }
+
+  // A retired or renamed model: no retry can help, so the task ends at once rather than after four failed steps.
+  if (isModelNotFoundError(error)) {
+    throw new ChatModelBadRequestError(errorMessage, error);
   }
 
   if (isBadRequestError(error)) {
