@@ -59,6 +59,8 @@ export interface AgentOptions {
   reportMissingControls: boolean;
   /** Research mode: read many sources, keep each finding with its quote and address, write a cited answer; read only. */
   research: boolean;
+  /** Research mode: how many independent sites a worker's findings must come from before it may finish. */
+  researchSources: number;
 }
 
 export const DEFAULT_AGENT_OPTIONS: AgentOptions = {
@@ -81,6 +83,7 @@ export const DEFAULT_AGENT_OPTIONS: AgentOptions = {
   acceptEvidencedDone: false,
   absenceRouteKinds: 2,
   research: false,
+  researchSources: 2,
   reportMissingControls: false,
 };
 

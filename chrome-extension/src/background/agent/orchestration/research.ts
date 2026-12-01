@@ -14,11 +14,18 @@ import { parseJsonObject } from './json';
 
 export type ResearchDepth = 'quick' | 'standard' | 'deep';
 
-/** How far each depth goes: sub-questions, each worker's step limit, and a rough minutes figure for the plan card. */
-export const RESEARCH_DEPTHS: Record<ResearchDepth, { questions: number; steps: number; minutes: number; budgetTokens: number }> = {
-  quick: { questions: 3, steps: 15, minutes: 3, budgetTokens: 600_000 },
-  standard: { questions: 5, steps: 25, minutes: 8, budgetTokens: DEFAULT_RUN_BUDGET_TOKENS },
-  deep: { questions: 8, steps: 40, minutes: 20, budgetTokens: 2_500_000 },
+/**
+ * How far each depth goes: sub-questions, each worker's step limit, the independent sites each worker's findings must
+ * come from, the report's length target, and a rough minutes figure for the plan card. The first depths were too small
+ * for a report anyone would call detailed (3-5 questions, two sources, a page of text).
+ */
+export const RESEARCH_DEPTHS: Record<
+  ResearchDepth,
+  { questions: number; steps: number; sources: number; words: string; minutes: number; budgetTokens: number }
+> = {
+  quick: { questions: 4, steps: 20, sources: 2, words: '600 to 1,000', minutes: 4, budgetTokens: 1_000_000 },
+  standard: { questions: 6, steps: 35, sources: 3, words: '1,200 to 2,000', minutes: 10, budgetTokens: Math.max(DEFAULT_RUN_BUDGET_TOKENS, 2_500_000) },
+  deep: { questions: 10, steps: 50, sources: 4, words: '2,500 to 4,000', minutes: 25, budgetTokens: 5_000_000 },
 };
 
 export function researchPlanPrompt(task: string, depth: ResearchDepth): string {
@@ -27,9 +34,11 @@ export function researchPlanPrompt(task: string, depth: ResearchDepth): string {
     'Plan research for a cited report.',
     `Request: ${task}`,
     '',
-    `Write at most ${questions} sub-questions that together answer the request. Each must stand on its own (name the`,
-    'subject, place, dates and units from the request, since a separate researcher sees only that one question), ask for',
-    'facts that can be checked on web pages, and not overlap with the others. Fewer is better when the request is narrow.',
+    `Write up to ${questions} sub-questions that together answer the request in depth: the main facts, the background and`,
+    'causes, the numbers and dates, the people and organisations involved, different viewpoints, and what happens next.',
+    'Each must stand on its own (name the subject, place, dates and units from the request, since a separate researcher',
+    'sees only that one question), ask for facts that can be checked on web pages, and not overlap with the others. Use',
+    'fewer only when the request is a single narrow fact.',
     '',
     'Answer with JSON only: {"questions":["...","..."]}',
   ].join('\n');
@@ -76,10 +85,10 @@ export function parseFact(line: string): SourcedFact | null {
   return match ? { text: match[1].trim(), quote: match[2].trim(), url: match[3].trim() } : null;
 }
 
-export function reportPrompt(task: string, answers: { question: string; answer: string }[], facts: SourcedFact[]): string {
+export function reportPrompt(task: string, answers: { question: string; answer: string }[], facts: SourcedFact[], depth: ResearchDepth = 'standard'): string {
   const sources = [...new Set(facts.map(fact => fact.url))];
   return [
-    'Write a cited research report that answers the request, from the facts below and nothing else.',
+    'Write a detailed, cited research report that answers the request, from the facts below and nothing else.',
     `Request: ${task}`,
     '',
     'Sources (cite them by number):',
@@ -91,10 +100,17 @@ export function reportPrompt(task: string, answers: { question: string; answer: 
     'What each researcher concluded:',
     ...answers.map(item => `- ${item.question}\n  ${item.answer}`),
     '',
-    'Rules: markdown. Start with a two or three sentence summary that answers the request, then sections as needed.',
+    'Rules: markdown. Structure:',
+    '1. A title, then a summary of four to six sentences that answers the request.',
+    '2. One section per research question above, with a heading of its own: several paragraphs that explain the facts,',
+    '   how they connect, the background and the numbers, not a list of one-liners. Use a table where values compare.',
+    '3. A section on where sources agree, where they disagree, and what remains uncertain.',
+    '4. Key takeaways: five to eight bullets.',
+    `Use every relevant fact above; aim for ${RESEARCH_DEPTHS[depth].words} words, shorter only if the facts run out.`,
     'Every sentence that states a fact ends with its citation number(s) like [2] or [1][3], using only the numbers above.',
     'Keep values exactly as the facts give them (numbers, units, names, dates). Where sources disagree, say so and cite',
-    'both. If something the request asks was not found, say so plainly. Do not add a Sources list; it is added for you.',
+    'both. If something the request asks was not found, say so plainly. Never claim sources, data feeds or methods beyond',
+    'the sources listed. Do not add a Sources list; it is added for you.',
   ].join('\n');
 }
 

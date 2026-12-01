@@ -339,12 +339,13 @@ export class Executor {
       return this.refuseCompletion(planOutput, 'Not done: nothing was saved. A research answer is built from saved findings: open the sources, and save each fact with save_findings and quote, the page\'s own words, then finish.');
     }
     if (context.options.research && !this.secondSourceRefused) {
-      const sites = new Set(context.findings.map(line => /(https?:\/\/[^/\s]+)\S*$/.exec(line)?.[1]).filter(Boolean));
-      if (sites.size === 1) {
+      const sites = [...new Set(context.findings.map(line => /(https?:\/\/[^/\s]+)\S*$/.exec(line)?.[1]).filter((site): site is string => !!site))];
+      const wanted = Math.max(2, context.options.researchSources ?? 2);
+      if (sites.length > 0 && sites.length < wanted) {
         this.secondSourceRefused = true;
-        const only = [...sites][0] ?? '';
-        const host = only.replace(/^https?:\/\//, '');
-        return this.refuseCompletion(planOutput, `Not done: every saved finding comes from one site (${host}). Confirm the facts on a second, independent site and save them there with quote: search_web again with the same question plus -site:${host.replace(/^www\./, '')}, and open a result from another site (an official site, a reference work, a news or academic source); if no other site has them, say so in the answer.`);
+        const hosts = sites.map(site => site.replace(/^https?:\/\//, ''));
+        const exclude = hosts.map(host => `-site:${host.replace(/^www\./, '')}`).join(' ');
+        return this.refuseCompletion(planOutput, `Not done: the saved findings come from ${hosts.length === 1 ? 'one site' : `${hosts.length} sites`} (${hosts.join(', ')}), and this research needs at least ${wanted} independent ones. Confirm and extend the facts on other sites and save them there with quote: search_web again with the same question plus ${exclude}, and open results from other sites (official sites, reference works, news or academic sources); if no other site has them, say so in the answer.`);
       }
     }
     // Says it worked while the page shows it did not: a compile error, a failed test, a wrong answer.

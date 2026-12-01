@@ -17,7 +17,7 @@ import {
   generalSettingsStore,
   advancedSettingsStore,
   llmProviderStore,
-  analyticsSettingsStore, getLlmCapabilities } from '@extension/storage';
+  analyticsSettingsStore, getLlmCapabilities, chatHistoryStore } from '@extension/storage';
 import { t } from '@extension/i18n';
 import BrowserContext from './browser/context';
 import { ChromeBrowserAdapter } from './adapters/ChromeBrowserAdapter';
@@ -369,7 +369,7 @@ function forwardWorkerEvent(brief: WorkerBrief, label: string, event: AgentEvent
  * claims against the run's blackboard at the end. A task that does not split runs as one worker, exactly as `new_task`
  * runs it. Everything is in this one service worker: the isolation is per tab and per namespace, nothing more.
  */
-async function makeOrchestrator(concurrency?: number, labels: Record<string, string> = {}, mode: { research?: boolean } = {}) {
+async function makeOrchestrator(concurrency?: number, labels: Record<string, string> = {}, mode: { research?: boolean; sources?: number } = {}) {
   const ask = await createAsk();
   const labelOf = (brief: WorkerBrief) => labels[brief.nodeId] ?? brief.nodeId;
   const runner = createWorkerRunner({
@@ -400,6 +400,7 @@ async function makeOrchestrator(concurrency?: number, labels: Record<string, str
         useVision: brief.useVision,
         tier: brief.model,
         research: mode.research,
+        researchSources: mode.sources,
       }),
     onExecutor: (brief, executor) => {
       if (executor) swarmWorkers.set(brief.nodeId, { executor, label: labelOf(brief) });
@@ -497,6 +498,19 @@ const DEPTHS = new Set<ResearchDepth>(['quick', 'standard', 'deep']);
 const depthOf = (value: unknown): ResearchDepth => (DEPTHS.has(value as ResearchDepth) ? (value as ResearchDepth) : 'standard');
 
 /** Research, first step: the sub-questions, shown to the user to edit before anything is spent on reading. */
+/**
+ * A follow-up as a request that stands alone: the user's earlier requests in this chat, then the new message. Only the
+ * user's own words: an earlier answer may be wrong, and research must not start from it.
+ */
+async function standaloneRequest(sessionId: string | undefined, message: string): Promise<string> {
+  const session = sessionId ? await chatHistoryStore.getSession(sessionId).catch(() => null) : null;
+  const earlier = (session?.messages ?? [])
+    .filter(entry => String(entry.actor) === Actors.USER && entry.content.trim() && entry.content.trim() !== message.trim())
+    .map(entry => entry.content.trim())
+    .slice(-4);
+  return earlier.length > 0 ? `${earlier.map(text => `Earlier request: ${text}`).join('\n')}\nNow: ${message}` : message;
+}
+
 function planResearch(task: string, runId: string, depth: ResearchDepth): Promise<string[] | null> {
   return asSplitRun(async signal => {
     const ask = await createAsk();
@@ -520,7 +534,7 @@ async function research(task: string, runId: string, tabId: number, questions: s
   const dag = researchDag(runId, task, questions.map(q => String(q).trim()).filter(Boolean).slice(0, RESEARCH_DEPTHS[depth].questions), depth);
   const labels = Object.fromEntries(dag.nodes.map((node, i) => [node.id, `Question ${i + 1}`]));
   const workers = Math.max(1, Math.min(5, generalSettings.maxParallelWorkers ?? 3));
-  const { orchestrator, ask } = await makeOrchestrator(workers, labels, { research: true });
+  const { orchestrator, ask } = await makeOrchestrator(workers, labels, { research: true, sources: RESEARCH_DEPTHS[depth].sources });
   currentPort?.postMessage(runEvent(runId, ExecutionState.TASK_START, runId));
   currentPort?.postMessage({ type: 'swarm_plan', runId, parts: dag.nodes.map(node => ({ id: node.id, label: labels[node.id], goal: node.goal })) });
   await tabOrchestrator.beginTask(runId, task, generalSettings, tabId);
@@ -545,7 +559,7 @@ async function research(task: string, runId: string, tabId: number, questions: s
   const sources = [...new Set(facts.map(fact => fact.url))];
   let report: string;
   try {
-    report = await ask(reportPrompt(task, answers, facts), signal);
+    report = await ask(reportPrompt(task, answers, facts, depth), signal);
   } catch {
     // The writer call failed: the findings themselves, with their sources, are still the answer.
     report = facts.map(fact => `- ${fact.text} [${sources.indexOf(fact.url) + 1}]`).join('\n');
@@ -801,8 +815,21 @@ chrome.runtime.onConnect.addListener(port => {
             if (!message.tabId) return port.postMessage({ type: 'error', error: t('bg_errors_noTabId') });
 
             if (!(await disclosureAccepted())) return port.postMessage({ type: 'error', error: t('bg_errors_disclosureRequired') });
-            logger.info('follow_up_task', message.tabId, message.task);
+            logger.info('follow_up_task', message.tabId, message.task, message.mode ?? 'normal');
             await stopRunningTask();
+            // Research, Auto and Parallel run on a request that stands alone: the conversation's earlier requests and
+            // this message, so "do it as research" researches the earlier subject. A live follow-up in Research mode
+            // went to the single agent, which rewrote its last answer as a "report" in one step with no sources.
+            if (message.mode === 'research' || message.mode === 'swarm' || message.mode === 'auto') {
+              const request = await standaloneRequest(message.taskId, message.task);
+              if (message.mode === 'research') {
+                const depth = depthOf(message.depth);
+                const questions = await planResearch(request, message.taskId, depth);
+                if (questions && message.autoStart) await runResearch(request, message.taskId, message.tabId, questions, depth);
+                break;
+              }
+              if (await runSplitTask(request, message.taskId, message.tabId, message.mode === 'swarm')) break;
+            }
             browserContext.updateCurrentTabId(message.tabId);
             // A finished task's executor is gone; the new one reads the conversation from session storage.
             const executor = currentExecutor ?? (await setupExecutor(message.taskId, message.task, browserContext));
@@ -1195,6 +1222,8 @@ interface ExecutorTuning {
   tier?: ModelTier;
   /** A research worker: reads and cites, never acts (agent/types.ts `research`). */
   research?: boolean;
+  /** How many independent sites its findings must come from. */
+  researchSources?: number;
 }
 
 async function setupExecutor(taskId: string, task: string, browserContext: BrowserContext, tune?: ExecutorTuning) {
@@ -1291,6 +1320,7 @@ async function setupExecutor(taskId: string, task: string, browserContext: Brows
       logDOMSnapshot: advancedSettings.enableDeveloperOptions && advancedSettings.logDOMSnapshot,
       captureSessions: advancedSettings.enableDeveloperOptions && advancedSettings.captureTraces && advancedSettings.captureSessions,
       research: tune?.research ?? false,
+      researchSources: tune?.researchSources ?? 2,
     },
     generalSettings: generalSettings,
   });

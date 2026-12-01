@@ -218,8 +218,9 @@ export const useTaskExecution = ({
                     taskId: sessionIdRef.current ?? undefined,
                     tabId,
                     files,
-                    ...(taskType === 'new_task' && taskMode !== 'normal' ? { mode: taskMode } : {}),
-                    ...(taskType === 'new_task' && taskMode === 'research' ? { depth: 'standard' } : {}),
+                    // A follow-up keeps the chosen mode too: "now do this as research" must research, not rewrite the last answer.
+                    ...(taskMode !== 'normal' ? { mode: taskMode } : {}),
+                    ...(taskMode === 'research' ? { depth: 'standard' } : {}),
                 });
             } catch (err) {
                 const errorMessage = err instanceof Error ? err.message : String(err);

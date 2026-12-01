@@ -5,17 +5,17 @@ import { validateDag } from '../dag';
 describe('research plan', () => {
   it('reads the sub-questions, caps them by depth, and falls back to the request itself', () => {
     const many = JSON.stringify({ questions: ['a?', 'b?', 'c?', 'd?', ' ', 'e?'] });
-    expect(parseResearchPlan(many, 'task', 'quick')).toEqual(['a?', 'b?', 'c?']);
+    expect(parseResearchPlan(many, 'task', 'quick')).toEqual(['a?', 'b?', 'c?', 'd?']);
     expect(parseResearchPlan('no plan', 'What is X?', 'standard')).toEqual(['What is X?']);
-    expect(researchPlanPrompt('Compare heat pumps', 'deep')).toContain('at most 8 sub-questions');
+    expect(researchPlanPrompt('Compare heat pumps', 'deep')).toContain('up to 10 sub-questions');
   });
 
   it('runs one independent worker per question', () => {
     const dag = researchDag('r1', 'task', ['a?', 'b?'], 'standard');
     expect(validateDag(dag)).toEqual([]);
     expect(dag.nodes.map(node => [node.id, node.goal, node.dependsOn.length, node.budget.steps])).toEqual([
-      ['q1', 'a?', 0, 25],
-      ['q2', 'b?', 0, 25],
+      ['q1', 'a?', 0, 35],
+      ['q2', 'b?', 0, 35],
     ]);
   });
 });
@@ -52,5 +52,15 @@ describe('citations next to other brackets', () => {
     expect(removed).toBe(0);
     expect(report).toContain('[1889]');
     expect(report).toContain('[2](https://x.test)');
+  });
+});
+
+describe('the report writer', () => {
+  it('asks for a sectioned, detailed report sized to the depth, and no invented sources', async () => {
+    const { reportPrompt } = await import('../research');
+    const prompt = reportPrompt('task', [{ question: 'Q1?', answer: 'A1' }], [{ text: 't', quote: 'q', url: 'https://a.test/' }], 'deep');
+    expect(prompt).toContain('One section per research question');
+    expect(prompt).toContain('2,500 to 4,000 words');
+    expect(prompt).toContain('Never claim sources, data feeds or methods beyond');
   });
 });
