@@ -241,6 +241,15 @@ export class InteractionHandler extends BaseHandler {
     let left = '';
     for (const [position, target] of targets.entries()) {
       const before = page.url();
+      // A radio, checkbox or switch is set by clicking it to the state asked for ("checked", "yes", its label: on;
+      // "unchecked", "no", "off": off). Typing into it replaced its value with "checked" and the form sent that (live T17).
+      if (isToggle(target.node)) {
+        const wantOn = !/^(false|no|off|unchecked|unselected|0)$/i.test(target.value.trim());
+        const isOn = toggleState(target.node);
+        if (isOn !== wantOn) await page.clickNode(target.node, 1);
+        filled.push(`[${target.index}] ${wantOn ? 'checked' : 'unchecked'}`);
+        continue;
+      }
       const outcome = await page.inputTextNode(target.node, target.value);
       if (outcome.secret) registerSecret(target.value);
       const shownValue = outcome.secret ? '•'.repeat(target.value.length) : target.value;

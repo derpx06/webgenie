@@ -2251,6 +2251,11 @@ export default class Page {
       // typing goes through auto-indent and auto-closing brackets, and its value is not the code. Live: a LeetCode
       // solution was inserted beside the old one, twice per attempt, until the editor held 718 lines that did not compile.
       if (el.closest('.monaco-editor, .cm-editor, .CodeMirror, .ace_editor')) return { mode: 'code', type: 'code', secret: false };
+      // A choice or a button has no text to type: typing replaced a radio's value with "checked", so the form sent that
+      // instead of the option (live T17). It is clicked, and a file input takes upload_file.
+      if (tag === 'input' && ['radio', 'checkbox', 'button', 'submit', 'reset', 'image'].includes(input.type))
+        return { error: `This is a ${input.type === 'radio' || input.type === 'checkbox' ? `${input.type} option` : 'button'}, not a text field: click it (click_element) instead of typing into it` };
+      if (tag === 'input' && input.type === 'file') return { error: 'This is a file field: attach the file with upload_file' };
       if (tag === 'input' && ['date', 'datetime-local', 'time', 'month', 'week', 'color', 'range'].includes(input.type)) {
         return { mode: 'setter', type: input.type, secret: false };
       }
