@@ -50,19 +50,19 @@ async function run(
  */
 describe('the gestures folded into click_element', () => {
   it('clicks by default and hovers, right-clicks or drags when an option says so', async () => {
-    expect(await run('click_element', { index: 1, commits: 'none' })).toEqual([
+    expect(await run('click_element', { index: 1, commits: 'none', target: '' })).toEqual([
       { type: 'click', index: 1, label: 'Basket' },
     ]);
-    expect(await run('click_element', { index: 0, hover: true, commits: 'none' })).toEqual([
+    expect(await run('click_element', { index: 0, hover: true, commits: 'none', target: '' })).toEqual([
       { type: 'hover', index: 0, label: 'Menu' },
     ]);
-    expect(await run('click_element', { index: 0, right: true, commits: 'none' })).toEqual([
+    expect(await run('click_element', { index: 0, right: true, commits: 'none', target: '' })).toEqual([
       { type: 'right_click', index: 0, label: 'Menu' },
     ]);
-    expect(await run('click_element', { index: 0, drop_on: 1, commits: 'none' })).toEqual([
+    expect(await run('click_element', { index: 0, drop_on: 1, commits: 'none', target: '' })).toEqual([
       { type: 'drag', index: 0, target: 1 },
     ]);
-    expect(await run('click_element', { index: 1, double: true, commits: 'none' })).toEqual([
+    expect(await run('click_element', { index: 1, double: true, commits: 'none', target: '' })).toEqual([
       { type: 'double_click', index: 1, label: 'Basket' },
     ]);
   });
@@ -88,7 +88,7 @@ describe('a checkbox, switch or radio with desired_state', () => {
       task: 'Filter the list',
       pages: [toggles],
       planner: Array(6).fill(plan()),
-      navigator: [call('click_element', args), done('Filtered')],
+      navigator: [call('click_element', { target: '', ...args }), done('Filtered')],
     });
     const execution = h.executor.execute();
     await until(() => h.llm.remaining('navigator') === 0);

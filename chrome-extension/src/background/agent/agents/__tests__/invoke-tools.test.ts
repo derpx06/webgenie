@@ -335,7 +335,7 @@ describe('limits learned from the model', () => {
     expect(callLatencyQuantile('learned', 0.99)).toBe(9_900);
   });
 
-  it('shortens the call limit to 1.5 x the observed p99, never below the floor or above the capability', async () => {
+  it('shortens the first try to 1.5 x the observed p99 (never below the floor), and gives the retry the whole ceiling', async () => {
     for (let i = 0; i < 20; i++) recordCallLatency('quick-model', 900);
     const hang = (signal?: AbortSignal) =>
       new Promise<AIMessage>((_, reject) => signal?.addEventListener('abort', () => reject(new Error('Aborted'))));
@@ -343,15 +343,16 @@ describe('limits learned from the model', () => {
 
     const startedAt = Date.now();
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    const call = invokeLLM(chatModel, packet, { component: 'test', model: 'quick-model', timeoutMs: 60_000, hedgeAfterMs: 0 });
+    const call = invokeLLM(chatModel, packet, { component: 'test', model: 'quick-model', timeoutMs: 30_000, hedgeAfterMs: 0 });
     // Claimed before the clock moves: the call rejects while the timers run, and a handler attached afterwards is late.
-    const rejects = expect(call).rejects.toThrow('timed out');
+    const rejects = expect(call).rejects.toThrow('timed out after 30000ms');
     // The floor, not 1.35 s: a model is not abandoned the moment it is slower than usual.
     await vi.advanceTimersByTimeAsync(MIN_CALL_TIMEOUT_MS + 10);
-    await vi.advanceTimersByTimeAsync(MIN_CALL_TIMEOUT_MS * 1.5 + 10);
+    // The retry follows a timeout, so it is not a normal call: it gets the capability's whole limit.
+    await vi.advanceTimersByTimeAsync(30_000 + 10);
     await rejects;
     vi.useRealTimers();
-    expect(Date.now() - startedAt).toBeLessThan(60_000);
+    expect(Date.now() - startedAt).toBeLessThan(30_000 + MIN_CALL_TIMEOUT_MS + 5_000);
   });
 
   it('duplicates a slow call at the model\'s own p95 instead of a fixed wait', async () => {

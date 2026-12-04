@@ -6,7 +6,7 @@ import {
   NAVIGATOR_TOOL_FIELDS,
   type ToolDefinition,
 } from '../../actions/builder';
-import { COMMIT_DECIDING_TOOLS, REQUIRED_COMMITS_FIELD, type ActionSchema } from '../../actions/schemas';
+import { COMMIT_DECIDING_TOOLS, REQUIRED_CLICK_TARGET_FIELD, REQUIRED_COMMITS_FIELD, type ActionSchema } from '../../actions/schemas';
 
 /**
  * The tools of one task. The set is fixed when the registry is built (the executor's constructor) and never changes
@@ -32,11 +32,17 @@ export class NavigatorActionRegistry {
     return this.validators;
   }
 
-  /** Schemas as the model sees them: clicks and key presses must state what they commit (replays may omit it). */
+  /**
+   * Schemas as the model sees them: clicks and key presses must state what they commit, and a click names the control
+   * it means (replays may omit both).
+   */
   private modelSchemas(): ActionSchema[] {
-    return this.getAllActions().map(({ schema }) =>
-      COMMIT_DECIDING_TOOLS.has(schema.name) ? { ...schema, schema: schema.schema.extend(REQUIRED_COMMITS_FIELD) } : schema,
-    );
+    return this.getAllActions().map(({ schema }) => {
+      let model = schema.schema;
+      if (COMMIT_DECIDING_TOOLS.has(schema.name)) model = model.extend(REQUIRED_COMMITS_FIELD);
+      if (schema.name === 'click_element') model = model.extend(REQUIRED_CLICK_TARGET_FIELD);
+      return model === schema.schema ? schema : { ...schema, schema: model };
+    });
   }
 
   getAction(name: string): Action | undefined {

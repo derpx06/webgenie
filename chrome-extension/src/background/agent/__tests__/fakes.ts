@@ -132,7 +132,8 @@ export const plan = (fields: Partial<PlannerLLMOutput> = {}): ToolCall =>
 export const planDone = (finalAnswer?: string): ToolCall =>
   plan({ done: true, macro_objective: 'VERIFY_STATE', next_goal: 'Report the result', ...(finalAnswer ? { final_answer: finalAnswer } : {}) });
 export const done = (text: string, success = true): ToolCall => call('done', { text, success });
-export const click = (index: number, commits = 'none'): ToolCall => call('click_element', { index, commits });
+// An empty target names nothing, so the target check stays out of tests that are not about it.
+export const click = (index: number, commits = 'none', target = ''): ToolCall => call('click_element', { index, commits, target });
 export const typeText = (index: number, text: string): ToolCall => call('input_text', { index, text });
 export const askHuman = (question: string, extra: Record<string, unknown> = {}): ToolCall =>
   call('ask_human', { question, ...extra });

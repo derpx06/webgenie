@@ -153,3 +153,15 @@ describe('model-facing tool definitions', () => {
     expect(doneWithResult.error?.issues.map(issue => issue.path.join('.'))).toContain('text');
   });
 });
+
+describe('the click the model sees', () => {
+  it('requires the control to be named, so a neighbouring one is refused rather than pressed', async () => {
+    const { NavigatorActionRegistry } = await import('../../agents/navigator/registry');
+    const click = ALL_ACTION_SCHEMAS.find(action => action.name === 'click_element')!;
+    const registry = new NavigatorActionRegistry([{ schema: click, name: () => click.name } as never]);
+    const tool = registry.getTools().find(definition => definition.function.name === 'click_element')!;
+    expect((tool.function.parameters as { required?: string[] }).required).toEqual(expect.arrayContaining(['index', 'target', 'commits']));
+    // Replays and internal callers may still leave it out.
+    expect(click.schema.safeParse({ index: 1 }).success).toBe(true);
+  });
+});

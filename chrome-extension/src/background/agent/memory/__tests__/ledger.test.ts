@@ -145,7 +145,7 @@ describe('the agent writing to the ledger', () => {
     const h = createHarness({
       pages: [page('https://shop.test/a', 'Page A'), page('https://shop.test/b', 'Page B')],
       planner: Array(6).fill(plan()),
-      navigator: [call('click_element', { index: 0, commits: 'none' }), done('Finished')],
+      navigator: [call('click_element', { index: 0, commits: 'none', target: '' }), done('Finished')],
     });
     const execution = h.executor.execute();
     await until(() => h.llm.remaining('navigator') === 0);
@@ -182,7 +182,7 @@ describe('the agent writing to the ledger', () => {
         { url: 'https://shop.test/search?q=blue+kettle', title: 'Search', text: ['No results found'], elements: [{ text: 'Next' }] },
       ],
       planner: Array(6).fill(plan()),
-      navigator: [call('click_element', { index: 0, commits: 'none' }), done('Finished')],
+      navigator: [call('click_element', { index: 0, commits: 'none', target: '' }), done('Finished')],
     });
     const execution = h.executor.execute();
     await until(() => h.llm.remaining('navigator') === 0);
@@ -200,7 +200,7 @@ describe('the agent writing to the ledger', () => {
       pages: [page('https://shop.test/a', 'Page A')],
       planner: Array(8).fill(plan()),
       // An index the page read never showed is refused by the navigator's own guard.
-      navigator: [call('click_element', { index: 44, commits: 'none' }), done('Finished')],
+      navigator: [call('click_element', { index: 44, commits: 'none', target: '' }), done('Finished')],
     });
     const execution = h.executor.execute();
     await until(() => h.llm.remaining('navigator') === 0);

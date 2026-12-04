@@ -31,6 +31,15 @@ const COMMITS_DESCRIPTION =
 const commitsField = z.enum(COMMIT_KINDS).optional().describe(COMMITS_DESCRIPTION);
 /** The model-facing form of `commits`: required, so a purchase in another language cannot slip through unmarked. */
 export const REQUIRED_COMMITS_FIELD = { commits: z.enum(COMMIT_KINDS).describe(COMMITS_DESCRIPTION) };
+/**
+ * click_element as the model sees it: the control it means is named, so a neighbouring control (Archive beside Star in
+ * one row) is refused before the click instead of pressed (live L2 archived invoices it meant to star). Replays may omit it.
+ */
+export const REQUIRED_CLICK_TARGET_FIELD = {
+  target: z
+    .string()
+    .describe('the control you mean, named as the list shows it, e.g. Star "Weekend plans"; checked against index before the click'),
+};
 const optionalElementIndex = z
   .number()
   .int()

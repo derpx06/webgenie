@@ -584,7 +584,9 @@ export async function invokeLLM(
   const ceiling = options.timeoutMs ?? LLM_CALL_TIMEOUTS_MS[0];
   const p99 = callLatencyQuantile(cooldownKey, 0.99);
   const limit = p99 === null ? ceiling : Math.min(ceiling, Math.max(MIN_CALL_TIMEOUT_MS, Math.round(1.5 * p99)));
-  const timeouts = [limit, Math.round(limit * 1.5)].map(ms => ms * scale);
+  // The retry after a timeout gets at least the provider's whole allowance: the measured limit predicts a normal call,
+  // and one that just timed out is not one (V1 failed on three timeouts at 10 s and 15 s under a 25 s ceiling).
+  const timeouts = [limit, Math.max(Math.round(limit * 1.5), ceiling)].map(ms => ms * scale);
   // A duplicate at the model's own p95 rather than a fixed 10 s, and none at all where a duplicate would only queue.
   const hedgeAfterMs =
     options.hedge === 'off'
