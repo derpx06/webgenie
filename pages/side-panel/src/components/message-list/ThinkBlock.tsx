@@ -2,6 +2,8 @@ import React from 'react';
 import { Actors, type Message } from '@extension/storage';
 import { t } from '@extension/i18n';
 import { PROGRESS_MARKER } from '../MessageList';
+import { IconAlert, IconCheck, IconChevron } from '../icons';
+import { duration } from '../time';
 
 interface ThinkBlockProps {
   actor: Actors;
@@ -157,24 +159,19 @@ const deduplicateSteps = (stepsList: Message[], isPhaseActive: boolean): Dedupli
   return deduped;
 };
 
-const StepMark = ({ step }: { step: DeduplicatedStep }) => {
-  if (step.isLive) return <span className="wg-step-mark"><span className="wg-dot wg-dot-live" /></span>;
-  if (step.isWarning)
-    return (
-      <span className="wg-step-mark">
-        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="size-2.5" aria-hidden="true">
-          <path d="M8 4.5v4M8 11h.01" />
-        </svg>
+const StepMark = ({ step }: { step: DeduplicatedStep }) => (
+  <span className="wg-step-mark">
+    {step.isLive ? (
+      <span className="wg-spinner" />
+    ) : step.isWarning ? (
+      <IconAlert size={15} style={{ color: 'var(--wg-primary-ink)' }} />
+    ) : (
+      <span className="wg-check">
+        <IconCheck size={11} />
       </span>
-    );
-  return (
-    <span className="wg-step-mark">
-      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="size-2.5" aria-hidden="true">
-        <path d="M3.5 8.5 6.5 11.5 12.5 5" />
-      </svg>
-    </span>
-  );
-};
+    )}
+  </span>
+);
 
 /**
  * One phase of a run — the planner thinking, or the navigator acting — as a rail of
@@ -207,22 +204,17 @@ export const ThinkBlock: React.FC<ThinkBlockProps> = ({ actor, messages, isActiv
         aria-expanded={isExpanded}
         onClick={() => setIsExpanded(v => !v)}>
         <span className="wg-phase-name">{name}</span>
-        {cleanDomain && <span className="wg-phase-host">{cleanDomain}</span>}
+        {cleanDomain && (
+          <span className="wg-phase-host">
+            <span className="wg-fav">{cleanDomain[0]}</span>
+            {cleanDomain}
+          </span>
+        )}
         <span className="wg-run-sub">
           <span className="wg-num">
             {steps.length === 1 ? t('trail_stepOne') : t('trail_steps', [String(steps.length)])}
           </span>
-          <svg
-            viewBox="0 0 16 16"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            className={`wg-caret ${isExpanded ? 'wg-caret-open' : ''}`}
-            aria-hidden="true">
-            <path d="M4 6l4 4 4-4" />
-          </svg>
+          <IconChevron size={14} className={`wg-caret ${isExpanded ? 'wg-caret-open' : ''}`} />
         </span>
         <span className="sr-only">{isExpanded ? t('trail_detailsHide') : t('trail_detailsShow')}</span>
       </button>
@@ -239,6 +231,9 @@ export const ThinkBlock: React.FC<ThinkBlockProps> = ({ actor, messages, isActiv
                 {step.count > 1 && <span className="wg-step-badge wg-num">×{step.count}</span>}
                 {step.isWarning && step.warningDetail && <span className="wg-step-badge">{step.warningDetail}</span>}
               </span>
+              {!step.isLive && dedupedSteps[i + 1] && (
+                <span className="wg-step-time">{duration(dedupedSteps[i + 1].timestamp - step.timestamp)}</span>
+              )}
             </li>
           ))}
         </ol>

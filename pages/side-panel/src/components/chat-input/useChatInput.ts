@@ -103,6 +103,19 @@ export const useChatInput = (
     }, 0);
   }, [text, cursorPos]);
 
+  /** Starts a tab mention from the + menu, as if "@" had been typed at the end. */
+  const startMention = useCallback(() => {
+    const next = text === '' || /\s$/.test(text) ? `${text}@` : `${text} @`;
+    setText(next);
+    setCursorPos(next.length);
+    setMentionQuery('');
+    setShowMentions(true);
+    requestAnimationFrame(() => {
+      textareaRef.current?.focus();
+      textareaRef.current?.setSelectionRange(next.length, next.length);
+    });
+  }, [text]);
+
   useEffect(() => {
     if (setContent) setContent(setText);
   }, [setContent]);
@@ -241,6 +254,7 @@ export const useChatInput = (
     handleMentionSelect,
     handleSubmit,
     handleKeyDown,
+    startMention,
     handleFileChange,
     handleRemoveFile,
     mentions,

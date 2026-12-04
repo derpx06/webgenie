@@ -1428,5 +1428,290 @@
   },
   "options_fold_developer": {
     "message": "Opções de desenvolvedor"
+  },
+  "mode_auto_desc": {
+    "message": "Escolhe a melhor forma para cada tarefa"
+  },
+  "mode_normal_desc": {
+    "message": "Uma aba, passo a passo"
+  },
+  "mode_swarm_desc": {
+    "message": "Divide o trabalho entre várias abas"
+  },
+  "mode_research_desc": {
+    "message": "Lê várias fontes e as cita"
+  },
+  "mode_useForNew": {
+    "message": "Usar em todo novo chat"
+  },
+  "mode_menu_a11y": {
+    "message": "Escolha como o WebGenie trabalha"
+  },
+  "header_working": {
+    "message": "Trabalhando"
+  },
+  "header_needsYou": {
+    "message": "Precisa de você"
+  },
+  "header_paused": {
+    "message": "Pausado"
+  },
+  "chat_input_removeFile": {
+    "message": "Remover $1"
+  },
+  "chat_input_includeTab": {
+    "message": "Incluir uma aba aberta"
+  },
+  "chat_input_attach": {
+    "message": "Anexar um arquivo"
+  },
+  "chat_input_more": {
+    "message": "Adicionar arquivos e abas"
+  },
+  "chat_input_onPage": {
+    "message": "Trabalhando em $1"
+  },
+  "empty_greet_morning": {
+    "message": "Bom dia"
+  },
+  "empty_greet_afternoon": {
+    "message": "Boa tarde"
+  },
+  "empty_greet_evening": {
+    "message": "Boa noite"
+  },
+  "empty_sub": {
+    "message": "Diga o que fazer na web. Eu trabalho no seu navegador enquanto você acompanha."
+  },
+  "empty_recent": {
+    "message": "Recentes"
+  },
+  "empty_s1_title": {
+    "message": "Resumir esta página"
+  },
+  "empty_s1_sub": {
+    "message": "Os pontos principais, em poucas linhas"
+  },
+  "empty_s1_prompt": {
+    "message": "Resuma a página que tenho aberta"
+  },
+  "empty_s2_title": {
+    "message": "Comparar preços"
+  },
+  "empty_s2_sub": {
+    "message": "Em algumas lojas"
+  },
+  "empty_s2_prompt": {
+    "message": "Encontre o melhor preço para "
+  },
+  "empty_s3_title": {
+    "message": "Preencher um formulário"
+  },
+  "empty_s3_sub": {
+    "message": "Pergunto antes de enviar"
+  },
+  "empty_s3_prompt": {
+    "message": "Preencha o formulário desta página com "
+  },
+  "empty_s4_title": {
+    "message": "Pesquisar um tema"
+  },
+  "empty_s4_sub": {
+    "message": "Com fontes que você pode conferir"
+  },
+  "empty_s4_prompt": {
+    "message": "Pesquise "
+  },
+  "trail_doneIn": {
+    "message": "Concluído em $1"
+  },
+  "sight_title": {
+    "message": "O que o WebGenie vê"
+  },
+  "sight_live": {
+    "message": "Ao vivo"
+  },
+  "sight_expand": {
+    "message": "Ver em tamanho real"
+  },
+  "sight_close": {
+    "message": "Fechar"
+  },
+  "sight_alt": {
+    "message": "A página em que o WebGenie está trabalhando"
+  },
+  "answer_sources": {
+    "message": "Fontes"
+  },
+  "swarm_status_done": {
+    "message": "Concluído"
+  },
+  "swarm_status_failed": {
+    "message": "Parado"
+  },
+  "swarm_status_waiting": {
+    "message": "Aguardando"
+  },
+  "research_depthQuick": {
+    "message": "Rápida"
+  },
+  "research_depthStandard": {
+    "message": "Padrão"
+  },
+  "research_depthDeep": {
+    "message": "Profunda"
+  },
+  "research_minutes": {
+    "message": "cerca de $1 min"
+  },
+  "research_question": {
+    "message": "Pergunta $1"
+  },
+  "research_removeQuestion": {
+    "message": "Remover a pergunta $1"
+  },
+  "research_addQuestion": {
+    "message": "Adicionar uma pergunta"
+  },
+  "research_startResearch": {
+    "message": "Iniciar pesquisa"
+  },
+  "history_today": {
+    "message": "Hoje"
+  },
+  "history_yesterday": {
+    "message": "Ontem"
+  },
+  "history_search": {
+    "message": "Buscar chats"
+  },
+  "history_filter_all": {
+    "message": "Todos"
+  },
+  "history_filter_tasks": {
+    "message": "Tarefas"
+  },
+  "history_filter_chats": {
+    "message": "Chats"
+  },
+  "history_manage": {
+    "message": "Selecionar"
+  },
+  "history_done": {
+    "message": "Concluir"
+  },
+  "history_noMatches": {
+    "message": "Nenhum chat corresponde à busca."
+  },
+  "history_untitled": {
+    "message": "Chat sem título"
+  },
+  "history_selected": {
+    "message": "$1 selecionados"
+  },
+  "history_deleteSelected": {
+    "message": "Excluir"
+  },
+  "firstrun_title": {
+    "message": "Conheça o WebGenie"
+  },
+  "firstrun_sub": {
+    "message": "Diga o que você quer fazer na web, e eu faço no seu navegador enquanto você acompanha."
+  },
+  "firstrun_worksTitle": {
+    "message": "Funciona no seu navegador"
+  },
+  "firstrun_works": {
+    "message": "Eu clico, digito e leio em páginas reais, e pergunto antes de qualquer coisa importante."
+  },
+  "options_tabs_appearance": {
+    "message": "Aparência"
+  },
+  "options_sub_appearance": {
+    "message": "Cores, claro ou escuro, tamanho do texto e movimento."
+  },
+  "options_firewall_off": {
+    "message": "Desligado"
+  },
+  "options_firewall_open": {
+    "message": "Aberto"
+  },
+  "appearance_theme": {
+    "message": "Tema"
+  },
+  "appearance_theme_hint": {
+    "message": "Usado no painel, nesta página e nas páginas em que o WebGenie trabalha."
+  },
+  "appearance_theme_genie": {
+    "message": "Genie"
+  },
+  "appearance_theme_genie_desc": {
+    "message": "Dourado e rosa, o padrão"
+  },
+  "appearance_theme_lamplight": {
+    "message": "Lamparina"
+  },
+  "appearance_theme_lamplight_desc": {
+    "message": "Todo dourado, calmo"
+  },
+  "appearance_theme_ember": {
+    "message": "Brasa"
+  },
+  "appearance_theme_ember_desc": {
+    "message": "Âmbar e coral, mais quente"
+  },
+  "appearance_theme_dusk": {
+    "message": "Crepúsculo"
+  },
+  "appearance_theme_dusk_desc": {
+    "message": "Rosa e blush, mais suave"
+  },
+  "appearance_theme_graphite": {
+    "message": "Grafite"
+  },
+  "appearance_theme_graphite_desc": {
+    "message": "Só tons de cinza, discreto"
+  },
+  "appearance_scheme": {
+    "message": "Claro ou escuro"
+  },
+  "appearance_scheme_dark": {
+    "message": "Escuro"
+  },
+  "appearance_scheme_light": {
+    "message": "Claro"
+  },
+  "appearance_scheme_system": {
+    "message": "Igual ao sistema"
+  },
+  "appearance_text": {
+    "message": "Tamanho do texto"
+  },
+  "appearance_text_sm": {
+    "message": "Pequeno"
+  },
+  "appearance_text_md": {
+    "message": "Padrão"
+  },
+  "appearance_text_lg": {
+    "message": "Grande"
+  },
+  "appearance_defaultMode": {
+    "message": "Novos chats começam em"
+  },
+  "appearance_defaultMode_hint": {
+    "message": "Você pode trocar em um chat pelo menu ao lado do nome WebGenie."
+  },
+  "appearance_motion": {
+    "message": "Animações"
+  },
+  "appearance_motion_desc": {
+    "message": "A lâmpada, a luz de trabalho e as respostas surgindo. A opção de reduzir movimento do sistema também as desliga."
+  },
+  "appearance_onPage": {
+    "message": "Mostrar o WebGenie na página"
+  },
+  "appearance_onPage_desc": {
+    "message": "Uma borda suave e um indicador de status na página enquanto ele trabalha."
   }
 }

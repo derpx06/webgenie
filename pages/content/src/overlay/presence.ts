@@ -29,7 +29,7 @@ import {
   travelMotion,
   truncateGoal,
 } from './core';
-import type { ActionKind, Point, Rect, WorkflowStage } from './core';
+import type { ActionKind, Point, Rect, ThemeRgb, WorkflowStage } from './core';
 
 export const HOST_ID = 'webgenie-agent-overlay';
 /** The attribute the harness sets while it captures the page; the overlay vanishes with no transition. */
@@ -368,8 +368,8 @@ const ARROW = `
       <stop offset="1" style="stop-color: rgb(var(--wg-a))"/>
     </linearGradient>
     <linearGradient id="wgShade" x1="0" y1="0.3" x2="0.4" y2="1">
-      <stop offset="0" stop-color="#0a1c5c" stop-opacity="0"/>
-      <stop offset="1" stop-color="#0a1c5c" stop-opacity="0.55"/>
+      <stop offset="0" stop-color="#3a2410" stop-opacity="0"/>
+      <stop offset="1" stop-color="#3a2410" stop-opacity="0.5"/>
     </linearGradient>
     <linearGradient id="wgSheen" x1="0" y1="0" x2="0.5" y2="0.6">
       <stop offset="0" stop-color="#ffffff" stop-opacity="0.7"/>
@@ -390,6 +390,7 @@ interface StatusUpdate {
   stepLimit?: number;
   showBorder?: boolean;
   showCapsule?: boolean;
+  theme?: ThemeRgb;
 }
 
 interface ActionUpdate {
@@ -426,6 +427,8 @@ export class Presence {
   private running: Animation[] = [];
   /** Null until the first paint, so the very first stage always writes its colours. */
   private stage: WorkflowStage | null = null;
+  private theme: ThemeRgb | undefined;
+  private themeKey = '';
   /** Where the cursor is resting. Null before its first appearance, so it arrives instead of flying in. */
   private point: Point | null = null;
   /** The kind of the action in flight, so a corrected position lands the way that action would have. */
@@ -495,7 +498,7 @@ export class Presence {
   private paint(stage: WorkflowStage): void {
     if (stage === this.stage) return;
     this.stage = stage;
-    const colors = stageColors(stage);
+    const colors = stageColors(stage, this.theme);
     this.host.style.setProperty('--wg-a', colors.primary);
     this.host.style.setProperty('--wg-b', colors.secondary);
     this.host.style.setProperty('--wg-speed', colors.speed);
@@ -538,6 +541,14 @@ export class Presence {
   // -------------------------------------------------------------------------
 
   setStatus(update: StatusUpdate): void {
+    if (update.theme && update.theme.primary.join() + update.theme.secondary.join() !== this.themeKey) {
+      this.theme = update.theme;
+      this.themeKey = update.theme.primary.join() + update.theme.secondary.join();
+      // Repaint the current stage in the new colours.
+      const current = this.stage;
+      this.stage = null;
+      if (current) this.paint(current);
+    }
     if (update.stage) this.paint(update.active ? update.stage : 'idle');
     this.border.classList.toggle('on', update.active && (update.showBorder ?? true));
 

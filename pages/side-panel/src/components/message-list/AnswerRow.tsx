@@ -1,38 +1,28 @@
-import React, { useState } from 'react';
+import { useState, type CSSProperties, type FC } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { t } from '@extension/i18n';
 import type { Message } from '@extension/storage';
+import { IconAlert, IconCancel, IconCheck, IconCopy, IconDownload } from '../icons';
 
 interface AnswerRowProps {
   messages: Message[];
 }
 
-const formatTimeOnly = (timestamp: number) =>
-  new Date(timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-
 type Outcome = 'completed' | 'failed' | 'cancelled';
 
-const OUTCOME: Record<Outcome, { tone: string; label: () => string }> = {
-  completed: { tone: 'wg-tone-ok', label: () => t('chat_answer_completed') },
-  failed: { tone: 'wg-tone-err', label: () => t('chat_answer_failed') },
-  cancelled: { tone: 'wg-tone-idle', label: () => t('chat_answer_cancelled') },
-};
-
-const OutcomeIcon = ({ outcome }: { outcome: Outcome }) => {
-  const common = {
-    viewBox: '0 0 16 16',
-    fill: 'none',
-    stroke: 'currentColor',
-    strokeWidth: 2,
-    strokeLinecap: 'round' as const,
-    strokeLinejoin: 'round' as const,
-    className: 'size-3',
-    'aria-hidden': true,
-  };
-  if (outcome === 'completed') return <svg {...common}><path d="M3 8.5 6.5 12 13 4.5" /></svg>;
-  if (outcome === 'cancelled') return <svg {...common}><circle cx="8" cy="8" r="6" /><path d="M5.5 5.5l5 5" /></svg>;
-  return <svg {...common}><circle cx="8" cy="8" r="6" /><path d="M8 5v4M8 11h.01" /></svg>;
+/** The sites an answer links to, one chip per host, in the order they first appear. */
+const sourcesOf = (text: string) => {
+  const hosts = new Map<string, string>();
+  for (const [, url] of text.matchAll(/\]\((https?:\/\/[^\s)]+)\)/g)) {
+    try {
+      const host = new URL(url).hostname.replace(/^www\./, '');
+      if (!hosts.has(host)) hosts.set(host, url);
+    } catch {
+      /* not a URL */
+    }
+  }
+  return [...hosts].slice(0, 8);
 };
 
 /** Copy the answer, or save it as a Markdown file: a cited report is something people keep. */
@@ -57,12 +47,17 @@ const AnswerTools = ({ text }: { text: string }) => {
   };
   return (
     <span className="wg-answer-tools">
-      <button type="button" className="wg-btn wg-btn-quiet" onClick={copy}>
-        {copied ? t('answer_copied') : t('answer_copy')}
+      <button type="button" className="wg-icon-btn" onClick={copy} aria-label={copied ? t('answer_copied') : t('answer_copy')} title={copied ? t('answer_copied') : t('answer_copy')}>
+        {copied ? <IconCheck size={15} /> : <IconCopy size={15} />}
       </button>
-      <button type="button" className="wg-btn wg-btn-quiet" onClick={download}>
-        {t('answer_download')}
+      <button type="button" className="wg-icon-btn" onClick={download} aria-label={t('answer_download')} title={t('answer_download')}>
+        <IconDownload size={15} />
       </button>
+      {copied && (
+        <span className="wg-meta" role="status">
+          {t('answer_copied')}
+        </span>
+      )}
     </span>
   );
 };
@@ -71,8 +66,7 @@ const AnswerTools = ({ text }: { text: string }) => {
  * What the agent came back with. An error answer is drawn in the error tone so a failure
  * is visible without reading the prose.
  */
-export const AnswerRow: React.FC<AnswerRowProps> = ({ messages }) => {
-  const lastMsg = messages[messages.length - 1];
+export const AnswerRow: FC<AnswerRowProps> = ({ messages }) => {
   // The badge follows the task state the event recorded on the message (task.ok / task.fail / task.cancel), never the
   // wording. Rows with no recorded state, such as errors the panel reports itself, get no badge.
   const outcome: Outcome | null = messages.some(m => m.isFailed)
@@ -83,37 +77,54 @@ export const AnswerRow: React.FC<AnswerRowProps> = ({ messages }) => {
         ? 'completed'
         : null;
 
-  // Inside a failure callout the tone already says "failed", so the badge would be a third
-  // copy of the same word (status bar, run card, badge). Only a plain answer carries it.
-  const showBadge = outcome !== null && outcome !== 'failed';
+  const text = messages.map(m => m.content).join('\n\n');
+  const sources = outcome === 'completed' ? sourcesOf(text) : [];
 
-  const body = (
-    <>
-      {messages.map((m, i) => (
-        <div key={i} className="wg-answer">
-          {/* Links open in a new tab: inside the panel they would replace the panel itself. */}
-          <ReactMarkdown remarkPlugins={[remarkGfm]} components={{ a: ({ href, children }) => <a href={href} target="_blank" rel="noreferrer noopener">{children}</a> }}>
-            {m.content}
-          </ReactMarkdown>
-        </div>
-      ))}
-      <div className="mt-2 flex items-center gap-2">
-        {showBadge && outcome && (
-          <span className="wg-chip">
-            <OutcomeIcon outcome={outcome} />
-            {OUTCOME[outcome].label()}
-          </span>
-        )}
-        <span className="wg-meta wg-num">{formatTimeOnly(lastMsg.timestamp)}</span>
-        {outcome === 'completed' && <AnswerTools text={messages.map(m => m.content).join('\n\n')} />}
-      </div>
-    </>
-  );
+  const body = messages.map((m, i) => (
+    <div key={i} className="wg-answer">
+      {/* Links open in a new tab: inside the panel they would replace the panel itself. */}
+      <ReactMarkdown
+        remarkPlugins={[remarkGfm]}
+        components={{ a: ({ href, children }) => <a href={href} target="_blank" rel="noreferrer noopener">{children}</a> }}>
+        {m.content}
+      </ReactMarkdown>
+    </div>
+  ));
 
-  // A failure gets the callout treatment; an ordinary answer stays plain so the text leads.
   if (outcome === 'failed') {
-    return <div className="wg-callout wg-tone-err">{body}</div>;
+    return (
+      <div className="wg-callout wg-tone-err">
+        <div className="wg-callout-head">
+          <span className="wg-tile wg-tile-sm" style={{ '--wg-tile': 'var(--wg-err)' } as CSSProperties}>
+            <IconAlert size={15} />
+          </span>
+          <span>{t('chat_answer_failed')}</span>
+        </div>
+        {body}
+      </div>
+    );
   }
 
-  return <div className={`flex flex-col ${outcome ? OUTCOME[outcome].tone : 'wg-tone-idle'}`}>{body}</div>;
+  return (
+    <div className="flex flex-col gap-3">
+      {body}
+      {sources.length > 0 && (
+        <div className="wg-sources" aria-label={t('answer_sources')}>
+          {sources.map(([host, url]) => (
+            <a key={host} className="wg-chip" href={url} target="_blank" rel="noreferrer noopener">
+              <span className="wg-fav">{host[0]}</span>
+              {host}
+            </a>
+          ))}
+        </div>
+      )}
+      {outcome === 'completed' && <AnswerTools text={text} />}
+      {outcome === 'cancelled' && (
+        <span className="wg-meta flex items-center gap-1.5">
+          <IconCancel size={14} />
+          {t('chat_answer_cancelled')}
+        </span>
+      )}
+    </div>
+  );
 };

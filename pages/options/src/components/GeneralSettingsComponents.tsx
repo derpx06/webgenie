@@ -18,11 +18,11 @@ export const SettingToggle: React.FC<ToggleProps> = ({
   severity,
 }) => {
   // Determine on track color based on severity
-  let onTrackClass = 'bg-[#7C3AED]';
+  let onTrackClass = 'bg-indigo-500';
   if (severity === 'caution') {
-    onTrackClass = 'bg-[#F59E0B]';
+    onTrackClass = 'bg-amber-500';
   } else if (severity === 'dangerous') {
-    onTrackClass = 'bg-[#F43F5E]';
+    onTrackClass = 'bg-rose-500';
   }
 
   return (
@@ -31,15 +31,15 @@ export const SettingToggle: React.FC<ToggleProps> = ({
     }`}>
       <div className="flex-1">
         <div className="flex items-center gap-3">
-          {severity === 'caution' && <div className="size-1.5 rounded-full bg-[#F59E0B] shadow-[0_0_8px_rgba(245,158,11,0.6)]"></div>}
-          {severity === 'dangerous' && <div className="size-1.5 rounded-full bg-[#F43F5E] shadow-[0_0_8px_rgba(244,63,94,0.6)]"></div>}
+          {severity === 'caution' && <div className="size-1.5 rounded-full bg-amber-500 shadow-[0_0_8px_rgba(245,158,11,0.6)]"></div>}
+          {severity === 'dangerous' && <div className="size-1.5 rounded-full bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.6)]"></div>}
           <h3 className={`font-sans text-[14px] font-semibold tracking-normal ${
-            severity === 'dangerous' ? 'text-[#F43F5E]' : isDarkMode ? 'text-slate-200' : 'text-slate-800'
+            severity === 'dangerous' ? 'text-rose-500' : isDarkMode ? 'text-slate-200' : 'text-slate-800'
           }`}>
-            {severity === 'dangerous' && <span className="mr-1 text-[#F43F5E]">DANGEROUS:</span>}
+            {severity === 'dangerous' && <span className="mr-1 text-rose-500">Dangerous:</span>}
             {title}
             {severity === 'caution' && (
-              <span className="ml-2 rounded border border-[#F59E0B]/20 bg-[#F59E0B]/10 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider text-[#F59E0B]">
+              <span className="ml-2 rounded border border-amber-500/20 bg-amber-500/10 px-1.5 py-0.5 text-[11px] font-semibold text-amber-500">
                 Caution
               </span>
             )}
@@ -104,15 +104,15 @@ export const SettingStepperInput: React.FC<StepperInputProps> = ({
     }`}>
       <div className="flex-1">
         <div className="flex items-center gap-3">
-          {severity === 'caution' && <div className="size-1.5 rounded-full bg-[#F59E0B] shadow-[0_0_8px_rgba(245,158,11,0.6)]"></div>}
-          {severity === 'dangerous' && <div className="size-1.5 rounded-full bg-[#F43F5E] shadow-[0_0_8px_rgba(244,63,94,0.6)]"></div>}
+          {severity === 'caution' && <div className="size-1.5 rounded-full bg-amber-500 shadow-[0_0_8px_rgba(245,158,11,0.6)]"></div>}
+          {severity === 'dangerous' && <div className="size-1.5 rounded-full bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.6)]"></div>}
           <h3 className={`font-sans text-[14px] font-semibold tracking-normal ${
-            severity === 'dangerous' ? 'text-[#F43F5E]' : isDarkMode ? 'text-slate-200' : 'text-slate-800'
+            severity === 'dangerous' ? 'text-rose-500' : isDarkMode ? 'text-slate-200' : 'text-slate-800'
           }`}>
-            {severity === 'dangerous' && <span className="mr-1 text-[#F43F5E]">DANGEROUS:</span>}
+            {severity === 'dangerous' && <span className="mr-1 text-rose-500">Dangerous:</span>}
             {title}
             {severity === 'caution' && (
-              <span className="ml-2 rounded border border-[#F59E0B]/20 bg-[#F59E0B]/10 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider text-[#F59E0B]">
+              <span className="ml-2 rounded border border-amber-500/20 bg-amber-500/10 px-1.5 py-0.5 text-[11px] font-semibold text-amber-500">
                 Caution
               </span>
             )}
@@ -128,7 +128,7 @@ export const SettingStepperInput: React.FC<StepperInputProps> = ({
           type="button"
           onClick={handleDecrement}
           disabled={value <= min}
-          className={`flex size-8 items-center justify-center rounded-lg border text-sm font-black transition-all ${
+          className={`flex size-8 items-center justify-center rounded-lg border text-sm font-semibold transition-all ${
             isDarkMode 
               ? 'border-white/10 bg-white/5 text-white hover:border-white/20 hover:bg-white/10 disabled:opacity-30' 
               : 'border-slate-200 bg-white text-slate-800 hover:bg-slate-50 disabled:opacity-30'
@@ -138,7 +138,7 @@ export const SettingStepperInput: React.FC<StepperInputProps> = ({
         </button>
         <div className={`flex h-8 min-w-14 items-center justify-center rounded-lg border px-2 text-center font-mono text-[13px] font-bold transition-all ${
           isDarkMode 
-            ? 'border-white/10 bg-[#0B0C12] text-[#F2F3F7]' 
+            ? 'border-white/10 bg-slate-950 text-slate-100' 
             : 'border-slate-200 bg-slate-50 text-slate-900'
         }`}>
           {value}
@@ -147,7 +147,7 @@ export const SettingStepperInput: React.FC<StepperInputProps> = ({
           type="button"
           onClick={handleIncrement}
           disabled={value >= max}
-          className={`flex size-8 items-center justify-center rounded-lg border text-sm font-black transition-all ${
+          className={`flex size-8 items-center justify-center rounded-lg border text-sm font-semibold transition-all ${
             isDarkMode 
               ? 'border-white/10 bg-white/5 text-white hover:border-white/20 hover:bg-white/10 disabled:opacity-30' 
               : 'border-slate-200 bg-white text-slate-800 hover:bg-slate-50 disabled:opacity-30'
@@ -191,15 +191,15 @@ export const SettingInlineUnitInput: React.FC<InlineUnitInputProps> = ({
     }`}>
       <div className="flex-1">
         <div className="flex items-center gap-3">
-          {severity === 'caution' && <div className="size-1.5 rounded-full bg-[#F59E0B] shadow-[0_0_8px_rgba(245,158,11,0.6)]"></div>}
-          {severity === 'dangerous' && <div className="size-1.5 rounded-full bg-[#F43F5E] shadow-[0_0_8px_rgba(244,63,94,0.6)]"></div>}
+          {severity === 'caution' && <div className="size-1.5 rounded-full bg-amber-500 shadow-[0_0_8px_rgba(245,158,11,0.6)]"></div>}
+          {severity === 'dangerous' && <div className="size-1.5 rounded-full bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.6)]"></div>}
           <h3 className={`font-sans text-[14px] font-semibold tracking-normal ${
-            severity === 'dangerous' ? 'text-[#F43F5E]' : isDarkMode ? 'text-slate-200' : 'text-slate-800'
+            severity === 'dangerous' ? 'text-rose-500' : isDarkMode ? 'text-slate-200' : 'text-slate-800'
           }`}>
-            {severity === 'dangerous' && <span className="mr-1 text-[#F43F5E]">DANGEROUS:</span>}
+            {severity === 'dangerous' && <span className="mr-1 text-rose-500">Dangerous:</span>}
             {title}
             {severity === 'caution' && (
-              <span className="ml-2 rounded border border-[#F59E0B]/20 bg-[#F59E0B]/10 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider text-[#F59E0B]">
+              <span className="ml-2 rounded border border-amber-500/20 bg-amber-500/10 px-1.5 py-0.5 text-[11px] font-semibold text-amber-500">
                 Caution
               </span>
             )}
@@ -211,9 +211,9 @@ export const SettingInlineUnitInput: React.FC<InlineUnitInputProps> = ({
       </div>
 
       <div className="flex items-center">
-        <div className={`relative flex items-center rounded-lg border transition-all duration-300 focus-within:border-[#7C3AED] focus-within:ring-1 focus-within:ring-[#7C3AED]/20 ${
+        <div className={`relative flex items-center rounded-lg border transition-all duration-300 focus-within:border-violet-600 focus-within:ring-1 focus-within:ring-violet-600/20 ${
           isDarkMode 
-            ? 'border-white/10 bg-[#0B0C12] hover:border-white/20' 
+            ? 'border-white/10 bg-slate-950 hover:border-white/20' 
             : 'border-slate-200 bg-white hover:border-slate-300'
         }`}>
           <input
@@ -224,7 +224,7 @@ export const SettingInlineUnitInput: React.FC<InlineUnitInputProps> = ({
             value={value}
             onChange={e => onChange(parseInt(e.target.value, 10) || min)}
             className={`w-20 border-none bg-transparent py-1.5 pl-3 pr-1 text-right font-mono text-[13px] font-bold outline-none focus:ring-0 ${
-              isDarkMode ? 'text-[#F2F3F7]' : 'text-slate-900'
+              isDarkMode ? 'text-slate-100' : 'text-slate-900'
             }`}
           />
           <span className={`select-none pl-1 pr-3 font-mono text-[11px] font-bold tracking-tight opacity-40 ${
@@ -274,8 +274,8 @@ export const SettingTextInput: React.FC<TextInputProps> = ({
         placeholder={placeholder}
         value={value}
         onChange={e => onChange(e.target.value)}
-        className={`w-full rounded-xl border px-3.5 py-2.5 font-mono text-[13px] font-medium transition-all duration-300 focus:border-[#7C3AED] focus:outline-none focus:ring-1 focus:ring-[#7C3AED]/20
-          ${isDarkMode ? 'border-white/10 bg-[#0B0C12] text-white placeholder:text-white/20'
+        className={`w-full rounded-xl border px-3.5 py-2.5 font-mono text-[13px] font-medium transition-all duration-300 focus:border-violet-600 focus:outline-none focus:ring-1 focus:ring-violet-600/20
+          ${isDarkMode ? 'border-white/10 bg-slate-950 text-white placeholder:text-white/20'
             : 'border-slate-200 bg-white text-slate-900 placeholder:text-slate-300'}`}
       />
     </div>
@@ -320,9 +320,9 @@ export function SettingChoice<T extends string>({ title, desc, value, options, i
                 const next = options[(options.findIndex(o => o.value === value) + step + options.length) % options.length];
                 onChange(next.value);
               }}
-              className={`rounded-xl border px-4 py-2 text-[12px] font-bold transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#7C3AED] ${
+              className={`rounded-xl border px-4 py-2 text-[12px] font-bold transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-600 ${
                 selected
-                  ? 'border-[#7C3AED] bg-[#7C3AED] text-white'
+                  ? 'border-violet-600 bg-violet-600 text-white'
                   : isDarkMode
                     ? 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
                     : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'

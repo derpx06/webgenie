@@ -20,7 +20,7 @@ side-panel/src/
 │   ├── ChatInput.tsx    # Main input component
 │   ├── ChatHistoryList.tsx
 │   ├── MessageList.tsx
-│   ├── WelcomeScreen.tsx
+│   ├── FirstRun.tsx
 │   ├── SidePanelHeader.tsx
 │   ├── AgentSight.tsx
 │   └── EmptyChat.tsx
@@ -47,7 +47,7 @@ side-panel/src/
 
 - **AgentSight**: Real-time view of what agent observes on page
 - **SidePanelHeader**: Status and session controls
-- **WelcomeScreen**: Onboarding and initial state
+- **FirstRun**: what WebGenie sends and never does (accepted before the first task), then connecting an AI service
 
 ### Utilities
 

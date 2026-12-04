@@ -1428,5 +1428,290 @@
   },
   "options_fold_developer": {
     "message": "開發者選項"
+  },
+  "mode_auto_desc": {
+    "message": "為每個任務挑選最佳方式"
+  },
+  "mode_normal_desc": {
+    "message": "一個分頁，逐步進行"
+  },
+  "mode_swarm_desc": {
+    "message": "把工作分給多個分頁"
+  },
+  "mode_research_desc": {
+    "message": "閱讀多個來源並加以引用"
+  },
+  "mode_useForNew": {
+    "message": "所有新對話都使用"
+  },
+  "mode_menu_a11y": {
+    "message": "選擇 WebGenie 的工作方式"
+  },
+  "header_working": {
+    "message": "工作中"
+  },
+  "header_needsYou": {
+    "message": "需要你"
+  },
+  "header_paused": {
+    "message": "已暫停"
+  },
+  "chat_input_removeFile": {
+    "message": "移除 $1"
+  },
+  "chat_input_includeTab": {
+    "message": "加入一個開啟的分頁"
+  },
+  "chat_input_attach": {
+    "message": "附加檔案"
+  },
+  "chat_input_more": {
+    "message": "加入檔案和分頁"
+  },
+  "chat_input_onPage": {
+    "message": "正在 $1 上工作"
+  },
+  "empty_greet_morning": {
+    "message": "早安"
+  },
+  "empty_greet_afternoon": {
+    "message": "午安"
+  },
+  "empty_greet_evening": {
+    "message": "晚安"
+  },
+  "empty_sub": {
+    "message": "告訴我要在網路上做什麼，我會在你的瀏覽器中工作，你可以在旁觀看。"
+  },
+  "empty_recent": {
+    "message": "最近"
+  },
+  "empty_s1_title": {
+    "message": "摘要這個頁面"
+  },
+  "empty_s1_sub": {
+    "message": "用幾行列出重點"
+  },
+  "empty_s1_prompt": {
+    "message": "摘要我目前開啟的頁面"
+  },
+  "empty_s2_title": {
+    "message": "比較價格"
+  },
+  "empty_s2_sub": {
+    "message": "跨幾家商店"
+  },
+  "empty_s2_prompt": {
+    "message": "幫我找最好的價格："
+  },
+  "empty_s3_title": {
+    "message": "填寫表單"
+  },
+  "empty_s3_sub": {
+    "message": "送出前會先問你"
+  },
+  "empty_s3_prompt": {
+    "message": "用以下資料填寫這個頁面的表單："
+  },
+  "empty_s4_title": {
+    "message": "研究一個主題"
+  },
+  "empty_s4_sub": {
+    "message": "附上可查證的來源"
+  },
+  "empty_s4_prompt": {
+    "message": "研究 "
+  },
+  "trail_doneIn": {
+    "message": "$1 完成"
+  },
+  "sight_title": {
+    "message": "WebGenie 看到的畫面"
+  },
+  "sight_live": {
+    "message": "即時"
+  },
+  "sight_expand": {
+    "message": "顯示完整大小"
+  },
+  "sight_close": {
+    "message": "關閉"
+  },
+  "sight_alt": {
+    "message": "WebGenie 正在處理的頁面"
+  },
+  "answer_sources": {
+    "message": "來源"
+  },
+  "swarm_status_done": {
+    "message": "完成"
+  },
+  "swarm_status_failed": {
+    "message": "已停止"
+  },
+  "swarm_status_waiting": {
+    "message": "等待中"
+  },
+  "research_depthQuick": {
+    "message": "快速"
+  },
+  "research_depthStandard": {
+    "message": "標準"
+  },
+  "research_depthDeep": {
+    "message": "深入"
+  },
+  "research_minutes": {
+    "message": "約 $1 分鐘"
+  },
+  "research_question": {
+    "message": "問題 $1"
+  },
+  "research_removeQuestion": {
+    "message": "移除問題 $1"
+  },
+  "research_addQuestion": {
+    "message": "新增問題"
+  },
+  "research_startResearch": {
+    "message": "開始研究"
+  },
+  "history_today": {
+    "message": "今天"
+  },
+  "history_yesterday": {
+    "message": "昨天"
+  },
+  "history_search": {
+    "message": "搜尋對話"
+  },
+  "history_filter_all": {
+    "message": "全部"
+  },
+  "history_filter_tasks": {
+    "message": "任務"
+  },
+  "history_filter_chats": {
+    "message": "對話"
+  },
+  "history_manage": {
+    "message": "選取"
+  },
+  "history_done": {
+    "message": "完成"
+  },
+  "history_noMatches": {
+    "message": "沒有符合搜尋的對話。"
+  },
+  "history_untitled": {
+    "message": "未命名的對話"
+  },
+  "history_selected": {
+    "message": "已選取 $1 個"
+  },
+  "history_deleteSelected": {
+    "message": "刪除"
+  },
+  "firstrun_title": {
+    "message": "認識 WebGenie"
+  },
+  "firstrun_sub": {
+    "message": "告訴我你想在網路上完成什麼，我會在你的瀏覽器中完成，你可以在旁觀看。"
+  },
+  "firstrun_worksTitle": {
+    "message": "在你的瀏覽器中運作"
+  },
+  "firstrun_works": {
+    "message": "我會在真實的頁面上點擊、輸入和閱讀，遇到重要的事會先問你。"
+  },
+  "options_tabs_appearance": {
+    "message": "外觀"
+  },
+  "options_sub_appearance": {
+    "message": "顏色、淺色或深色、文字大小與動態效果。"
+  },
+  "options_firewall_off": {
+    "message": "關閉"
+  },
+  "options_firewall_open": {
+    "message": "開放"
+  },
+  "appearance_theme": {
+    "message": "主題"
+  },
+  "appearance_theme_hint": {
+    "message": "用於面板、這個頁面，以及 WebGenie 工作的頁面。"
+  },
+  "appearance_theme_genie": {
+    "message": "Genie"
+  },
+  "appearance_theme_genie_desc": {
+    "message": "金色與玫瑰色，預設"
+  },
+  "appearance_theme_lamplight": {
+    "message": "燈光"
+  },
+  "appearance_theme_lamplight_desc": {
+    "message": "全金色，沉穩"
+  },
+  "appearance_theme_ember": {
+    "message": "餘燼"
+  },
+  "appearance_theme_ember_desc": {
+    "message": "琥珀與珊瑚色，更溫暖"
+  },
+  "appearance_theme_dusk": {
+    "message": "黃昏"
+  },
+  "appearance_theme_dusk_desc": {
+    "message": "玫瑰與粉色，更柔和"
+  },
+  "appearance_theme_graphite": {
+    "message": "石墨"
+  },
+  "appearance_theme_graphite_desc": {
+    "message": "只有灰色，低調"
+  },
+  "appearance_scheme": {
+    "message": "淺色或深色"
+  },
+  "appearance_scheme_dark": {
+    "message": "深色"
+  },
+  "appearance_scheme_light": {
+    "message": "淺色"
+  },
+  "appearance_scheme_system": {
+    "message": "跟隨系統"
+  },
+  "appearance_text": {
+    "message": "文字大小"
+  },
+  "appearance_text_sm": {
+    "message": "小"
+  },
+  "appearance_text_md": {
+    "message": "預設"
+  },
+  "appearance_text_lg": {
+    "message": "大"
+  },
+  "appearance_defaultMode": {
+    "message": "新對話的預設模式"
+  },
+  "appearance_defaultMode_hint": {
+    "message": "你可以在 WebGenie 名稱旁的選單中為單一對話切換。"
+  },
+  "appearance_motion": {
+    "message": "動畫"
+  },
+  "appearance_motion_desc": {
+    "message": "神燈、工作中的光效與答案淡入。系統的減少動態效果設定也會關閉它們。"
+  },
+  "appearance_onPage": {
+    "message": "在頁面上顯示 WebGenie"
+  },
+  "appearance_onPage_desc": {
+    "message": "工作時在頁面上顯示柔和的邊框和狀態標籤。"
   }
 }

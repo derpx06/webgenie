@@ -95,7 +95,7 @@ export const ProviderSelector: React.FC<ProviderSelectorProps> = ({
           return (
             <div key={category} className="mb-6 last:mb-2">
               <div className="mb-2.5 flex items-center gap-3 px-1">
-                <span className={`text-[10px] font-black uppercase tracking-wider opacity-30 ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                <span className={`text-[11.5px] font-semibold opacity-30 ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
                   {category}
                 </span>
                 <div className={`h-px grow opacity-5 ${isDarkMode ? 'bg-white' : 'bg-slate-900'}`} />
@@ -132,7 +132,7 @@ export const ProviderSelector: React.FC<ProviderSelectorProps> = ({
                           </span>
                           {isDisabled && <FiCheck size={10} className="shrink-0 text-emerald-500" />}
                         </div>
-                        <span className={`block text-[9px] font-bold opacity-30 ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                        <span className={`block text-[11px] font-bold opacity-30 ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
                           {meta?.type || 'Inference API'}
                         </span>
                       </div>

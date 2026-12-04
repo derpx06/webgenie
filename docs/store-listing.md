@@ -1,4 +1,4 @@
-# Chrome Web Store listing — WebGenie 1.0.0
+# Chrome Web Store listing — WebGenie 1.1.0
 
 Everything the dashboard asks for, in the order it asks. Claims are limited to what the extension does and was measured to do:
 it works while you watch, asks before account changes, and hands back purchases. No autonomy claim, no accuracy figure, and
@@ -23,6 +23,9 @@ What it does
 • Never makes a purchase, a payment or an account. It takes the task to the checkout or sign-up page and hands the browser
   back to you. It does not type card, security-code or bank details, even ones you give it.
 • Keeps an unfinished task so you can resume it after closing the panel or the browser.
+• Four ways to work: Auto picks one for each task, Normal works in one tab, Parallel splits independent parts across
+  tabs, and Research reads several sources and cites them in its report.
+• Five colour themes, light and dark, and three text sizes.
 
 What it sends, and to whom
 The page the agent is working on and your task go to the AI provider you configure (Google, OpenAI, Anthropic or another), using

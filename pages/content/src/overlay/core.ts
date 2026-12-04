@@ -34,18 +34,27 @@ export interface Viewport {
   height: number;
 }
 
-/** One colour per stage, shared by the cursor, the halo, the caret, the capsule and the ambient border. */
+/**
+ * One colour per stage, shared by the cursor, the halo, the caret, the capsule and the ambient border. The working
+ * stages default to the Genie theme (gold and rose) and take the chosen theme's colours when the status carries them;
+ * waiting, done, error and idle keep their own colours so they always read the same.
+ */
 export const STAGE_COLORS: Record<WorkflowStage, { primary: string; secondary: string; speed: string }> = {
-  researching: { primary: '56, 178, 255', secondary: '120, 220, 255', speed: '4.5s' },
-  typing: { primary: '96, 200, 255', secondary: '150, 230, 255', speed: '2.6s' },
-  clicking: { primary: '110, 214, 255', secondary: '170, 238, 255', speed: '2s' },
+  researching: { primary: '232, 181, 106', secondary: '244, 210, 156', speed: '4.5s' },
+  typing: { primary: '232, 181, 106', secondary: '232, 143, 168', speed: '2.6s' },
+  clicking: { primary: '232, 181, 106', secondary: '244, 210, 156', speed: '2s' },
   waiting: { primary: '255, 186, 66', secondary: '255, 214, 130', speed: '5.5s' },
-  planning: { primary: '112, 148, 255', secondary: '170, 196, 255', speed: '4.5s' },
-  comparing: { primary: '58, 210, 186', secondary: '130, 236, 218', speed: '3.4s' },
+  planning: { primary: '232, 143, 168', secondary: '232, 181, 106', speed: '4.5s' },
+  comparing: { primary: '232, 181, 106', secondary: '232, 143, 168', speed: '3.4s' },
   completed: { primary: '74, 214, 126', secondary: '146, 238, 176', speed: '7s' },
   error: { primary: '255, 94, 94', secondary: '255, 150, 150', speed: '1.6s' },
-  idle: { primary: '140, 156, 176', secondary: '180, 194, 210', speed: '8s' },
+  idle: { primary: '160, 152, 142', secondary: '196, 188, 178', speed: '8s' },
 };
+
+/** A theme's primary and secondary colour as RGB triplets (appearanceSettings THEME_RGB). */
+export type ThemeRgb = { primary: [number, number, number]; secondary: [number, number, number] };
+
+const WORKING: ReadonlySet<WorkflowStage> = new Set(['researching', 'typing', 'clicking', 'comparing', 'planning']);
 
 export const DEFAULT_STAGE: WorkflowStage = 'researching';
 
@@ -72,8 +81,12 @@ export function stageForAction(kind: ActionKind): WorkflowStage {
   }
 }
 
-export function stageColors(stage: WorkflowStage | undefined) {
-  return STAGE_COLORS[stage ?? DEFAULT_STAGE] ?? STAGE_COLORS[DEFAULT_STAGE];
+export function stageColors(stage: WorkflowStage | undefined, theme?: ThemeRgb) {
+  const base = STAGE_COLORS[stage ?? DEFAULT_STAGE] ?? STAGE_COLORS[DEFAULT_STAGE];
+  if (!theme || !WORKING.has(stage ?? DEFAULT_STAGE)) return base;
+  // Planning leads with the secondary colour, as in the default theme, so thinking and acting look different.
+  const [a, b] = stage === 'planning' ? [theme.secondary, theme.primary] : [theme.primary, theme.secondary];
+  return { primary: a.join(', '), secondary: b.join(', '), speed: base.speed };
 }
 
 /** A goal line cut to a chip's worth of words, with an ellipsis only when something was actually cut. */

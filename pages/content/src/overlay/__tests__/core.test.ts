@@ -36,6 +36,14 @@ describe('stage colours', () => {
     expect(stageColors('nonsense' as never)).toBe(STAGE_COLORS[DEFAULT_STAGE]);
   });
 
+  it('paints working stages in the theme and keeps status stages fixed', () => {
+    const theme = { primary: [1, 2, 3], secondary: [4, 5, 6] } as { primary: [number, number, number]; secondary: [number, number, number] };
+    expect(stageColors('clicking', theme)).toMatchObject({ primary: '1, 2, 3', secondary: '4, 5, 6' });
+    expect(stageColors('planning', theme)).toMatchObject({ primary: '4, 5, 6', secondary: '1, 2, 3' });
+    expect(stageColors('error', theme)).toBe(STAGE_COLORS.error);
+    expect(stageColors('waiting', theme)).toBe(STAGE_COLORS.waiting);
+  });
+
   it('paints a click and a keystroke differently, and an error in its own colour', () => {
     expect(stageForAction('click')).toBe('clicking');
     expect(stageForAction('type')).toBe('typing');

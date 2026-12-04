@@ -1,67 +1,175 @@
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { t } from '@extension/i18n';
+import { appearanceSettingsStore, type TaskMode } from '@extension/storage';
+import Menu from './Menu';
+import { MODES, modeOf } from './modes';
+import { IconBack, IconCheck, IconChevron, IconHistory, IconNewChat, IconSettings } from './icons';
 
-type SidePanelHeaderProps = {
-  isDarkMode?: boolean;
+interface SidePanelHeaderProps {
   showHistory: boolean;
   onBackToChat: () => void;
   onNewChat: () => void;
   onLoadHistory: () => void;
-  isTransparent?: boolean;
+  mode: TaskMode;
+  onModeChange: (mode: TaskMode) => void;
+  defaultMode: TaskMode;
+  /** What a live task is doing, for the badge that replaces the buttons while it runs. */
+  live: 'working' | 'waiting' | 'paused' | null;
+  /** When the live task started (ms), for the elapsed time. */
+  startedAt: number | null;
+  /** A task is running or has run in this chat: the mode is fixed for it. */
+  modeLocked: boolean;
+}
+
+const fmt = (ms: number) => {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 };
 
-const icon = {
-  viewBox: '0 0 20 20',
-  fill: 'none',
-  stroke: 'currentColor',
-  strokeWidth: 1.75,
-  strokeLinecap: 'round' as const,
-  strokeLinejoin: 'round' as const,
-  className: 'size-4',
-  'aria-hidden': true,
+/** The elapsed time, ticking once a second while the task runs. */
+const Elapsed = ({ since }: { since: number }) => {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
+  return <>{fmt(now - since)}</>;
 };
 
-/**
- * A quiet, fixed-height bar: identity on the left, the three things the panel can do on
- * the right. It stays the same height in every state so nothing below it ever shifts.
- */
-const SidePanelHeader = ({ showHistory, onBackToChat, onNewChat, onLoadHistory }: SidePanelHeaderProps) => (
-  <header className="wg-header">
-    {showHistory ? (
-      <button type="button" className="wg-brand" onClick={onBackToChat}>
-        <svg {...icon}><path d="M12 15l-5-5 5-5" /></svg>
-        <span className="wg-brand-name">{t('chat_history_title')}</span>
-      </button>
-    ) : (
-      <div className="wg-brand">
-        <img src={chrome.runtime.getURL('webgenie-logo.png')} alt="" className="wg-brand-mark" />
-        <span className="wg-brand-name">WebGenie</span>
-      </div>
-    )}
+const openSettings = () => chrome.runtime.openOptionsPage();
 
-    <div className="flex items-center gap-0.5">
-      {!showHistory && (
-        <>
+const SidePanelHeader = ({
+  showHistory,
+  onBackToChat,
+  onNewChat,
+  onLoadHistory,
+  mode,
+  onModeChange,
+  defaultMode,
+  live,
+  startedAt,
+  modeLocked,
+}: SidePanelHeaderProps) => {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const anchor = useRef<HTMLButtonElement>(null);
+  const current = modeOf(mode);
+
+  if (showHistory) {
+    return (
+      <header className="wg-header">
+        <div className="flex items-center gap-1">
+          <button type="button" className="wg-icon-btn" onClick={onBackToChat} aria-label={t('nav_back_a11y')}>
+            <IconBack />
+          </button>
+          <h1 className="wg-brand-name" style={{ fontSize: 'var(--wg-fs-lg)' }}>
+            {t('chat_history_title')}
+          </h1>
+        </div>
+      </header>
+    );
+  }
+
+  const brand = (
+    <>
+      <img src={chrome.runtime.getURL('icon-128.png')} alt="" className="wg-brand-mark" />
+      <span className="wg-brand-name">WebGenie</span>
+      <span className={`wg-brand-mode wg-mode-${mode}`}>
+        <span className="wg-mode-dot" aria-hidden="true" />
+        {current.label()}
+        {!modeLocked && <IconChevron size={14} />}
+      </span>
+    </>
+  );
+
+  return (
+    <header className={`wg-header ${live === 'working' ? 'wg-header-live' : ''}`}>
+      {modeLocked ? (
+        <div className="wg-brand">{brand}</div>
+      ) : (
+        <button
+          ref={anchor}
+          type="button"
+          className="wg-brand"
+          aria-haspopup="menu"
+          aria-expanded={menuOpen}
+          aria-label={`${t('mode_menu_a11y')}: ${current.label()}`}
+          onClick={() => setMenuOpen(o => !o)}>
+          {brand}
+        </button>
+      )}
+
+      <Menu anchorRef={anchor} open={menuOpen} onClose={() => setMenuOpen(false)} label={t('mode_menu_a11y')}>
+        {MODES.map(({ id, Icon, label, desc }) => (
+          <button
+            key={id}
+            type="button"
+            role="menuitemradio"
+            aria-checked={id === mode}
+            className="wg-menu-item"
+            onClick={() => {
+              onModeChange(id);
+              setMenuOpen(false);
+            }}>
+            <span className="wg-tile" style={{ '--wg-tile': `var(--wg-mode-${id})` } as CSSProperties}>
+              <Icon size={17} />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="wg-menu-title">{label()}</span>
+              <span className="wg-menu-desc">{desc()}</span>
+            </span>
+            {id === mode && <IconCheck size={16} style={{ color: 'var(--wg-text)', marginTop: 8 }} />}
+          </button>
+        ))}
+        <div className="wg-menu-sep" />
+        <button
+          type="button"
+          role="menuitemcheckbox"
+          aria-checked={defaultMode === mode}
+          className="wg-menu-item items-center"
+          onClick={() => void appearanceSettingsStore.updateSettings({ defaultMode: mode })}>
+          <span className="wg-menu-title min-w-0 flex-1" style={{ fontWeight: 400, color: 'var(--wg-text-2)' }}>
+            {t('mode_useForNew')}
+          </span>
+          <span className="wg-switch" aria-checked={defaultMode === mode} />
+        </button>
+      </Menu>
+
+      {live ? (
+        <span className={`wg-badge ${live === 'working' ? 'wg-tone-accent' : 'wg-tone-wait'}`} role="status">
+          {live === 'working' ? (
+            <>
+              <span className="wg-dot wg-dot-live" aria-hidden="true" />
+              {t('header_working')}
+              {startedAt && (
+                <span className="wg-num">
+                  <Elapsed since={startedAt} />
+                </span>
+              )}
+            </>
+          ) : live === 'waiting' ? (
+            <>
+              <span className="wg-dot" aria-hidden="true" />
+              {t('header_needsYou')}
+            </>
+          ) : (
+            t('header_paused')
+          )}
+        </span>
+      ) : (
+        <div className="flex items-center gap-0.5">
           <button type="button" className="wg-icon-btn" onClick={onNewChat} aria-label={t('nav_newChat_a11y')} title={t('nav_newChat_a11y')}>
-            <svg {...icon}><path d="M10 4v12M4 10h12" /></svg>
+            <IconNewChat />
           </button>
           <button type="button" className="wg-icon-btn" onClick={onLoadHistory} aria-label={t('nav_loadHistory_a11y')} title={t('nav_loadHistory_a11y')}>
-            <svg {...icon}><path d="M10 5.5V10l3 1.75" /><circle cx="10" cy="10" r="6.5" /></svg>
+            <IconHistory />
           </button>
-        </>
+          <button type="button" className="wg-icon-btn" onClick={openSettings} aria-label={t('nav_settings_a11y')} title={t('nav_settings_a11y')}>
+            <IconSettings />
+          </button>
+        </div>
       )}
-      <button
-        type="button"
-        className="wg-icon-btn"
-        onClick={() => chrome.tabs.create({ url: chrome.runtime.getURL('options/index.html') })}
-        aria-label={t('nav_settings_a11y')}
-        title={t('nav_settings_a11y')}>
-        <svg {...icon}>
-          <circle cx="10" cy="10" r="2.6" />
-          <path d="M16.1 12.2a1.4 1.4 0 0 0 .28 1.55l.05.05a1.7 1.7 0 1 1-2.4 2.4l-.05-.05a1.4 1.4 0 0 0-1.55-.28 1.4 1.4 0 0 0-.85 1.29V17a1.7 1.7 0 1 1-3.4 0v-.07A1.4 1.4 0 0 0 7.3 15.6a1.4 1.4 0 0 0-1.55.28l-.05.05a1.7 1.7 0 1 1-2.4-2.4l.05-.05a1.4 1.4 0 0 0 .28-1.55 1.4 1.4 0 0 0-1.29-.85H2.3a1.7 1.7 0 1 1 0-3.4h.07a1.4 1.4 0 0 0 1.29-.9 1.4 1.4 0 0 0-.28-1.55l-.05-.05a1.7 1.7 0 1 1 2.4-2.4l.05.05a1.4 1.4 0 0 0 1.55.28h.07a1.4 1.4 0 0 0 .85-1.29V2.3a1.7 1.7 0 1 1 3.4 0v.07a1.4 1.4 0 0 0 .85 1.29 1.4 1.4 0 0 0 1.55-.28l.05-.05a1.7 1.7 0 1 1 2.4 2.4l-.05.05a1.4 1.4 0 0 0-.28 1.55v.07a1.4 1.4 0 0 0 1.29.85h.07a1.7 1.7 0 1 1 0 3.4h-.07a1.4 1.4 0 0 0-1.29.85Z" />
-        </svg>
-      </button>
-    </div>
-  </header>
-);
+    </header>
+  );
+};
 
 export default SidePanelHeader;

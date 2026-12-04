@@ -28,7 +28,7 @@ export const VocalIntelligenceCard: React.FC<VocalIntelligenceCardProps> = ({
       contentClassName="p-6"
     >
       <div className="space-y-4">
-        <div className="text-[9px] font-bold uppercase tracking-widest opacity-40">Primary Audio Engine</div>
+        <div className="text-[11px] font-bold opacity-40">Primary Audio Engine</div>
         <div className="group/sel relative">
           <select
             className={`w-full cursor-pointer appearance-none rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm font-semibold outline-none transition-all focus:ring-2 focus:ring-indigo-500 ${isDarkMode ? 'text-white' : 'text-slate-900'
@@ -36,11 +36,11 @@ export const VocalIntelligenceCard: React.FC<VocalIntelligenceCardProps> = ({
             value={selectedSpeechToTextModel}
             onChange={e => handleSpeechToTextModelChange(e.target.value)}
           >
-            <option value="" className="bg-[#1a1c23]">Disabled</option>
+            <option value="" className="bg-slate-900">Disabled</option>
             {availableModels
               .filter(({ provider }) => providers[provider]?.type === ProviderTypeEnum.Gemini || providers[provider]?.type === ProviderTypeEnum.VertexAI)
               .map(({ provider, providerName, model }) => (
-                <option key={`${provider}>${model}`} value={`${provider}>${model}`} className="bg-[#1a1c23]">
+                <option key={`${provider}>${model}`} value={`${provider}>${model}`} className="bg-slate-900">
                   {`${providerName} | ${model}`}
                 </option>
               ))}

@@ -5,7 +5,7 @@ import type { ResearchPlan } from '../components/ResearchPlanCard';
 import { chatHistoryStore, type ChatSessionMetadata } from '@extension/storage';
 
 import { IDLE_PROGRESS, type TaskProgress } from '../types/event';
-import { useTheme } from './useTheme';
+import { useAppearance } from './useTheme';
 import { useConfig } from './useConfig';
 import { useChatSession } from './useChatSession';
 import { useAgentConnection } from './useAgentConnection';
@@ -40,29 +40,23 @@ export const useSidePanelController = () => {
   const [taskProgress, setTaskProgress] = useState<TaskProgress>(IDLE_PROGRESS);
   const [swarmParts, setSwarmParts] = useState<SwarmPart[]>([]);
   const [researchPlan, setResearchPlan] = useState<ResearchPlan | null>(null);
-  // The composer's mode is a per-viewer convenience: remembered in this browser, Normal when storage is unavailable.
-  const [taskMode, setTaskModeState] = useState<TaskMode>(() => {
-    try {
-      const saved = localStorage.getItem('wg.taskMode');
-      return saved === 'auto' || saved === 'swarm' || saved === 'research' ? saved : 'normal';
-    } catch {
-      return 'normal';
+  // A new chat starts in the default mode from Appearance settings; switching modes applies to this chat only.
+  const appearance = useAppearance();
+  const [taskMode, setTaskMode] = useState<TaskMode>(appearance.defaultMode);
+  const defaultModeRef = useRef(appearance.defaultMode);
+  useEffect(() => {
+    // A changed default applies at once when nothing has been sent yet in this chat.
+    if (defaultModeRef.current !== appearance.defaultMode) {
+      defaultModeRef.current = appearance.defaultMode;
+      setTaskMode(appearance.defaultMode);
     }
-  });
-  const setTaskMode = useCallback((mode: TaskMode) => {
-    setTaskModeState(mode);
-    try {
-      localStorage.setItem('wg.taskMode', mode);
-    } catch {
-      /* the mode still applies to this panel */
-    }
-  }, []);
+  }, [appearance.defaultMode]);
 
   // Refs for specific UI components
   const setInputTextRef = useRef<((text: string) => void) | null>(null);
 
   // Use specialized hooks
-  const { isDarkMode } = useTheme();
+  const isDarkMode = appearance.isDark;
   const { hasConfiguredModels } = useConfig();
   const {
     favoritePrompts,
@@ -194,6 +188,7 @@ export const useSidePanelController = () => {
     // A running or waiting task is cancelled first rather than left running out of sight.
     if (showStopButton || isWaitingForHuman) void handleStopTask();
     resetSession();
+    setTaskMode(defaultModeRef.current);
     setInputEnabled(true);
     setShowStopButton(false);
     setPausedReason(null);
@@ -276,6 +271,7 @@ export const useSidePanelController = () => {
     chatSessions,
     isHistoricalSession,
     isDarkMode,
+    appearance,
     favoritePrompts,
     hasConfiguredModels,
     isRecording,

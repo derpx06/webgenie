@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { t } from '@extension/i18n';
 import type { Message } from '@extension/storage';
+import { IconCheck, IconQuestion, IconShield } from '../icons';
 
 interface FormField {
   id: string;
@@ -17,28 +18,6 @@ interface HITLBlockProps {
   /** The user has already replied (or a newer question replaced this one): shown read-only. */
   answered?: boolean;
 }
-
-const formatTimeOnly = (timestamp: number) =>
-  new Date(timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-
-const QuestionIcon = () => (
-  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="size-3.5" aria-hidden="true">
-    <path d="M8 2.5A5.5 5.5 0 1 1 3.4 11L2 14l3-1.4A5.5 5.5 0 0 1 8 2.5Z" />
-  </svg>
-);
-
-const ConfirmIcon = () => (
-  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="size-3.5" aria-hidden="true">
-    <path d="M8 1.8 13.5 4v4c0 3.2-2.2 5.6-5.5 6.4C4.7 13.6 2.5 11.2 2.5 8V4L8 1.8Z" />
-    <path d="M5.8 8.2 7.3 9.7l3-3.2" />
-  </svg>
-);
-
-const AnsweredIcon = () => (
-  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="size-3" aria-hidden="true">
-    <path d="M3 8.5 6.5 12 13 4.5" />
-  </svg>
-);
 
 /**
  * A question or a confirmation the agent cannot answer for itself. It is drawn in the
@@ -107,11 +86,11 @@ export const HITLBlock: React.FC<HITLBlockProps> = ({ messages, onOptionSelect, 
       role={answered ? undefined : 'group'}
       aria-label={isConfirmation ? t('chat_hitl_confirmation_title') : t('chat_hitl_question_title')}>
       <div className="wg-callout-head">
-        {isConfirmation ? <ConfirmIcon /> : <QuestionIcon />}
+        <span className="wg-tile wg-tile-sm">{isConfirmation ? <IconShield size={15} /> : <IconQuestion size={15} />}</span>
         <span>{isConfirmation ? t('chat_hitl_confirmation_title') : t('chat_hitl_question_title')}</span>
         {answered && (
-          <span className="ml-auto flex items-center gap-1">
-            <AnsweredIcon />
+          <span className="ml-auto flex items-center gap-1" style={{ color: 'var(--wg-text-3)' }}>
+            <IconCheck size={13} />
             {t('chat_hitl_answered')}
           </span>
         )}
@@ -124,7 +103,7 @@ export const HITLBlock: React.FC<HITLBlockProps> = ({ messages, onOptionSelect, 
       {/* A disabled fieldset turns every field, option and checkbox inside it read-only. */}
       <fieldset disabled={answered} className="min-w-0 border-0 p-0">
         {fields.length > 0 && (
-          <form onSubmit={handleFormSubmit} className="mt-3 flex flex-col gap-3">
+          <form onSubmit={handleFormSubmit} className="flex flex-col gap-3">
             {fields.map(field => (
               <div key={field.id} className="wg-field">
                 <label className="wg-field-label" htmlFor={`hitl-${field.id}`}>
@@ -165,22 +144,24 @@ export const HITLBlock: React.FC<HITLBlockProps> = ({ messages, onOptionSelect, 
         )}
 
         {options.length > 0 && (
-          <div className="wg-callout-actions">
+          <div className="flex flex-col gap-2">
             {options.map((opt, i) => (
               <button
                 key={i}
                 type="button"
                 // The first option is the agent's suggested answer, so it carries the primary weight.
-                className={`wg-btn ${i === 0 ? 'wg-btn-primary' : 'wg-btn-quiet'}`}
+                className={`wg-opt ${i === 0 ? 'wg-opt-suggested' : ''}`}
                 onClick={() => handleSelect(opt)}>
-                {opt}
+                <span className="min-w-0 flex-1">{opt}</span>
               </button>
             ))}
           </div>
         )}
 
+        {isConfirmation && !answered && <p className="wg-callout-note mt-3">{t('chat_hitl_confirmation_subtitle')}</p>}
+
         {isConfirmation && rememberKey && (
-          <label className="mt-3 flex cursor-pointer items-center gap-2" style={{ fontSize: 'var(--wg-fs-base)', color: 'var(--wg-text-2)' }}>
+          <label className="mt-3 flex cursor-pointer items-center gap-2" style={{ fontSize: 'var(--wg-fs-base)', color: 'var(--wg-text-2)', accentColor: 'var(--wg-primary)' }}>
             <input
               type="checkbox"
               checked={dontAskAgain}
@@ -192,7 +173,6 @@ export const HITLBlock: React.FC<HITLBlockProps> = ({ messages, onOptionSelect, 
         )}
       </fieldset>
 
-      <p className="wg-meta wg-num mt-3">{formatTimeOnly(lastMsg.timestamp)}</p>
     </div>
   );
 };

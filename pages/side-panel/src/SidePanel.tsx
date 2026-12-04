@@ -1,19 +1,19 @@
 import SwarmParts from './components/SwarmParts';
 import ResearchPlanCard from './components/ResearchPlanCard';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { t } from '@extension/i18n';
 import { Actors, generalSettingsStore } from '@extension/storage';
 import ChatHistoryList from './components/ChatHistoryList';
 import ChatInput from './components/ChatInput';
-import DataDisclosure from './components/DataDisclosure';
 import EmptyChat from './components/EmptyChat';
 import MessageList from './components/MessageList';
 import { ResumableNotice } from './components/message-list/SystemNotice';
 import SidePanelHeader from './components/SidePanelHeader';
 import { AgentSight } from './components/AgentSight';
-import { TaskStatus } from './components/TaskStatus';
-import WelcomeScreen from './components/WelcomeScreen';
+import FirstRun from './components/FirstRun';
+import { IconChevron } from './components/icons';
 import { useSidePanelController } from './hooks/useSidePanelController';
+import { appearanceAttrs } from './hooks/useTheme';
 import { useStickyScroll } from './hooks/useStickyScroll';
 import { extractCurrentPageDomForTesting } from './devtools/domDebug';
 
@@ -33,7 +33,7 @@ const SidePanel = () => {
     resumableTask,
     showHistory,
     chatSessions,
-    isDarkMode,
+    appearance,
     hasConfiguredModels,
     isRecording,
     isProcessingSpeech,
@@ -65,13 +65,21 @@ const SidePanel = () => {
   const [isDebugExtractingDom, setIsDebugExtractingDom] = useState(false);
   const { scrollRef, endRef, isPinned, jumpToLatest } = useStickyScroll(messages);
 
-  // What the panel is working on: the newest thing the person asked for.
-  const goal = useMemo(() => {
+  // When the running task started: the newest request, for the header's elapsed time.
+  const startedAt = useMemo(() => {
     for (let i = messages.length - 1; i >= 0; i--) {
-      if (messages[i].actor === Actors.USER) return messages[i].content;
+      if (messages[i].actor === Actors.USER) return messages[i].timestamp;
     }
     return null;
   }, [messages]);
+  const live =
+    taskProgress.phase === 'waiting_human'
+      ? 'waiting'
+      : isPaused
+        ? 'paused'
+        : showStopButton
+          ? 'working'
+          : null;
 
   const handleDebugExtractDom = useCallback(async () => {
     setIsDebugExtractingDom(true);
@@ -137,9 +145,35 @@ const SidePanel = () => {
     return generalSettingsStore.subscribe(() => void read());
   }, []);
 
+  // The first message moves the composer from the middle of the empty screen to the bottom; a view transition
+  // carries it there instead of letting it jump. The transition holds the old frame until the message is on screen
+  // (at most 400 ms), then animates between the two.
+  const firstMessageShown = useRef<(() => void) | null>(null);
+  useLayoutEffect(() => {
+    if (messages.length > 0) {
+      firstMessageShown.current?.();
+      firstMessageShown.current = null;
+    }
+  }, [messages.length]);
+  const send: typeof handleSendMessage = (...args) => {
+    const doc = document as Document & { startViewTransition?: (cb: () => Promise<void>) => void };
+    if (messages.length > 0 || !doc.startViewTransition || !appearance.animations || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      return handleSendMessage(...args);
+    }
+    doc.startViewTransition(
+      () =>
+        new Promise<void>(resolve => {
+          firstMessageShown.current = resolve;
+          setTimeout(resolve, 400);
+          void handleSendMessage(...args);
+        }),
+    );
+    return Promise.resolve();
+  };
+
   const composer = (
     <ChatInput
-      onSendMessage={handleSendMessage}
+      onSendMessage={send}
       onStopTask={handleStopTask}
       onPauseTask={handlePauseTask}
       onResumeTask={handleResumeTask}
@@ -152,21 +186,23 @@ const SidePanel = () => {
       setContent={setter => {
         setInputTextRef.current = setter;
       }}
-      isDarkMode={isDarkMode}
-      mode={taskMode}
-      onModeChange={setTaskMode}
     />
   );
 
   return (
-    <div className={`wg-root wg-shell ${isDarkMode ? 'theme-dark' : 'theme-light'}`}>
-      {(hasConfiguredModels === true || showHistory) && (
+    <div className="wg-root wg-shell wg-grain" {...appearanceAttrs(appearance)}>
+      {(hasConfiguredModels === true || showHistory) && disclosureAccepted !== false && (
         <SidePanelHeader
-          isDarkMode={isDarkMode}
           showHistory={showHistory}
           onBackToChat={() => handleBackToChat(false)}
           onNewChat={handleNewChat}
           onLoadHistory={handleLoadHistory}
+          mode={taskMode}
+          onModeChange={setTaskMode}
+          defaultMode={appearance.defaultMode}
+          live={live}
+          startedAt={startedAt}
+          modeLocked={showStopButton || isPaused}
         />
       )}
 
@@ -177,58 +213,39 @@ const SidePanel = () => {
             onSessionSelect={handleSessionSelect}
             onSessionDelete={handleSessionDelete}
             onSessionBookmark={handleSessionBookmark}
-            visible={true}
-            isDarkMode={isDarkMode}
           />
         </div>
-      ) : hasConfiguredModels === null ? (
+      ) : hasConfiguredModels === null || disclosureAccepted === null ? (
         <div className="flex flex-1 items-center justify-center p-8">
-          <p className="wg-meta">{t('status_checkingConfig')}</p>
+          <span className="wg-spinner" role="status" aria-label={t('status_checkingConfig')} />
         </div>
-      ) : hasConfiguredModels === false ? (
-        <WelcomeScreen isDarkMode={isDarkMode} onOpenSettings={() => chrome.runtime.openOptionsPage()} />
-      ) : disclosureAccepted === false ? (
-        <DataDisclosure
-          isDarkMode={isDarkMode}
+      ) : hasConfiguredModels === false || disclosureAccepted === false ? (
+        <FirstRun
+          needsAcceptance={disclosureAccepted === false}
           onAccept={() => void generalSettingsStore.updateSettings({ dataDisclosureAcceptedAt: Date.now() })}
+          onOpenSettings={() => chrome.runtime.openOptionsPage()}
         />
       ) : messages.length === 0 ? (
         <EmptyChat
-          isDarkMode={isDarkMode}
           recentSessions={chatSessions}
           isDebugExtractingDom={isDebugExtractingDom}
           onDebugExtractDom={import.meta.env.DEV ? handleDebugExtractDom : undefined}
           onSelectPrompt={text => setInputTextRef.current?.(text)}
           onSelectSession={handleSessionSelect}>
-          <div className="wg-composer">
-            {resumableTask && (
-              <div className="mb-3">
-                <ResumableNotice
-                  task={resumableTask}
-                  isDarkMode={isDarkMode}
-                  onResume={handleResumeSavedTask}
-                  onDiscard={handleDiscardSavedTask}
-                />
-              </div>
-            )}
-            {composer}
-          </div>
+          {resumableTask && (
+            <div className="mb-3">
+              <ResumableNotice task={resumableTask} onResume={handleResumeSavedTask} onDiscard={handleDiscardSavedTask} />
+            </div>
+          )}
+          {composer}
         </EmptyChat>
       ) : (
         <>
-          <TaskStatus
-            progress={taskProgress}
-            goal={goal}
-            isPaused={isPaused}
-            pausedReason={pausedReason}
-          />
-          <SwarmParts parts={swarmParts} />
-
           <div className="relative flex min-h-0 flex-1 flex-col">
             <div className="wg-scroll" ref={scrollRef}>
+              <SwarmParts parts={swarmParts} />
               <MessageList
                 messages={messages}
-                isDarkMode={isDarkMode}
                 onOptionSelect={handleSendMessage}
                 isTaskRunning={showStopButton}
                 runPhase={taskProgress.phase}
@@ -237,20 +254,16 @@ const SidePanel = () => {
                 onResumeSavedTask={handleResumeSavedTask}
                 onDiscardSavedTask={handleDiscardSavedTask}
               />
+              <AgentSight screenshot={lastScreenshot} isActive={showStopButton} />
               {researchPlan && <ResearchPlanCard key={researchPlan.runId} plan={researchPlan} onStart={handleStartResearch} onCancel={handleCancelResearch} />}
               <div ref={endRef} />
             </div>
 
             {!isPinned && (
-              <button type="button" className="wg-btn wg-btn-quiet wg-jump" onClick={jumpToLatest}>
-                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="size-3" aria-hidden="true">
-                  <path d="M8 3v10M4 9l4 4 4-4" />
-                </svg>
-                {t('trail_jumpToLatest')}
+              <button type="button" className="wg-jump" onClick={jumpToLatest} aria-label={t('trail_jumpToLatest')} title={t('trail_jumpToLatest')}>
+                <IconChevron size={16} />
               </button>
             )}
-
-            <AgentSight screenshot={lastScreenshot} isActive={showStopButton} />
           </div>
 
           <div className="wg-composer">{composer}</div>

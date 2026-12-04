@@ -1428,5 +1428,290 @@
   },
   "options_fold_developer": {
     "message": "Developer options"
+  },
+  "mode_auto_desc": {
+    "message": "Picks the best way for each task"
+  },
+  "mode_normal_desc": {
+    "message": "One tab, step by step"
+  },
+  "mode_swarm_desc": {
+    "message": "Splits the work across several tabs"
+  },
+  "mode_research_desc": {
+    "message": "Reads several sources and cites them"
+  },
+  "mode_useForNew": {
+    "message": "Use for every new chat"
+  },
+  "mode_menu_a11y": {
+    "message": "Choose how WebGenie works"
+  },
+  "header_working": {
+    "message": "Working"
+  },
+  "header_needsYou": {
+    "message": "Needs you"
+  },
+  "header_paused": {
+    "message": "Paused"
+  },
+  "chat_input_removeFile": {
+    "message": "Remove $1"
+  },
+  "chat_input_includeTab": {
+    "message": "Include an open tab"
+  },
+  "chat_input_attach": {
+    "message": "Attach a file"
+  },
+  "chat_input_more": {
+    "message": "Add files and tabs"
+  },
+  "chat_input_onPage": {
+    "message": "Working on $1"
+  },
+  "empty_greet_morning": {
+    "message": "Good morning"
+  },
+  "empty_greet_afternoon": {
+    "message": "Good afternoon"
+  },
+  "empty_greet_evening": {
+    "message": "Good evening"
+  },
+  "empty_sub": {
+    "message": "Tell me what to do on the web. I'll work in your browser while you watch."
+  },
+  "empty_recent": {
+    "message": "Recent"
+  },
+  "empty_s1_title": {
+    "message": "Summarise this page"
+  },
+  "empty_s1_sub": {
+    "message": "The key points, in a few lines"
+  },
+  "empty_s1_prompt": {
+    "message": "Summarise the page I have open"
+  },
+  "empty_s2_title": {
+    "message": "Compare prices"
+  },
+  "empty_s2_sub": {
+    "message": "Across a few shops"
+  },
+  "empty_s2_prompt": {
+    "message": "Find the best price for "
+  },
+  "empty_s3_title": {
+    "message": "Fill in a form"
+  },
+  "empty_s3_sub": {
+    "message": "I'll ask before sending"
+  },
+  "empty_s3_prompt": {
+    "message": "Fill in the form on this page with "
+  },
+  "empty_s4_title": {
+    "message": "Research a topic"
+  },
+  "empty_s4_sub": {
+    "message": "With sources you can check"
+  },
+  "empty_s4_prompt": {
+    "message": "Research "
+  },
+  "trail_doneIn": {
+    "message": "Done in $1"
+  },
+  "sight_title": {
+    "message": "What WebGenie sees"
+  },
+  "sight_live": {
+    "message": "Live"
+  },
+  "sight_expand": {
+    "message": "Show full size"
+  },
+  "sight_close": {
+    "message": "Close"
+  },
+  "sight_alt": {
+    "message": "The page WebGenie is working on"
+  },
+  "answer_sources": {
+    "message": "Sources"
+  },
+  "swarm_status_done": {
+    "message": "Done"
+  },
+  "swarm_status_failed": {
+    "message": "Stopped"
+  },
+  "swarm_status_waiting": {
+    "message": "Waiting"
+  },
+  "research_depthQuick": {
+    "message": "Quick"
+  },
+  "research_depthStandard": {
+    "message": "Standard"
+  },
+  "research_depthDeep": {
+    "message": "Deep"
+  },
+  "research_minutes": {
+    "message": "about $1 min"
+  },
+  "research_question": {
+    "message": "Question $1"
+  },
+  "research_removeQuestion": {
+    "message": "Remove question $1"
+  },
+  "research_addQuestion": {
+    "message": "Add a question"
+  },
+  "research_startResearch": {
+    "message": "Start research"
+  },
+  "history_today": {
+    "message": "Today"
+  },
+  "history_yesterday": {
+    "message": "Yesterday"
+  },
+  "history_search": {
+    "message": "Search chats"
+  },
+  "history_filter_all": {
+    "message": "All"
+  },
+  "history_filter_tasks": {
+    "message": "Tasks"
+  },
+  "history_filter_chats": {
+    "message": "Chats"
+  },
+  "history_manage": {
+    "message": "Select"
+  },
+  "history_done": {
+    "message": "Done"
+  },
+  "history_noMatches": {
+    "message": "No chats match your search."
+  },
+  "history_untitled": {
+    "message": "Untitled chat"
+  },
+  "history_selected": {
+    "message": "$1 selected"
+  },
+  "history_deleteSelected": {
+    "message": "Delete"
+  },
+  "firstrun_title": {
+    "message": "Meet WebGenie"
+  },
+  "firstrun_sub": {
+    "message": "Tell me what you want done on the web, and I'll do it in your browser while you watch."
+  },
+  "firstrun_worksTitle": {
+    "message": "Works in your browser"
+  },
+  "firstrun_works": {
+    "message": "I click, type and read on real pages, and I ask you before anything important."
+  },
+  "options_tabs_appearance": {
+    "message": "Appearance"
+  },
+  "options_sub_appearance": {
+    "message": "Colours, light or dark, text size and motion."
+  },
+  "options_firewall_off": {
+    "message": "Off"
+  },
+  "options_firewall_open": {
+    "message": "Open"
+  },
+  "appearance_theme": {
+    "message": "Theme"
+  },
+  "appearance_theme_hint": {
+    "message": "Used in the panel, this page and on the pages WebGenie works on."
+  },
+  "appearance_theme_genie": {
+    "message": "Genie"
+  },
+  "appearance_theme_genie_desc": {
+    "message": "Gold and rose, the default"
+  },
+  "appearance_theme_lamplight": {
+    "message": "Lamplight"
+  },
+  "appearance_theme_lamplight_desc": {
+    "message": "All gold, calm"
+  },
+  "appearance_theme_ember": {
+    "message": "Ember"
+  },
+  "appearance_theme_ember_desc": {
+    "message": "Amber and coral, warmer"
+  },
+  "appearance_theme_dusk": {
+    "message": "Dusk"
+  },
+  "appearance_theme_dusk_desc": {
+    "message": "Rose and blush, softer"
+  },
+  "appearance_theme_graphite": {
+    "message": "Graphite"
+  },
+  "appearance_theme_graphite_desc": {
+    "message": "Greys only, quiet"
+  },
+  "appearance_scheme": {
+    "message": "Light or dark"
+  },
+  "appearance_scheme_dark": {
+    "message": "Dark"
+  },
+  "appearance_scheme_light": {
+    "message": "Light"
+  },
+  "appearance_scheme_system": {
+    "message": "Match system"
+  },
+  "appearance_text": {
+    "message": "Text size"
+  },
+  "appearance_text_sm": {
+    "message": "Small"
+  },
+  "appearance_text_md": {
+    "message": "Default"
+  },
+  "appearance_text_lg": {
+    "message": "Large"
+  },
+  "appearance_defaultMode": {
+    "message": "New chats start in"
+  },
+  "appearance_defaultMode_hint": {
+    "message": "You can switch for one chat from the menu next to the WebGenie name."
+  },
+  "appearance_motion": {
+    "message": "Animations"
+  },
+  "appearance_motion_desc": {
+    "message": "The lamp, the working light and answers fading in. Your system's reduce-motion setting also turns them off."
+  },
+  "appearance_onPage": {
+    "message": "Show WebGenie on the page"
+  },
+  "appearance_onPage_desc": {
+    "message": "A soft border and a status pill on the page while it works."
   }
 }

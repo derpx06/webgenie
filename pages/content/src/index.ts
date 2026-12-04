@@ -64,6 +64,7 @@ chrome.runtime.onMessage.addListener(message => {
       stepLimit: typeof message.stepLimit === 'number' ? message.stepLimit : undefined,
       showBorder: message.showBorder,
       showCapsule: message.showCapsule,
+      theme: message.theme,
     });
     return;
   }

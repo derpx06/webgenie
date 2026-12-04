@@ -1,19 +1,36 @@
-import { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import { appearanceSettingsStore, DEFAULT_APPEARANCE_SETTINGS, type AppearanceSettingsConfig } from '@extension/storage';
 
-export const useTheme = () => {
-    const [isDarkMode, setIsDarkMode] = useState(false);
+export type Appearance = AppearanceSettingsConfig & { isDark: boolean };
 
-    useEffect(() => {
-        const darkModeMediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
-        setIsDarkMode(darkModeMediaQuery.matches);
+const darkQuery = () => window.matchMedia('(prefers-color-scheme: dark)');
 
-        const handleChange = (e: MediaQueryListEvent) => {
-            setIsDarkMode(e.matches);
-        };
+/** The Appearance settings, live, with the colour scheme resolved ("Match system" follows the OS). */
+export const useAppearance = (): Appearance => {
+  const [settings, setSettings] = useState<AppearanceSettingsConfig>(DEFAULT_APPEARANCE_SETTINGS);
+  const [systemDark, setSystemDark] = useState(() => darkQuery().matches);
 
-        darkModeMediaQuery.addEventListener('change', handleChange);
-        return () => darkModeMediaQuery.removeEventListener('change', handleChange);
-    }, []);
+  useEffect(() => {
+    const read = () => void appearanceSettingsStore.getSettings().then(setSettings);
+    read();
+    return appearanceSettingsStore.subscribe(read);
+  }, []);
 
-    return { isDarkMode };
+  useEffect(() => {
+    const query = darkQuery();
+    const onChange = (e: MediaQueryListEvent) => setSystemDark(e.matches);
+    query.addEventListener('change', onChange);
+    return () => query.removeEventListener('change', onChange);
+  }, []);
+
+  const isDark = settings.scheme === 'system' ? systemDark : settings.scheme === 'dark';
+  return { ...settings, isDark };
 };
+
+/** Data attributes the design tokens key off; set on each page's root element. */
+export const appearanceAttrs = (a: Appearance) => ({
+  'data-scheme': a.isDark ? 'dark' : 'light',
+  'data-theme': a.theme,
+  'data-text': a.textSize,
+  'data-motion': a.animations ? 'on' : 'off',
+});

@@ -1,9 +1,11 @@
+import { useEffect, useRef, useState } from 'react';
 import { t } from '@extension/i18n';
 import { AttachmentBar, RecordingOverlay } from './chat-input/Visuals';
-import { ChatActionButtons, ShortcutHint } from './chat-input/Controls';
+import { ChatActionButtons } from './chat-input/Controls';
 import { TabMentionsDropdown } from './chat-input/TabMentionsDropdown';
 import { useChatInput, type UploadFile } from './chat-input/useChatInput';
-import type { TaskMode } from './SwarmParts';
+import Menu from './Menu';
+import { IconMic, IconPaperclip, IconPlus, IconTabs } from './icons';
 
 interface ChatInputProps {
   onSendMessage: (text: string, displayText?: string, secrets?: string[], files?: UploadFile[]) => void;
@@ -17,20 +19,36 @@ interface ChatInputProps {
   disabled: boolean;
   showStopButton: boolean;
   setContent?: (setter: (text: string) => void) => void;
-  isDarkMode?: boolean;
-  mode?: TaskMode;
-  onModeChange?: (mode: TaskMode) => void;
 }
 
-const glyph = {
-  viewBox: '0 0 16 16',
-  fill: 'none',
-  stroke: 'currentColor',
-  strokeWidth: 1.6,
-  strokeLinecap: 'round' as const,
-  strokeLinejoin: 'round' as const,
-  className: 'size-4',
-  'aria-hidden': true,
+type ActiveTab = { host: string; favicon?: string } | null;
+
+/** The page the next task starts on: the active tab of this window. */
+const useActiveTab = (): ActiveTab => {
+  const [tab, setTab] = useState<ActiveTab>(null);
+  useEffect(() => {
+    if (!chrome.tabs) return undefined;
+    const read = () =>
+      chrome.tabs.query({ active: true, currentWindow: true }, ([active]) => {
+        try {
+          const url = new URL(active?.url ?? '');
+          setTab(url.protocol.startsWith('http') ? { host: url.hostname.replace(/^www\./, ''), favicon: active?.favIconUrl } : null);
+        } catch {
+          setTab(null);
+        }
+      });
+    read();
+    const onUpdated = (_id: number, info: chrome.tabs.TabChangeInfo) => {
+      if (info.url || info.favIconUrl || info.status === 'complete') read();
+    };
+    chrome.tabs.onActivated.addListener(read);
+    chrome.tabs.onUpdated.addListener(onUpdated);
+    return () => {
+      chrome.tabs.onActivated.removeListener(read);
+      chrome.tabs.onUpdated.removeListener(onUpdated);
+    };
+  }, []);
+  return tab;
 };
 
 export default function ChatInput({
@@ -45,9 +63,6 @@ export default function ChatInput({
   disabled,
   showStopButton,
   setContent,
-  isDarkMode = false,
-  mode = 'normal',
-  onModeChange,
 }: ChatInputProps) {
   const {
     text,
@@ -62,24 +77,22 @@ export default function ChatInput({
     handleMentionSelect,
     handleSubmit,
     handleKeyDown,
+    startMention,
     handleFileChange,
     handleRemoveFile,
   } = useChatInput(onSendMessage, setContent, disabled);
+
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreRef = useRef<HTMLButtonElement>(null);
+  const page = useActiveTab();
 
   return (
     <form onSubmit={handleSubmit} className="relative">
       <RecordingOverlay isRecording={isRecording} />
 
-      {showMentions && (
-        <TabMentionsDropdown
-          searchQuery={mentionQuery}
-          onSelect={handleMentionSelect}
-          onClose={() => setShowMentions(false)}
-          isDarkMode={isDarkMode}
-        />
-      )}
+      {showMentions && <TabMentionsDropdown searchQuery={mentionQuery} onSelect={handleMentionSelect} onClose={() => setShowMentions(false)} />}
 
-      <div className="wg-composer-box" data-disabled={disabled && !showStopButton}>
+      <div className="wg-composer-box" data-disabled={disabled && !showStopButton} data-running={showStopButton && !isPaused}>
         <AttachmentBar attachedFiles={attachedFiles} onRemoveFile={handleRemoveFile} />
 
         <label htmlFor="wg-composer-text" className="sr-only">
@@ -99,61 +112,69 @@ export default function ChatInput({
 
         <div className="wg-composer-bar">
           <button
+            ref={moreRef}
             type="button"
-            className="wg-icon-btn"
-            onClick={() => fileInputRef.current?.click()}
+            className="wg-icon-btn wg-icon-btn-ring"
+            onClick={() => setMoreOpen(o => !o)}
             disabled={disabled}
-            aria-label={t('chat_input_form')}
-            title={t('chat_input_form')}>
-            <svg {...glyph}>
-              <path d="M13 7.5 8.2 12.3a2.8 2.8 0 0 1-4-4l5-5a1.9 1.9 0 0 1 2.7 2.7l-5 5a1 1 0 0 1-1.4-1.4l4.5-4.5" />
-            </svg>
+            aria-haspopup="menu"
+            aria-expanded={moreOpen}
+            aria-label={t('chat_input_more')}
+            title={t('chat_input_more')}>
+            <IconPlus size={17} />
           </button>
-          <input ref={fileInputRef} type="file" multiple onChange={handleFileChange} className="hidden" />
-
-          {onMicClick && (
+          <Menu anchorRef={moreRef} open={moreOpen} onClose={() => setMoreOpen(false)} placement="above" width={240} label={t('chat_input_more')}>
             <button
               type="button"
-              className={`wg-icon-btn ${isRecording ? 'wg-icon-btn-active' : ''}`}
-              onClick={onMicClick}
-              disabled={disabled || isProcessingSpeech}
-              aria-pressed={isRecording}
-              aria-label={isRecording ? t('chat_stt_recording_stop') : t('chat_stt_input_start')}
-              title={isRecording ? t('chat_stt_recording_stop') : t('chat_stt_input_start')}>
-              {isProcessingSpeech ? (
-                <svg {...glyph} className="size-4 animate-spin">
-                  <path d="M8 2a6 6 0 1 1-4.2 1.7" />
-                </svg>
-              ) : (
-                <svg {...glyph}>
-                  <rect x="6" y="2" width="4" height="7" rx="2" />
-                  <path d="M3.5 7.5a4.5 4.5 0 0 0 9 0M8 12v2" />
-                </svg>
-              )}
+              role="menuitem"
+              className="wg-menu-item items-center"
+              onClick={() => {
+                setMoreOpen(false);
+                fileInputRef.current?.click();
+              }}>
+              <IconPaperclip size={17} style={{ color: 'var(--wg-text-2)' }} />
+              <span className="wg-menu-title">{t('chat_input_attach')}</span>
             </button>
+            <button
+              type="button"
+              role="menuitem"
+              className="wg-menu-item items-center"
+              onClick={() => {
+                setMoreOpen(false);
+                startMention();
+              }}>
+              <IconTabs size={17} style={{ color: 'var(--wg-text-2)' }} />
+              <span className="wg-menu-title">{t('chat_input_includeTab')}</span>
+            </button>
+          </Menu>
+          <input ref={fileInputRef} type="file" multiple onChange={handleFileChange} className="hidden" />
+
+          {page && !showStopButton && (
+            <span className="wg-chip ml-1 min-w-0" title={t('chat_input_onPage', [page.host])}>
+              {page.favicon ? (
+                <span className="wg-fav">
+                  <img src={page.favicon} alt="" />
+                </span>
+              ) : (
+                <span className="wg-fav">{page.host[0]}</span>
+              )}
+              <span className="truncate">{page.host}</span>
+            </span>
           )}
 
-          {onModeChange && !showStopButton && (
-            <>
-              <label htmlFor="wg-mode" className="sr-only">
-                {t('swarm_mode')}
-              </label>
-              <select
-                id="wg-mode"
-                className="wg-mode"
-                value={mode}
-                onChange={event => onModeChange(event.target.value as TaskMode)}
-                disabled={disabled}
-                title={t('swarm_modeHint')}>
-                <option value="normal">{t('swarm_mode_normal')}</option>
-                <option value="auto">{t('swarm_mode_auto')}</option>
-                <option value="swarm">{t('swarm_mode_swarm')}</option>
-                <option value="research">{t('research_mode')}</option>
-              </select>
-            </>
-          )}
-
-          <div className="ml-auto flex items-center gap-1.5">
+          <div className="ml-auto flex items-center gap-1">
+            {onMicClick && (
+              <button
+                type="button"
+                className={`wg-icon-btn wg-icon-btn-round ${isRecording ? 'wg-icon-btn-active' : ''}`}
+                onClick={onMicClick}
+                disabled={disabled || isProcessingSpeech}
+                aria-pressed={isRecording}
+                aria-label={isRecording ? t('chat_stt_recording_stop') : t('chat_stt_input_start')}
+                title={isRecording ? t('chat_stt_recording_stop') : t('chat_stt_input_start')}>
+                {isProcessingSpeech ? <span className="wg-spinner" /> : <IconMic size={17} />}
+              </button>
+            )}
             <ChatActionButtons
               showStopButton={showStopButton}
               onStopTask={onStopTask}
@@ -165,8 +186,6 @@ export default function ChatInput({
           </div>
         </div>
       </div>
-
-      <ShortcutHint disabled={disabled} />
     </form>
   );
 }

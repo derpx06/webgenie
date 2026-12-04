@@ -1,122 +1,87 @@
-import React, { useEffect, useState, useRef } from 'react';
-import { FaGlobe, FaWindowMaximize } from 'react-icons/fa';
+import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { t } from '@extension/i18n';
+import { IconGlobe } from '../icons';
 
 export interface Tab {
-    id?: number;
-    title?: string;
-    url?: string;
-    favIconUrl?: string;
+  id?: number;
+  title?: string;
+  url?: string;
+  favIconUrl?: string;
 }
 
 interface TabMentionsDropdownProps {
-    searchQuery: string;
-    onSelect: (tab: Tab) => void;
-    onClose: () => void;
-    isDarkMode?: boolean;
+  searchQuery: string;
+  onSelect: (tab: Tab) => void;
+  onClose: () => void;
 }
 
-export const TabMentionsDropdown: React.FC<TabMentionsDropdownProps> = ({
-    searchQuery,
-    onSelect,
-    onClose,
-    isDarkMode = false,
-}) => {
-    const [tabs, setTabs] = useState<Tab[]>([]);
-    const [filteredTabs, setFilteredTabs] = useState<Tab[]>([]);
-    const [selectedIndex, setSelectedIndex] = useState(0);
-    const dropdownRef = useRef<HTMLDivElement>(null);
+const host = (url?: string) => {
+  try {
+    return url ? new URL(url).hostname.replace(/^www\./, '') : '';
+  } catch {
+    return url ?? '';
+  }
+};
 
-    useEffect(() => {
-        // Fetch all open tabs using chrome.tabs API
-        if (typeof chrome !== 'undefined' && chrome.tabs) {
-            chrome.tabs.query({}, (allTabs) => {
-                setTabs(allTabs);
-                setFilteredTabs(allTabs);
-            });
-        } else {
-            // Mock for development if needed
-            const mockTabs = [
-                { id: 1, title: 'Google', url: 'https://google.com' },
-                { id: 2, title: 'GitHub', url: 'https://github.com' },
-            ];
-            setTabs(mockTabs);
-            setFilteredTabs(mockTabs);
-        }
-    }, []);
+/** Open tabs to bring into the request, filtered by what follows the "@". */
+export const TabMentionsDropdown = ({ searchQuery, onSelect, onClose }: TabMentionsDropdownProps) => {
+  const [tabs, setTabs] = useState<Tab[]>([]);
+  const [selectedIndex, setSelectedIndex] = useState(0);
 
-    useEffect(() => {
-        const filtered = tabs.filter((tab) => {
-            const titleMatch = tab.title?.toLowerCase().includes(searchQuery.toLowerCase());
-            const urlMatch = tab.url?.toLowerCase().includes(searchQuery.toLowerCase());
-            return titleMatch || urlMatch;
-        });
-        setFilteredTabs(filtered);
-        setSelectedIndex(0);
-    }, [searchQuery, tabs]);
+  useEffect(() => {
+    chrome.tabs?.query({}, all => setTabs(all.filter(tab => tab.url && !tab.url.startsWith('chrome-extension://'))));
+  }, []);
 
-    useEffect(() => {
-        const handleKeyDown = (e: KeyboardEvent) => {
-            if (e.key === 'ArrowDown') {
-                e.preventDefault();
-                setSelectedIndex((prev) => (prev + 1) % filteredTabs.length);
-            } else if (e.key === 'ArrowUp') {
-                e.preventDefault();
-                setSelectedIndex((prev) => (prev - 1 + filteredTabs.length) % filteredTabs.length);
-            } else if (e.key === 'Enter') {
-                if (filteredTabs[selectedIndex]) {
-                    e.preventDefault();
-                    onSelect(filteredTabs[selectedIndex]);
-                }
-            } else if (e.key === 'Escape') {
-                onClose();
-            }
-        };
+  const filtered = useMemo(() => {
+    const q = searchQuery.toLowerCase();
+    return tabs.filter(tab => tab.title?.toLowerCase().includes(q) || tab.url?.toLowerCase().includes(q));
+  }, [searchQuery, tabs]);
 
-        window.addEventListener('keydown', handleKeyDown);
-        return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [filteredTabs, selectedIndex, onSelect, onClose]);
+  useEffect(() => setSelectedIndex(0), [searchQuery]);
 
-    if (filteredTabs.length === 0) return null;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        const step = e.key === 'ArrowDown' ? 1 : -1;
+        setSelectedIndex(i => (i + step + filtered.length) % Math.max(1, filtered.length));
+      } else if (e.key === 'Enter' && filtered[selectedIndex]) {
+        e.preventDefault();
+        onSelect(filtered[selectedIndex]);
+      } else if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [filtered, selectedIndex, onSelect, onClose]);
 
-    return (
-        <div
-            ref={dropdownRef}
-            className={`animate-in fade-in slide-in-from-bottom-2 absolute bottom-full left-0 mb-3 max-h-64 w-72 overflow-y-auto rounded-2xl border p-2 shadow-2xl backdrop-blur-3xl transition-all duration-300 ${isDarkMode
-                ? 'border-white/10 bg-slate-900/90 text-white'
-                : 'border-slate-200 bg-white/90 text-slate-900'
-                } theme-scrollbar z-[100]`}
-        >
-            <div className={`px-3 py-1.5 text-[10px] font-bold uppercase tracking-widest ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                Mention Tab
-            </div>
-            <div className="mt-1 space-y-0.5">
-                {filteredTabs.map((tab, index) => (
-                    <button
-                        key={tab.id}
-                        onClick={() => onSelect(tab)}
-                        onMouseEnter={() => setSelectedIndex(index)}
-                        className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-all duration-200 ${index === selectedIndex
-                            ? isDarkMode ? 'bg-indigo-500/30 text-white shadow-lg shadow-indigo-500/10' : 'bg-indigo-50 text-indigo-700'
-                            : 'hover:bg-slate-400/5'
-                            }`}
-                    >
-                        <div className={`flex size-8 shrink-0 items-center justify-center rounded-lg ${isDarkMode ? 'bg-white/5' : 'bg-slate-100'}`}>
-                            {tab.favIconUrl ? (
-                                <img src={tab.favIconUrl} className="size-4" alt="" />
-                            ) : (
-                                <FaGlobe size={14} className={isDarkMode ? 'text-slate-400' : 'text-slate-500'} />
-                            )}
-                        </div>
-                        <div className="min-w-0 flex-1">
-                            <div className="truncate text-[13px] font-bold leading-tight">{tab.title}</div>
-                            <div className={`mt-0.5 truncate text-[11px] opacity-60 ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>{tab.url}</div>
-                        </div>
-                        {index === selectedIndex && (
-                            <FaWindowMaximize size={12} className="text-white/40" />
-                        )}
-                    </button>
-                ))}
-            </div>
-        </div>
-    );
+  if (filtered.length === 0) return null;
+
+  return (
+    <div className="wg-menu absolute inset-x-0 bottom-full z-50 mb-2 max-h-72 overflow-y-auto" role="listbox" aria-label={t('chat_input_includeTab')}>
+      <p className="wg-menu-label">{t('chat_input_includeTab')}</p>
+      {filtered.map((tab, index) => (
+        <button
+          key={tab.id}
+          type="button"
+          role="option"
+          aria-selected={index === selectedIndex}
+          className="wg-menu-item items-center"
+          style={index === selectedIndex ? { background: 'rgb(var(--wg-n-rgb) / 0.06)' } : undefined}
+          onClick={() => onSelect(tab)}
+          onMouseEnter={() => setSelectedIndex(index)}>
+          <span className="wg-tile wg-tile-sm" style={{ '--wg-tile': 'var(--wg-text-3)' } as CSSProperties}>
+            {tab.favIconUrl ? <img src={tab.favIconUrl} alt="" className="size-4" /> : <IconGlobe size={14} />}
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="wg-menu-title truncate" style={{ fontSize: 'var(--wg-fs-base)' }}>
+              {tab.title}
+            </span>
+            <span className="wg-menu-desc truncate">{host(tab.url)}</span>
+          </span>
+        </button>
+      ))}
+    </div>
+  );
 };

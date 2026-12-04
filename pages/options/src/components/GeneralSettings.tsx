@@ -119,7 +119,7 @@ export const GeneralSettings = ({ isDarkMode = false }: GeneralSettingsProps) =>
           <button
             type="button"
             onClick={forgetSiteMemory}
-            className={`rounded-xl px-4 py-2 text-[10px] font-black uppercase tracking-widest transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#7C3AED] ${isDarkMode ? 'bg-white/5 text-white hover:bg-white/10' : 'bg-slate-100 text-slate-900 hover:bg-slate-200'}`}
+            className={`rounded-xl px-4 py-2 text-[11.5px] font-semibold transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-600 ${isDarkMode ? 'bg-white/5 text-white hover:bg-white/10' : 'bg-slate-100 text-slate-900 hover:bg-slate-200'}`}
           >
             {t('options_memory_forget')}
           </button>

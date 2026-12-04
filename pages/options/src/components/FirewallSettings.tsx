@@ -77,7 +77,7 @@ export const FirewallSettings = ({ isDarkMode }: FirewallSettingsProps) => {
           <input type="checkbox" className="peer sr-only" checked={isEnabled} onChange={handleToggleFirewall} />
           <div className={`peer h-6 w-11 rounded-full border transition-all duration-300 after:absolute 
             after:left-[2px] after:top-[2px] after:size-5 after:rounded-full after:transition-all after:content-[''] peer-checked:after:translate-x-full peer-focus:outline-none
-            ${isDarkMode ? 'border-white/10 bg-white/5 after:bg-[#818cf8] peer-checked:bg-indigo-500' : 'border-slate-200 bg-slate-200 after:bg-white peer-checked:bg-indigo-600'} 
+            ${isDarkMode ? 'border-white/10 bg-white/5 after:bg-indigo-400 peer-checked:bg-indigo-500' : 'border-slate-200 bg-slate-200 after:bg-white peer-checked:bg-indigo-600'} 
             peer-checked:after:border-white peer-checked:after:bg-white`}>
           </div>
         </label>
@@ -98,7 +98,7 @@ export const FirewallSettings = ({ isDarkMode }: FirewallSettingsProps) => {
             {allowList.map(url => (
               <div key={`allow-${url}`} className={`group/item flex items-center justify-between rounded-xl border px-4 py-3 transition-all duration-200 ${isDarkMode ? 'border-white/5 bg-white/[0.02] hover:bg-white/[0.05]' : 'border-slate-100 bg-slate-50/50 hover:bg-white hover:shadow-sm'}`}>
                 <div className="flex items-center gap-3">
-                  <span className={`rounded px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider ${isDarkMode ? 'bg-teal-500/10 text-teal-400' : 'bg-teal-50 text-teal-700'}`}>Allow</span>
+                  <span className={`rounded px-2 py-0.5 text-[11px] font-bold ${isDarkMode ? 'bg-teal-500/10 text-teal-400' : 'bg-teal-50 text-teal-700'}`}>Allow</span>
                   <span className={`font-mono text-[13px] font-medium ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>{url}</span>
                 </div>
                 <button onClick={() => handleRemoveUrl(url, 'allow')} className={`rounded-lg p-2 opacity-0 transition-all duration-200 group-hover/item:opacity-100 ${isDarkMode ? 'text-slate-500 hover:bg-rose-500/10 hover:text-rose-400' : 'text-slate-400 hover:bg-rose-50 hover:text-rose-500'}`}>
@@ -110,7 +110,7 @@ export const FirewallSettings = ({ isDarkMode }: FirewallSettingsProps) => {
             {denyList.map(url => (
               <div key={`deny-${url}`} className={`group/item flex items-center justify-between rounded-xl border px-4 py-3 transition-all duration-200 ${isDarkMode ? 'border-white/5 bg-white/[0.02] hover:bg-white/[0.05]' : 'border-slate-100 bg-slate-50/50 hover:bg-white hover:shadow-sm'}`}>
                 <div className="flex items-center gap-3">
-                  <span className={`rounded px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider ${isDarkMode ? 'bg-rose-500/10 text-rose-400' : 'bg-rose-50 text-rose-700'}`}>Block</span>
+                  <span className={`rounded px-2 py-0.5 text-[11px] font-bold ${isDarkMode ? 'bg-rose-500/10 text-rose-400' : 'bg-rose-50 text-rose-700'}`}>Block</span>
                   <span className={`font-mono text-[13px] font-medium ${isDarkMode ? 'text-slate-300' : 'text-slate-700'}`}>{url}</span>
                 </div>
                 <button onClick={() => handleRemoveUrl(url, 'deny')} className={`rounded-lg p-2 opacity-0 transition-all duration-200 group-hover/item:opacity-100 ${isDarkMode ? 'text-slate-500 hover:bg-rose-500/10 hover:text-rose-400' : 'text-slate-400 hover:bg-rose-50 hover:text-rose-500'}`}>
@@ -123,7 +123,7 @@ export const FirewallSettings = ({ isDarkMode }: FirewallSettingsProps) => {
               <div className={`rounded-xl border border-dashed py-8 text-center ${isDarkMode ? 'border-white/5 bg-black/10' : 'border-slate-200 bg-slate-50/30'}`}>
                 <div className="flex flex-col items-center">
                   <FiSlash size={24} className={`mb-3 ${isDarkMode ? 'text-slate-700' : 'text-slate-300'}`} />
-                  <span className={`text-[11px] font-bold uppercase tracking-widest ${isDarkMode ? 'text-slate-600' : 'text-slate-400'}`}>No filtering rules configured</span>
+                  <span className={`text-[11px] font-bold ${isDarkMode ? 'text-slate-600' : 'text-slate-400'}`}>No filtering rules configured</span>
                 </div>
               </div>
             )}
@@ -148,7 +148,7 @@ export const FirewallSettings = ({ isDarkMode }: FirewallSettingsProps) => {
               <button
                 type="button"
                 onClick={() => setNewUrlType('allow')}
-                className={`rounded-md px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider transition-all duration-200 ${newUrlType === 'allow'
+                className={`rounded-md px-3 py-1.5 text-[11px] font-bold transition-all duration-200 ${newUrlType === 'allow'
                   ? (isDarkMode ? 'bg-indigo-600 text-white shadow-sm' : 'bg-white text-indigo-600 shadow-sm')
                   : 'text-slate-400 hover:text-slate-200'
                 }`}
@@ -158,7 +158,7 @@ export const FirewallSettings = ({ isDarkMode }: FirewallSettingsProps) => {
               <button
                 type="button"
                 onClick={() => setNewUrlType('deny')}
-                className={`rounded-md px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider transition-all duration-200 ${newUrlType === 'deny'
+                className={`rounded-md px-3 py-1.5 text-[11px] font-bold transition-all duration-200 ${newUrlType === 'deny'
                   ? (isDarkMode ? 'bg-indigo-600 text-white shadow-sm' : 'bg-white text-indigo-600 shadow-sm')
                   : 'text-slate-400 hover:text-slate-200'
                 }`}
@@ -169,7 +169,7 @@ export const FirewallSettings = ({ isDarkMode }: FirewallSettingsProps) => {
 
             <button
               onClick={handleAddUrl}
-              className="flex items-center justify-center gap-2 rounded-lg bg-indigo-600 px-6 py-2.5 text-[11px] font-bold uppercase tracking-widest text-white shadow-lg shadow-indigo-500/10 transition-all hover:bg-indigo-500 active:scale-95"
+              className="flex items-center justify-center gap-2 rounded-lg bg-indigo-600 px-6 py-2.5 text-[11px] font-bold text-white shadow-lg shadow-indigo-500/10 transition-all hover:bg-indigo-500 active:scale-95"
             >
               <FiPlus size={14} />
               Add Rule

@@ -105,7 +105,7 @@ export const ModelSettings = ({ isDarkMode = false }: ModelSettingsProps) => {
         <div className="flex items-center justify-between px-2">
           <div>
             <h2 className="font-outfit text-xl font-bold tracking-tight">Model Connectivity</h2>
-            <p className={`mt-0.5 text-[10px] font-bold uppercase tracking-wider ${isDarkMode ? 'text-indigo-400' : 'text-indigo-600'}`}>
+            <p className={`mt-0.5 text-[11.5px] font-bold ${isDarkMode ? 'text-indigo-400' : 'text-indigo-600'}`}>
               API & Integration Status
             </p>
           </div>

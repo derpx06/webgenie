@@ -8,12 +8,13 @@ import { HITLBlock } from './message-list/HITLBlock';
 import { ResumableNotice, SystemNotice } from './message-list/SystemNotice';
 import type { ResumableTask } from '../hooks/useAgentConnection';
 import type { TaskPhase } from '../types/event';
+import { IconAlert, IconCancel, IconCheck, IconChevron, IconPause, IconQuestion } from './icons';
+import { duration } from './time';
 
 export const PROGRESS_MARKER = 'Showing progress...';
 
 interface MessageListProps {
   messages: Message[];
-  isDarkMode?: boolean;
   onOptionSelect?: (text: string, displayText?: string, secrets?: string[]) => void;
   isTaskRunning?: boolean;
   /** The live phase, so the newest run card can say "waiting" or "paused" rather than guessing. */
@@ -24,9 +25,6 @@ interface MessageListProps {
   onResumeSavedTask?: () => void;
   onDiscardSavedTask?: () => void;
 }
-
-const formatTimeOnly = (timestamp: number) =>
-  new Date(timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
 type RunStatus = 'running' | 'waiting' | 'paused' | 'success' | 'cancelled' | 'failed';
 
@@ -49,37 +47,13 @@ const RUN_LABEL: Record<RunStatus, () => string> = {
 };
 
 const RunIcon = ({ status }: { status: RunStatus }) => {
-  const common = {
-    viewBox: '0 0 16 16',
-    fill: 'none',
-    stroke: 'currentColor',
-    strokeWidth: 1.75,
-    strokeLinecap: 'round' as const,
-    strokeLinejoin: 'round' as const,
-    className: 'size-3.5',
-    'aria-hidden': true,
-  };
-  if (status === 'running') return <span className="wg-dot wg-dot-live" aria-hidden="true" />;
-  if (status === 'waiting') return <svg {...common}><path d="M8 2.5A5.5 5.5 0 1 1 3.4 11L2 14l3-1.4A5.5 5.5 0 0 1 8 2.5Z" /></svg>;
-  if (status === 'paused') return <svg {...common}><path d="M6 4v8M10 4v8" /></svg>;
-  if (status === 'success') return <svg {...common}><path d="M3 8.5 6.5 12 13 4.5" /></svg>;
-  if (status === 'cancelled') return <svg {...common}><circle cx="8" cy="8" r="6" /><path d="M5.5 5.5l5 5" /></svg>;
-  return <svg {...common}><circle cx="8" cy="8" r="6" /><path d="M8 5v4M8 11h.01" /></svg>;
+  if (status === 'running') return <span className="wg-spinner" aria-hidden="true" />;
+  if (status === 'waiting') return <IconQuestion size={15} style={{ color: 'var(--wg-primary-ink)' }} />;
+  if (status === 'paused') return <IconPause size={14} />;
+  if (status === 'success') return <span className="wg-check"><IconCheck size={11} /></span>;
+  if (status === 'cancelled') return <IconCancel size={15} />;
+  return <IconAlert size={15} style={{ color: 'var(--wg-err)' }} />;
 };
-
-const Caret = ({ open }: { open: boolean }) => (
-  <svg
-    viewBox="0 0 16 16"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    className={`wg-caret ${open ? 'wg-caret-open' : ''}`}
-    aria-hidden="true">
-    <path d="M4 6l4 4 4-4" />
-  </svg>
-);
 
 type MessageBlock = { actor: Actors; messages: Message[] };
 type Cycle = { userMessage: Message | null; blocks: MessageBlock[] };
@@ -115,7 +89,6 @@ const toCycles = (messages: Message[]): Cycle[] => {
 
 export default memo(function MessageList({
   messages,
-  isDarkMode = false,
   onOptionSelect,
   isTaskRunning = false,
   runPhase = 'idle',
@@ -163,6 +136,11 @@ export default memo(function MessageList({
           0,
         );
 
+        const agentTimes = agentBlocks.flatMap(b => b.messages.map(m => m.timestamp));
+        const lastTime = Math.max(...cycle.blocks.flatMap(b => b.messages.map(m => m.timestamp)));
+        const took = agentTimes.length > 0 ? duration(lastTime - Math.min(...agentTimes)) : '';
+        const title = status === 'success' && took ? t('trail_doneIn', [took]) : RUN_LABEL[status]();
+
         // A run that is still going is open; a finished one collapses to its summary line.
         const isOpen = expanded[cIdx] ?? isLive;
 
@@ -171,24 +149,23 @@ export default memo(function MessageList({
             {cycle.userMessage && (
               <>
                 <div className="wg-user-msg">{cycle.userMessage.content}</div>
-                <span className="wg-stamp wg-num">{formatTimeOnly(cycle.userMessage.timestamp)}</span>
               </>
             )}
 
             {agentBlocks.length > 0 && (
-              <section className={`wg-run ${RUN_TONE[status]}`}>
+              <section className={`wg-run ${RUN_TONE[status]} ${status === 'running' ? 'wg-run-live' : ''}`}>
                 <button
                   type="button"
                   className="wg-run-head"
                   aria-expanded={isOpen}
                   onClick={() => setExpanded(prev => ({ ...prev, [cIdx]: !isOpen }))}>
                   <RunIcon status={status} />
-                  <span className="wg-run-title">{RUN_LABEL[status]()}</span>
+                  <span className="wg-run-title">{title}</span>
                   <span className="wg-run-sub">
                     <span className="wg-num">
                       {stepCount === 1 ? t('trail_stepOne') : t('trail_steps', [String(stepCount)])}
                     </span>
-                    <Caret open={isOpen} />
+                    <IconChevron size={14} className={`wg-caret ${isOpen ? 'wg-caret-open' : ''}`} />
                   </span>
                   <span className="sr-only">{isOpen ? t('trail_detailsHide') : t('trail_detailsShow')}</span>
                 </button>
@@ -234,7 +211,6 @@ export default memo(function MessageList({
       {resumableTask && (
         <ResumableNotice
           task={resumableTask}
-          isDarkMode={isDarkMode}
           onResume={onResumeSavedTask}
           onDiscard={onDiscardSavedTask}
         />

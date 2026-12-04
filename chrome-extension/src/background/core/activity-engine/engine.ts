@@ -26,7 +26,7 @@ import {
   TabState,
   WorkflowStage,
   tabOrchestrationStore,
-} from '@extension/storage';
+ appearanceSettingsStore, THEME_RGB } from '@extension/storage';
 import type { GeneralSettingsConfig } from '@extension/storage';
 
 const logger = createLogger('ActivityEngine');
@@ -162,6 +162,8 @@ export class ActivityEngine {
     const showBorder = this._settings?.showAmbientBorder ?? true;
     const showCapsule = this._settings?.showStatusCapsule ?? true;
     const statusText = event.data?.details || 'WebGenie is active...';
+    // The overlay paints its working stages in the theme chosen in Appearance.
+    const theme = THEME_RGB[(await appearanceSettingsStore.getSettings().catch(() => null))?.theme ?? 'genie'] ?? THEME_RGB.genie;
 
     let allTabs: chrome.tabs.Tab[];
     try {
@@ -182,6 +184,7 @@ export class ActivityEngine {
           status: statusText,
           showBorder,
           showCapsule,
+          theme,
           workflowStage,
           taskName: this._taskName ?? undefined,
           // The capsule's progress ring fills with the steps the task has spent.

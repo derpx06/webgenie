@@ -45,11 +45,11 @@ const HEALTH_ROWS: { key: keyof Health; label: () => string }[] = [
 ];
 
 const OUTCOME_STYLE: Record<TaskOverview['outcome'], string> = {
-  ok: 'border-[#2ED9A8]/20 bg-[#2ED9A8]/10 text-[#2ED9A8]',
-  fail: 'border-[#F43F5E]/20 bg-[#F43F5E]/10 text-[#F43F5E]',
-  cancel: 'border-[#6B7280]/20 bg-[#6B7280]/10 text-[#6B7280]',
-  pause: 'border-[#F59E0B]/20 bg-[#F59E0B]/10 text-[#F59E0B]',
-  running: 'border-[#6366F1]/20 bg-[#6366F1]/10 text-[#818CF8]',
+  ok: 'border-emerald-400/20 bg-emerald-400/10 text-emerald-400',
+  fail: 'border-rose-500/20 bg-rose-500/10 text-rose-500',
+  cancel: 'border-slate-500/20 bg-slate-500/10 text-slate-500',
+  pause: 'border-amber-500/20 bg-amber-500/10 text-amber-500',
+  running: 'border-indigo-500/20 bg-indigo-500/10 text-indigo-400',
 };
 
 const outcomeLabel = (outcome: TaskOverview['outcome']): string =>
@@ -65,8 +65,8 @@ const outcomeLabel = (outcome: TaskOverview['outcome']): string =>
 
 const Stat = ({ label, value, isDarkMode }: { label: string; value: string; isDarkMode: boolean }) => (
   <div className={`rounded-xl border px-4 py-3 ${isDarkMode ? 'border-white/5 bg-white/[0.02]' : 'border-slate-200 bg-slate-50/60'}`}>
-    <div className="text-[9px] font-black uppercase tracking-[0.18em] opacity-40">{label}</div>
-    <div className="font-outfit mt-1 text-lg font-bold tracking-tight">{value}</div>
+    <div className="text-[11px] font-semibold opacity-40">{label}</div>
+    <div className="mt-1 font-outfit text-lg font-bold tracking-tight">{value}</div>
   </div>
 );
 
@@ -103,7 +103,7 @@ const WallClockBar = ({ wallClock, isDarkMode }: { wallClock: WallClock; isDarkM
 const StepRow = ({ step, isDarkMode }: { step: StepSummary; isDarkMode: boolean }) => (
   <li className={`border-t px-5 py-3 ${isDarkMode ? 'border-white/5' : 'border-slate-100'}`}>
     <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-      <span className="font-outfit min-w-14 text-sm font-black tracking-tight">
+      <span className="min-w-14 font-outfit text-sm font-semibold tracking-tight">
         {t('traces_step')} {step.step}
       </span>
       <span className="font-mono text-[11px] tabular-nums opacity-50">{formatDuration(step.durationMs)}</span>
@@ -119,12 +119,12 @@ const StepRow = ({ step, isDarkMode }: { step: StepSummary; isDarkMode: boolean 
         <span
           key={`${call.ts}-${call.component}`}
           title={call.error ?? call.finishReason ?? ''}
-          className={`rounded-md border px-2 py-0.5 font-mono text-[10px] ${
+          className={`rounded-md border px-2 py-0.5 font-mono text-[11.5px] ${
             call.status === 'ok'
               ? isDarkMode
                 ? 'border-indigo-500/20 bg-indigo-500/10 text-indigo-300'
                 : 'border-indigo-100 bg-indigo-50 text-indigo-700'
-              : 'border-[#F43F5E]/20 bg-[#F43F5E]/10 text-[#F43F5E]'
+              : 'border-rose-500/20 bg-rose-500/10 text-rose-500'
           }`}>
           {call.component} {formatDuration(call.durationMs)}
           {call.status === 'ok' ? '' : ` · ${call.status}`}
@@ -134,9 +134,9 @@ const StepRow = ({ step, isDarkMode }: { step: StepSummary; isDarkMode: boolean 
         <span
           key={`${action.ts}-${action.name}`}
           title={action.error ?? ''}
-          className={`rounded-md border px-2 py-0.5 font-mono text-[10px] ${
+          className={`rounded-md border px-2 py-0.5 font-mono text-[11.5px] ${
             action.error
-              ? 'border-[#F59E0B]/20 bg-[#F59E0B]/10 text-[#F59E0B]'
+              ? 'border-amber-500/20 bg-amber-500/10 text-amber-500'
               : isDarkMode
                 ? 'border-white/10 bg-white/5 text-slate-300'
                 : 'border-slate-200 bg-slate-100 text-slate-700'
@@ -147,17 +147,17 @@ const StepRow = ({ step, isDarkMode }: { step: StepSummary; isDarkMode: boolean 
       {step.validations.map(validation => (
         <span
           key={`${validation.ts}-${validation.name}`}
-          className={`rounded-md border px-2 py-0.5 font-mono text-[10px] ${
+          className={`rounded-md border px-2 py-0.5 font-mono text-[11.5px] ${
             validation.verdict === 'failed'
-              ? 'border-[#F43F5E]/20 bg-[#F43F5E]/10 text-[#F43F5E]'
-              : 'border-[#2ED9A8]/20 bg-[#2ED9A8]/10 text-[#2ED9A8]'
+              ? 'border-rose-500/20 bg-rose-500/10 text-rose-500'
+              : 'border-emerald-400/20 bg-emerald-400/10 text-emerald-400'
           }`}>
           ✓ {validation.name}: {validation.verdict}
         </span>
       ))}
     </div>
     {step.errors.map(error => (
-      <p key={`${error.ts}-${error.msg}`} className="mt-1 truncate font-mono text-[10px] text-[#F43F5E]">
+      <p key={`${error.ts}-${error.msg}`} className="mt-1 truncate font-mono text-[11.5px] text-rose-500">
         {error.component}: {error.msg}
       </p>
     ))}
@@ -225,14 +225,14 @@ export const TraceDashboard = ({ isDarkMode = false }: TraceDashboardProps) => {
           type="button"
           onClick={() => void refresh()}
           disabled={busy}
-          className={`flex items-center gap-2 rounded-xl px-4 py-2 text-[10px] font-black uppercase tracking-widest transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#7C3AED] disabled:opacity-40 ${isDarkMode ? 'bg-white/5 text-white hover:bg-white/10' : 'bg-slate-100 text-slate-900 hover:bg-slate-200'}`}>
+          className={`flex items-center gap-2 rounded-xl px-4 py-2 text-[11.5px] font-semibold transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-600 disabled:opacity-40 ${isDarkMode ? 'bg-white/5 text-white hover:bg-white/10' : 'bg-slate-100 text-slate-900 hover:bg-slate-200'}`}>
           <FiRefreshCw size={12} className={busy ? 'animate-spin' : ''} />
           {t('traces_refresh')}
         </button>
       </div>
 
       {error && (
-        <p className="rounded-xl border border-[#F43F5E]/20 bg-[#F43F5E]/10 px-4 py-3 text-[11px] text-[#F43F5E]" aria-live="polite">
+        <p className="rounded-xl border border-rose-500/20 bg-rose-500/10 px-4 py-3 text-[11px] text-rose-500" aria-live="polite">
           {error}
         </p>
       )}
@@ -257,16 +257,16 @@ export const TraceDashboard = ({ isDarkMode = false }: TraceDashboardProps) => {
           colorTheme="indigo">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-[11px]">
-              <thead className={`border-b text-[9px] font-black uppercase tracking-[0.18em] opacity-40 ${cardBorder}`}>
+              <thead className={`border-b text-[11px] font-semibold opacity-40 ${cardBorder}`}>
                 <tr>
-                  <th className="px-5 py-2 font-black">{t('traces_col_started')}</th>
-                  <th className="px-3 py-2 font-black">{t('traces_col_task')}</th>
-                  <th className="px-3 py-2 font-black">{t('traces_col_outcome')}</th>
-                  <th className="px-3 py-2 text-right font-black">{t('traces_col_steps')}</th>
-                  <th className="px-3 py-2 text-right font-black">{t('traces_col_duration')}</th>
-                  <th className="px-3 py-2 text-right font-black">{t('traces_col_tokens')}</th>
-                  <th className="px-3 py-2 text-right font-black">{t('traces_col_cached')}</th>
-                  <th className="px-5 py-2 font-black">{t('traces_col_model')}</th>
+                  <th className="px-5 py-2 font-semibold">{t('traces_col_started')}</th>
+                  <th className="px-3 py-2 font-semibold">{t('traces_col_task')}</th>
+                  <th className="px-3 py-2 font-semibold">{t('traces_col_outcome')}</th>
+                  <th className="px-3 py-2 text-right font-semibold">{t('traces_col_steps')}</th>
+                  <th className="px-3 py-2 text-right font-semibold">{t('traces_col_duration')}</th>
+                  <th className="px-3 py-2 text-right font-semibold">{t('traces_col_tokens')}</th>
+                  <th className="px-3 py-2 text-right font-semibold">{t('traces_col_cached')}</th>
+                  <th className="px-5 py-2 font-semibold">{t('traces_col_model')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -298,7 +298,7 @@ export const TraceDashboard = ({ isDarkMode = false }: TraceDashboardProps) => {
                       {task.task ?? <span className="font-mono opacity-50">{task.taskId}</span>}
                     </td>
                     <td className="px-3 py-2.5">
-                      <span className={`rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-wider ${OUTCOME_STYLE[task.outcome]}`}>
+                      <span className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${OUTCOME_STYLE[task.outcome]}`}>
                         {outcomeLabel(task.outcome)}
                       </span>
                     </td>
@@ -316,7 +316,7 @@ export const TraceDashboard = ({ isDarkMode = false }: TraceDashboardProps) => {
               </tbody>
             </table>
           </div>
-          <p className="px-5 py-3 text-[10px] font-medium opacity-40">{t('traces_provider_note')}</p>
+          <p className="px-5 py-3 text-[11.5px] font-medium opacity-40">{t('traces_provider_note')}</p>
         </DashboardSection>
       )}
 
@@ -344,7 +344,7 @@ export const TraceDashboard = ({ isDarkMode = false }: TraceDashboardProps) => {
                 <p className="text-[12px] font-medium leading-relaxed opacity-70">{detail.detail.overview.outcomeDetails}</p>
               )}
               {detail.truncated && (
-                <p className="text-[10px] font-medium text-[#F59E0B]">
+                <p className="text-[11.5px] font-medium text-amber-500">
                   {t('traces_truncated')} {MAX_TASK_RECORDS}
                 </p>
               )}
@@ -362,7 +362,7 @@ export const TraceDashboard = ({ isDarkMode = false }: TraceDashboardProps) => {
                 <li key={row.key} className="flex items-baseline justify-between gap-3 text-[11px] font-medium">
                   <span className="truncate opacity-60">{row.label()}</span>
                   <span
-                    className={`font-mono tabular-nums ${detail.detail.health[row.key] > 0 ? 'font-bold text-[#F59E0B]' : 'opacity-30'}`}>
+                    className={`font-mono tabular-nums ${detail.detail.health[row.key] > 0 ? 'font-bold text-amber-500' : 'opacity-30'}`}>
                     {detail.detail.health[row.key]}
                   </span>
                 </li>
