@@ -1,6 +1,6 @@
 import { ProviderTypeEnum } from './types';
 
-export type ReasoningControl = 'none' | 'openai_effort' | 'gemini_budget';
+export type ReasoningControl = 'none' | 'openai_effort' | 'gemini_budget' | 'anthropic_effort';
 export type ReasoningEffortLevel = 'minimal' | 'low' | 'medium' | 'high';
 
 /** What a provider tells a refused caller: rate-limit headers, a hint inside the error body, or nothing at all. */
@@ -49,6 +49,15 @@ export interface LlmCapabilities {
 
 // ChatBedrockConverse rejects tool_choice "any" for other models.
 const BEDROCK_FORCED_TOOL_MODELS = /claude-3|claude-4|opus-4|sonnet-4|mistral-large/i;
+
+/**
+ * Claude models that think by default and are steered by an effort level: Claude 5 and later, Fable and Mythos (on the
+ * Claude API, Bedrock and OpenRouter-style ids alike). They return 400 for temperature, top_p, top_k and
+ * `thinking: disabled`, and from 5.5 on for a forced tool choice, so none of those is sent to them.
+ */
+export function isEffortClaude(modelName: string): boolean {
+  return /claude-(?:(?:opus|sonnet|haiku)-[5-9]|fable|mythos)/i.test(modelName);
+}
 
 export function isOpenAIReasoningModel(modelName: string): boolean {
   let name = modelName.includes('>') ? modelName.split('>')[1] : modelName;
@@ -109,13 +118,16 @@ export function getLlmCapabilities(providerType: string | undefined, modelName: 
       // One model runs one request at a time (OLLAMA_NUM_PARALLEL=1), so a duplicate would only queue behind the first.
       return { ...tools(true, false), vision: false, callTimeoutMs: 90_000, hedge: 'off' };
     case ProviderTypeEnum.Bedrock:
+      if (isEffortClaude(modelName)) return { ...tools(true, false), reasoning: 'anthropic_effort', callTimeoutMs: 90_000 };
       return { ...tools(true, BEDROCK_FORCED_TOOL_MODELS.test(modelName)), vision: /claude|nova-(pro|lite)|llama3-2-(11|90)b/i.test(modelName) };
     case ProviderTypeEnum.Llama:
       return { ...tools(false), vision: false }; // ChatLlama drops tool calls when rewriting responses
     case ProviderTypeEnum.Anthropic:
       return {
-        ...tools(true),
-        callTimeoutMs: slowThinker ? 90_000 : 30_000,
+        ...tools(true, !isEffortClaude(modelName)),
+        reasoning: isEffortClaude(modelName) ? 'anthropic_effort' : 'none',
+        // Effort-steered models think before every answer.
+        callTimeoutMs: slowThinker || isEffortClaude(modelName) ? 90_000 : 30_000,
         // `retry-after` and `anthropic-ratelimit-*` on a refusal; nothing is cached unless the request marks the prefix.
         rateLimitSignals: 'headers',
         promptCache: 'top-level-marker',

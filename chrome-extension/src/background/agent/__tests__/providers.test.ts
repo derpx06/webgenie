@@ -2,8 +2,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('webextension-polyfill', () => ({}));
 vi.mock('@extension/i18n', () => ({ t: (key: string) => key }));
-// The Bedrock adapter drags the AWS SDK in, which does not resolve outside the extension bundle.
-vi.mock('@langchain/aws', () => ({ ChatBedrockConverse: class {} }));
 
 import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { HumanMessage } from '@langchain/core/messages';
@@ -37,8 +35,8 @@ const completion = {
 
 /**
  * Providers that speak the OpenAI wire format through the OpenAI SDK, with the host their saved configuration calls
- * (the options page stores each provider's base URL when it is saved). Groq, Cerebras, Ollama, Anthropic, Gemini,
- * Vertex and Bedrock use their own SDK clients, which bypass `fetch`, so they are covered by the build test above.
+ * (the options page stores each provider's base URL when it is saved). The others speak their own formats and are
+ * covered in providers-wire.test.ts.
  */
 const OPENAI_COMPATIBLE: [ProviderTypeEnum, string, string, string?][] = [
   [ProviderTypeEnum.OpenAI, 'gpt-5-mini', 'api.openai.com'],
@@ -64,11 +62,8 @@ describe('every provider becomes a chat model', () => {
       const modelName = llmProviderModelNames[type as keyof typeof llmProviderModelNames]?.[0] ?? 'some-model';
       const config = type === ProviderTypeEnum.AzureOpenAI ? { ...dummy(type), baseUrl: 'https://res.openai.azure.com' } : dummy(type);
       const model = createChatModel(config, { provider: type, modelName }) as BaseChatModel;
-      // Bedrock's adapter is stubbed in this file (the AWS SDK does not resolve outside the bundle).
-      if (type !== ProviderTypeEnum.Bedrock) {
-        expect(typeof model.invoke).toBe('function');
-        expect(typeof (model as { bindTools?: unknown }).bindTools).toBe('function');
-      }
+      expect(typeof model.invoke).toBe('function');
+      expect(typeof (model as { bindTools?: unknown }).bindTools).toBe('function');
       expect(model).toBeDefined();
       const caps = getLlmCapabilities(type, modelName);
       expect(typeof caps.nativeTools).toBe('boolean');

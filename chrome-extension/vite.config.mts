@@ -1,4 +1,5 @@
-import { resolve } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { relative, resolve } from 'node:path';
 import { defineConfig, type PluginOption, loadEnv } from "vite";
 import libAssetsPlugin from '@laynezh/vite-plugin-lib-assets';
 import makeManifestPlugin from './utils/plugins/make-manifest-plugin';
@@ -39,6 +40,21 @@ export default defineConfig(({ mode }) => {
     sourcemapIgnoreList: false,
   },
   plugins: [
+    // Tests transform modules for Node, which skips package.json "browser" maps; the AWS SDK's maps swap in its browser
+    // runtime (fetch, no shared config files), so tests follow them as the extension bundle does.
+    ...(process.env.VITEST ? [{
+      name: 'aws-browser-map',
+      enforce: 'pre',
+      resolveId(source: string, importer?: string) {
+        const pkg = importer?.match(/^(.*\/node_modules\/@(?:aws-sdk|smithy)\/[^/]+)\//)?.[1];
+        if (!pkg || !source.startsWith('.')) return null;
+        const browser = JSON.parse(readFileSync(resolve(pkg, 'package.json'), 'utf8')).browser;
+        if (!browser || typeof browser !== 'object') return null;
+        const key = './' + relative(pkg, resolve(importer!, '..', source)).replace(/\.js$/, '');
+        const mapped = browser[key] ?? browser[key + '.js'];
+        return typeof mapped === 'string' ? resolve(pkg, mapped.endsWith('.js') ? mapped : mapped + '.js') : null;
+      },
+    } as PluginOption] : []),
     libAssetsPlugin({
       outputPath: outDir,
     }) as PluginOption,
@@ -80,6 +96,9 @@ export default defineConfig(({ mode }) => {
   // are unit tested here: this is the only package with a test runner.
   test: {
     include: ['src/**/*.test.ts', '../pages/content/src/**/*.test.ts', 'e2e/**/*.test.mjs'],
+    // The AWS SDK's browser build imports without file extensions; Vite resolves those, Node does not, so the Bedrock
+    // adapter is run through Vite exactly as in the bundle.
+    server: { deps: { inline: [/@smithy\//, /@aws-sdk\//, /@aws-crypto\//, /@langchain\/aws/] } },
   },
   };
 });

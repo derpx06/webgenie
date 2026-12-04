@@ -57,18 +57,14 @@ export const llmProviderModelNames = {
     'Llama-4-Maverick-17B-128E-Instruct-FP8',
     'Llama-4-Scout-17B-16E-Instruct-FP8',
   ],
+  // Cross-region (global.) inference profile ids: bedrock-runtime refuses the bare model ids of these models.
   [ProviderTypeEnum.Bedrock]: [
+    'global.anthropic.claude-sonnet-5-5',
+    'global.anthropic.claude-opus-5-5',
+    'global.anthropic.claude-fable-5-2',
     'us.anthropic.claude-sonnet-4-20250514-v1:0',
-    'us.anthropic.claude-3-5-sonnet-20240620-v1:0',
-    'us.anthropic.claude-3-5-haiku-20241022-v1:0',
-    'anthropic.claude-3-haiku-20240307-v1:0',
-    'anthropic.claude-3-sonnet-20240229-v1:0',
-    'anthropic.claude-3-opus-20240229-v1:0',
-    'amazon.titan-text-express-v1',
-    'meta.llama3-8b-instruct-v1:0',
-    'meta.llama3-70b-instruct-v1:0',
   ],
-  [ProviderTypeEnum.VertexAI]: ['gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-pro-preview'],
+  [ProviderTypeEnum.VertexAI]: ['gemini-3.8-flash', 'gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-pro-preview'],
   // Custom OpenAI providers don't have predefined models as they are user-defined
 };
 

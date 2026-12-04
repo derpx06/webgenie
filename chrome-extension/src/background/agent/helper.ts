@@ -4,6 +4,7 @@ import {
   ProviderTypeEnum,
   type GeneralSettingsConfig,
   geminiThinkingBudget,
+  isEffortClaude,
   getLlmCapabilities,
   isOpenAIReasoningModel,
 } from '@extension/storage';
@@ -39,6 +40,26 @@ function googleLimits(modelConfig: ModelConfig): { maxOutputTokens: number; maxR
   }
   const budget = geminiThinkingBudget(modelConfig.reasoningEffort, modelConfig.modelName);
   return { maxOutputTokens: maxTokens + budget, maxReasoningTokens: budget };
+}
+
+/** The effort level for a Claude model steered by effort (minimal has no equivalent there, so it maps to low). */
+const anthropicEffort = (effort: ModelConfig['reasoningEffort']) => (effort === 'minimal' ? 'low' : effort) ?? 'medium';
+/** Output room for an effort-steered Claude model: its thinking counts against max_tokens, before the answer. */
+const EFFORT_CLAUDE_MAX_TOKENS = 16_000;
+
+/**
+ * ChatAnthropic always sends temperature, top_k, top_p and `thinking: disabled`, and maps a forced tool choice to
+ * `any`. Claude 5 and later answer each of those with a 400, so for them only what they accept is sent: thinking stays
+ * at the model's default (adaptive), steered by `output_config.effort`, and the tool choice is `auto`.
+ */
+class ChatAnthropicEffort extends ChatAnthropic {
+  override invocationParams(options?: this['ParsedCallOptions']) {
+    const params = { ...super.invocationParams(options) } as Record<string, unknown>;
+    for (const field of ['temperature', 'top_k', 'top_p', 'thinking']) delete params[field];
+    const choice = params.tool_choice as { type?: string } | undefined;
+    if (choice && choice.type !== 'auto' && choice.type !== 'none') params.tool_choice = { type: 'auto' };
+    return params as ReturnType<ChatAnthropic['invocationParams']>;
+  }
 }
 
 type ChatLlamaConstructorArgs = ConstructorParameters<typeof ChatOpenAI>[0];
@@ -347,6 +368,13 @@ export function createChatModel(
           ? { invocationKwargs: { cache_control: { type: 'ephemeral' } } }
           : {}),
       };
+      if (isEffortClaude(modelConfig.modelName)) {
+        return new ChatAnthropicEffort({
+          ...args,
+          maxTokens: EFFORT_CLAUDE_MAX_TOKENS,
+          invocationKwargs: { ...args.invocationKwargs, output_config: { effort: anthropicEffort(modelConfig.reasoningEffort) } },
+        });
+      }
       return new ChatAnthropic(args);
     }
     case ProviderTypeEnum.DeepSeek: {
@@ -527,6 +555,16 @@ export function createChatModel(
         maxRetries: 0,
         callbacks,
       };
+      if (isEffortClaude(modelConfig.modelName)) {
+        // Claude 5 and later on Bedrock refuse sampling parameters too; effort goes through the model's own fields.
+        return new ChatBedrockConverse({
+          ...args,
+          temperature: undefined,
+          topP: undefined,
+          maxTokens: EFFORT_CLAUDE_MAX_TOKENS,
+          additionalModelRequestFields: { output_config: { effort: anthropicEffort(modelConfig.reasoningEffort) } },
+        }) as unknown as BaseChatModel;
+      }
       return new ChatBedrockConverse(args) as unknown as BaseChatModel;
     }
     default: {

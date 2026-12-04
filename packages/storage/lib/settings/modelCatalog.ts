@@ -6,8 +6,8 @@ import { ProviderTypeEnum } from './types';
  * as providers retired models (gemini-2.5-flash and gemini-3-pro-preview began answering 404), so the options page
  * refreshes each provider's list from here and keeps the built-in one only as a fallback.
  *
- * Returns null when the provider has no list endpoint (Azure, Bedrock, Vertex: deployments and regions are the user's
- * own) or the request fails; the caller then keeps what it has.
+ * Returns null when the provider has no list endpoint the key can read (Azure deployments are the user's own; Bedrock's
+ * list needs a separately signed control-plane call) or the request fails; the caller then keeps what it has.
  */
 export async function fetchProviderModels(
   providerType: ProviderTypeEnum | undefined,
@@ -28,6 +28,26 @@ export async function fetchProviderModels(
           const body = await getJson(url, { 'x-goog-api-key': key }, signal);
           for (const model of (body.models ?? []) as { name?: string; supportedGenerationMethods?: string[] }[]) {
             if (model.name && model.supportedGenerationMethods?.includes('generateContent')) names.push(model.name.replace(/^models\//, ''));
+          }
+          pageToken = String(body.nextPageToken ?? '');
+        } while (pageToken);
+        return chatModels(names);
+      }
+      case ProviderTypeEnum.VertexAI: {
+        if (!key) return null;
+        // Google's publisher models, readable with an OAuth token (billed to the project in the base URL) or an API key.
+        const project = config.baseUrl?.match(/projects\/([^/]+)/)?.[1];
+        const headers: Record<string, string> = key.startsWith('ya29.')
+          ? { Authorization: `Bearer ${key}`, ...(project ? { 'x-goog-user-project': project } : {}) }
+          : { 'x-goog-api-key': key };
+        const names: string[] = [];
+        let pageToken = '';
+        do {
+          const url = `https://aiplatform.googleapis.com/v1beta1/publishers/google/models?pageSize=300${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ''}`;
+          const body = await getJson(url, headers, signal);
+          for (const model of (body.publisherModels ?? []) as { name?: string }[]) {
+            const name = model.name?.split('/').pop() ?? '';
+            if (name.startsWith('gemini-')) names.push(name);
           }
           pageToken = String(body.nextPageToken ?? '');
         } while (pageToken);
@@ -80,7 +100,7 @@ async function getJson(url: string, headers: Record<string, string>, signal?: Ab
 const ids = (body: Record<string, unknown>) => ((body.data ?? []) as { id?: string }[]).map(model => model.id ?? '');
 
 /** Models that are not chat models: embeddings, speech, images, moderation, search and legacy completions. */
-const NOT_CHAT = /(embed|tts|whisper|transcribe|audio|realtime|speech|image|imagen|dall-e|veo|moderation|guard|search|davinci|babbage|instruct$|aqa|vision-preview|-live|:batch$)/i;
+const NOT_CHAT = /(embed|tts|whisper|transcribe|audio|realtime|speech|image|imagen|dall-e|veo|moderation|guard|search|davinci|babbage|instruct$|aqa|vision-preview|-live|live-|nano-banana|:batch$)/i;
 
 /** Chat models only, each once, newest-looking first (higher version numbers sort first). */
 export function chatModels(names: string[]): string[] | null {

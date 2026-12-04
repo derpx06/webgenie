@@ -19,6 +19,24 @@ describe('the live model list', () => {
     expect(String(fetch.mock.calls[1][0])).toContain('pageToken=p2');
   });
 
+  it('reads Vertex publisher models with an OAuth token billed to the configured project, keeping chat models', async () => {
+    const fetch = reply({
+      publisherModels: [
+        { name: 'publishers/google/models/gemini-3.8-flash' },
+        { name: 'publishers/google/models/gemini-3.8-flash-tts' },
+        { name: 'publishers/google/models/gemini-nano-banana-2.1' },
+        { name: 'publishers/google/models/gemini-live-2.5-flash-native-audio' },
+        { name: 'publishers/google/models/imagen-4' },
+        { name: 'publishers/google/models/gemini-3.5-flash-lite' },
+      ],
+    });
+    vi.stubGlobal('fetch', fetch);
+    const config = { apiKey: 'ya29.t', baseUrl: 'https://aiplatform.googleapis.com/v1/projects/p1/locations/global' };
+    expect(await fetchProviderModels(ProviderTypeEnum.VertexAI, config)).toEqual(['gemini-3.8-flash', 'gemini-3.5-flash-lite']);
+    const headers = (fetch.mock.calls[0] as unknown as [string, { headers: Record<string, string> }])[1].headers;
+    expect(headers).toMatchObject({ Authorization: 'Bearer ya29.t', 'x-goog-user-project': 'p1' });
+  });
+
   it('reads OpenAI-style lists, dropping models that are not for chat', async () => {
     vi.stubGlobal('fetch', reply({ data: [{ id: 'gpt-5.1' }, { id: 'text-embedding-3-large' }, { id: 'whisper-1' }, { id: 'gpt-5-mini' }] }));
     expect(await fetchProviderModels(ProviderTypeEnum.OpenAI, { apiKey: 'k' })).toEqual(['gpt-5.1', 'gpt-5-mini']);
