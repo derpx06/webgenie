@@ -1,0 +1,196 @@
+<section class="h-hero" aria-labelledby="top">
+  <div class="h-wrap">
+    <div class="h-hero-copy">
+      <a class="badge" href="changelog.html"><b>New</b>Version {{VERSION}} is here</a>
+      <h1 id="top">Hand off the clicking.<br>Keep the decisions.</h1>
+      <p class="h-lede">WebGenie is a side panel for Chrome that opens sites, reads pages, fills in forms and brings back what it found, while you watch. It uses your own AI key. There is no WebGenie server.</p>
+      <p class="h-actions">
+        <a class="btn btn-primary btn-lg" href="#install">Install WebGenie</a>
+        <a class="btn btn-lg" href="guide.html">Read the guide</a>
+      </p>
+      <p class="h-fine"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="9" r="7.2"/><path d="M5.8 9.2l2.2 2.2 4.2-4.6"/></svg>Free and open source. Chrome, Edge and other Chromium browsers, version 120 or later.</p>
+    </div>
+    <div class="hero-visual">
+      <figure class="stage" id="demo">
+        <div class="browser">
+          <div class="browser-bar"><span></span><span></span><span></span><em>books.toscrape.com</em></div>
+          <video autoplay muted loop playsinline preload="metadata" width="1280" height="660" poster="assets/hero-poster.jpg" aria-label="WebGenie opening the Travel category on a bookshop site, finding the cheapest book and answering with its price and the page it came from">
+            <source src="assets/hero.webm" type="video/webm">
+            <source src="assets/hero.mp4" type="video/mp4">
+          </video>
+        </div>
+        <figcaption>A real run, not a mock-up: the extension, a live model and books.toscrape.com, in real time.</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<section class="h-sec h-alt h-story" aria-labelledby="how">
+  <div class="h-wrap">
+    <h2 id="how" class="h-h2">How a task goes</h2>
+    <nav class="tabs" aria-label="Steps">
+      <a href="#b0" class="on">Ask</a><a href="#b1">Watch</a><a href="#b2">Decide</a><a href="#b3">Check</a>
+    </nav>
+    <div class="story">
+      <ol class="beats">
+        <li class="beat" id="b0" data-i="0">
+          <h3>You say what you want</h3>
+          <p>In plain words: compare two prices, fill in a form, summarise a page, find something across a few sites.</p>
+        </li>
+        <li class="beat" id="b1" data-i="1">
+          <h3>It works while you watch</h3>
+          <p>Each step shows in the panel and on the page. You can pause, stop, or type a note to change course at any time.</p>
+        </li>
+        <li class="beat" id="b2" data-i="2">
+          <h3>It asks when it is your call</h3>
+          <p>Which colour, which plan, whether to subscribe. Small things it can undo, it decides and tells you.</p>
+        </li>
+        <li class="beat" id="b3" data-i="3">
+          <h3>You get the answer, with sources</h3>
+          <p>What it found, and the pages it found it on, so you can check.</p>
+        </li>
+      </ol>
+      <div class="story-stage" aria-hidden="true">
+        <div class="phone">
+          <picture class="shotp on" data-i="0"><source srcset="assets/panel-dark-empty.webp" media="(prefers-color-scheme: dark)"><img src="assets/panel-light-empty.webp" alt="" width="320" height="625"></picture>
+          <picture class="shotp" data-i="1"><source srcset="assets/panel-dark-working.webp" media="(prefers-color-scheme: dark)"><img src="assets/panel-light-working.webp" alt="" width="320" height="625" loading="lazy"></picture>
+          <picture class="shotp" data-i="2"><source srcset="assets/panel-dark-question.webp" media="(prefers-color-scheme: dark)"><img src="assets/panel-light-question.webp" alt="" width="320" height="625" loading="lazy"></picture>
+          <picture class="shotp" data-i="3"><source srcset="assets/panel-dark-answer.webp" media="(prefers-color-scheme: dark)"><img src="assets/panel-light-answer.webp" alt="" width="320" height="625" loading="lazy"></picture>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="h-sec" aria-labelledby="modes">
+  <div class="h-wrap">
+    <h2 id="modes" class="h-h2">Four ways to work</h2>
+    <div class="bento">
+      <article class="tile tile-research">
+        <h3>Research</h3>
+        <p>Shows you its questions first, which you can edit, then reads several sources and writes a report that cites them.</p>
+        <picture class="tile-shot"><source srcset="assets/panel-dark-research.webp" media="(prefers-color-scheme: dark)"><img src="assets/panel-light-research.webp" alt="An editable research plan with four questions and a choice of depth" loading="lazy" width="320" height="346"></picture>
+      </article>
+      <article class="tile">
+        <h3>Auto</h3>
+        <p>Picks one of the other three for each task. The default for new chats.</p>
+        <p class="chips" aria-hidden="true"><span>Normal</span><span>Parallel</span><span>Research</span></p>
+      </article>
+      <article class="tile">
+        <h3>Normal</h3>
+        <p>One tab, one step at a time. Best for forms, shops and anything in order.</p>
+        <p class="bars one" aria-hidden="true"><i></i></p>
+      </article>
+      <article class="tile">
+        <h3>Parallel</h3>
+        <p>Splits a task into independent parts and works on them in separate tabs at once.</p>
+        <p class="bars three" aria-hidden="true"><i></i><i></i><i></i></p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="h-sec" aria-labelledby="limits">
+  <div class="h-wrap">
+    <h2 id="limits" class="h-h2">Where it stops</h2>
+    <p class="h-sub">It takes the task as far as the checkout or sign-up page and hands the browser back to you.</p>
+    <div class="ledger">
+      <div class="col never">
+        <h3>It never</h3>
+        <ul>
+          <li>places an order or makes a payment;</li>
+          <li>creates an account;</li>
+          <li>types card, security-code or bank details, even ones you give it.</li>
+        </ul>
+      </div>
+      <div class="col asks">
+        <h3>It asks first</h3>
+        <ul>
+          <li>before it changes an account, for example subscribing;</li>
+          <li>before it sends an email address or number from your task to a site;</li>
+          <li>for logins, CAPTCHAs and anything only you know.</li>
+        </ul>
+        <p>Passwords you give it go into the password field on that site and are never shown to the AI model.</p>
+      </div>
+      <div class="col yours">
+        <h3>You stay responsible</h3>
+        <p>AI models make mistakes, and web pages can try to mislead them. Watch what it does, check its answers, and use a separate browser profile for sensitive accounts.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="h-sec h-alt" aria-labelledby="yours">
+  <div class="h-wrap">
+    <h2 id="yours" class="h-h2">Your key, your browser</h2>
+    <div class="route" aria-label="Your task goes from your browser to the AI provider you choose. It never goes through a WebGenie server.">
+      <div class="node"><b>Your browser</b><span>WebGenie and your own key</span></div>
+      <div class="wire"><i></i></div>
+      <div class="node"><b>Your AI provider</b><span>Whichever you choose</span></div>
+      <div class="ghost"><b>WebGenie server</b><span>None. Nothing is sent to us, because there is no us to send it to.</span></div>
+    </div>
+    <div class="provs" aria-label="Supported providers">
+      <div class="prow"><div><span>Google Gemini</span><span>Vertex AI</span><span>OpenAI</span><span>Anthropic</span><span>Azure OpenAI</span><span>AWS Bedrock</span><span>DeepSeek</span><span>Grok</span><span>Groq</span><span>Cerebras</span><span>OpenRouter</span><span>Ollama</span><span>Any OpenAI-compatible endpoint</span></div><div aria-hidden="true"><span>Google Gemini</span><span>Vertex AI</span><span>OpenAI</span><span>Anthropic</span><span>Azure OpenAI</span><span>AWS Bedrock</span><span>DeepSeek</span><span>Grok</span><span>Groq</span><span>Cerebras</span><span>OpenRouter</span><span>Ollama</span><span>Any OpenAI-compatible endpoint</span></div></div>
+    </div>
+    <div class="h-two">
+      <div>
+        <p>WebGenie runs inside the extension. The page it is working on and your task go only to the AI provider you choose, with your own key.</p>
+        <p>If it searches the web, the search words go to the search engine. Usage reports are off unless you turn them on.</p>
+        <p><a href="privacy.html">Read the privacy policy</a></p>
+      </div>
+      <picture class="shot-wide">
+        
+        <source srcset="assets/options-dark.webp" media="(prefers-color-scheme: dark)"><img src="assets/options-light.webp" alt="The General settings: how much it asks, how long it keeps going, what happens to tabs" loading="lazy" width="1400" height="941">
+      </picture>
+    </div>
+  </div>
+</section>
+
+<section class="h-sec h-install" id="install" aria-labelledby="inst">
+  <div class="h-wrap">
+    <div class="cta">
+      <h2 id="inst" class="h-h2">Put it in your browser</h2>
+      <div class="h-two">
+        <div>
+          <h3>From the Chrome Web Store</h3>
+          <p>The store listing is on its way. Until it is live, install from GitHub.</p>
+        </div>
+        <div>
+          <h3>From GitHub</h3>
+          <ol class="plain">
+            <li>Get the extension folder: download the zip attached to the latest <a href="{{REPO}}/releases">release</a> and unzip it, or build it from source (<code>pnpm install</code>, then <code>pnpm build</code>, which makes <code>dist/</code>).</li>
+            <li>Open <code>chrome://extensions</code> and turn on <b>Developer mode</b>.</li>
+            <li>Click <b>Load unpacked</b> and pick the unzipped folder.</li>
+            <li>Open the WebGenie side panel, read the notice, and add your AI key.</li>
+          </ol>
+          <p><a href="guide.html#install">More in the guide</a></p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+(() => {
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // Story: the panel on the right follows the step on the left.
+  const beats = [...document.querySelectorAll('.beat')];
+  const shots = [...document.querySelectorAll('.shotp')];
+  const tabs = [...document.querySelectorAll('.tabs a')];
+  const show = i => {
+    tabs.forEach((t, n) => t.classList.toggle('on', n === i));
+    shots.forEach((s, n) => s.classList.toggle('on', n === i));
+  };
+  show(0);
+  const io = new IntersectionObserver(es => es.forEach(e => e.isIntersecting && show(+e.target.dataset.i)), { rootMargin: '-45% 0px -45% 0px' });
+  beats.forEach(b => io.observe(b));
+
+  // Hero footage: plays while it is on screen; with reduced motion it stays on its first frame with controls.
+  const v = document.querySelector('#demo video');
+  if (v) {
+    if (reduce) { v.removeAttribute('autoplay'); v.pause(); v.controls = true; }
+    else new IntersectionObserver(es => (es[0].isIntersecting ? v.play().catch(() => {}) : v.pause()), { threshold: 0.2 }).observe(v);
+  }
+})();
+</script>

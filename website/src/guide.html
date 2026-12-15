@@ -1,0 +1,125 @@
+<div class="guide">
+  <nav class="toc" aria-label="On this page">
+    <p class="toc-title">On this page</p>
+    <a href="#install">Install</a>
+    <a href="#key">Add your AI key</a>
+    <a href="#first-task">Your first task</a>
+    <a href="#while">While it works</a>
+    <a href="#modes">Modes</a>
+    <a href="#tabs">Tabs after a task</a>
+    <a href="#settings">Settings</a>
+    <a href="#trouble">When something goes wrong</a>
+    <a href="#faq">Questions</a>
+  </nav>
+
+  <article class="prose">
+    <h1>Guide</h1>
+    <p class="lede">Everything you need to go from installing WebGenie to handing it real tasks. It takes about five minutes.</p>
+
+    <h2 id="install">Install</h2>
+    <p>WebGenie works in Chrome, Edge and other Chromium browsers, version 120 or later.</p>
+    <ol>
+      <li>Get the extension folder, one of two ways:
+        <ul>
+          <li>download the zip attached to the latest <a href="{{REPO}}/releases">GitHub release</a> and unzip it;</li>
+          <li>or build it: clone the <a href="{{REPO}}">repository</a>, then run <code>pnpm install</code> and <code>pnpm build</code> (Node 22.12 or later). The folder is <code>dist/</code>.</li>
+        </ul>
+        Once the Chrome Web Store listing is live, install from there instead.</li>
+      <li>Open <code>chrome://extensions</code> and turn on <b>Developer mode</b>, top right.</li>
+      <li>Click <b>Load unpacked</b> and choose the unzipped folder.</li>
+      <li>Pin WebGenie from the puzzle-piece menu, then click its icon to open the side panel.</li>
+    </ol>
+    <p>The first time, the panel shows a short notice: what WebGenie does, what it sends and to whom, and what it will never do. It will not start a task until you have read and accepted it.</p>
+
+    <h2 id="key">Add your AI key</h2>
+    <p>WebGenie uses an AI model you choose, with your own key. Open <b>Settings → Models</b>, click <b>Connect a service</b>, pick one and paste the key. Keys stay in this browser and go only to the service they belong to.</p>
+    <ul>
+      <li><b>Google Gemini:</b> a key from Google AI Studio. A good default, with a free tier.</li>
+      <li><b>OpenAI</b>, <b>Anthropic</b>, <b>DeepSeek</b>, <b>Grok</b>, <b>Groq</b>, <b>Cerebras</b>, <b>OpenRouter</b>: a key from that service's dashboard.</li>
+      <li><b>Vertex AI</b>, <b>Azure OpenAI</b>, <b>AWS Bedrock</b>: the project, endpoint or region details the form asks for, as well as the key.</li>
+      <li><b>Ollama</b> (models on your own computer): start Ollama with <code>OLLAMA_ORIGINS=chrome-extension://*</code> so the extension is allowed to reach it.</li>
+      <li><b>Anything OpenAI-compatible</b>: the base URL and key.</li>
+    </ul>
+    <p>Saving a key gives both jobs a model. Under <b>Who does what</b> you can pick different ones: the <i>planner</i> decides what to do next, the <i>navigator</i> acts on the page. A faster model is fine for acting; planning gains most from a stronger one.</p>
+
+    <h2 id="first-task">Your first task</h2>
+    <p>Type what you want in the box and press Enter. Say it the way you would to a person:</p>
+    <ul>
+      <li>“Summarise this page in five points.”</li>
+      <li>“Compare the price of the Kindle Paperwhite on Amazon and Best Buy.”</li>
+      <li>“Fill in this form with my name and work email, but don't send it.”</li>
+      <li>“Find three well-reviewed Italian restaurants near the station that are open on Sunday.”</li>
+    </ul>
+    <p>It works on the tab you are on or opens tabs of its own, and it puts the tabs it uses in a coloured group named after the task.</p>
+
+    <h2 id="while">While it works</h2>
+    <ul>
+      <li><b>Watch:</b> each step is listed in the panel, and on the page a cursor shows where it is about to click or type. <b>What WebGenie sees</b> shows the page as it reads it.</li>
+      <li><b>Change course:</b> type a note and send it, for example “only direct flights”. The task carries on with it.</li>
+      <li><b>Pause or stop</b> with the buttons by the box. A paused task can be resumed.</li>
+      <li><b>Answer questions:</b> when something is your call it asks in the panel, often with choices to pick from. If you are away, it saves the task after the wait you set and you can answer later.</li>
+      <li><b>Closing the panel or the browser</b> pauses the task. Open the panel again to resume it or discard it.</li>
+    </ul>
+
+    <h2 id="modes">Modes</h2>
+    <p>Pick a mode from the menu next to the WebGenie name. New chats start in the mode set under <b>Settings → Appearance</b>.</p>
+    <ul>
+      <li><b>Auto</b> picks one of the others for each task.</li>
+      <li><b>Normal</b> works in one tab, one step at a time. Best for forms, shops and anything that has to happen in order.</li>
+      <li><b>Parallel</b> splits a task into independent parts and works on them in separate tabs at once. Each part uses your key at the same time, so it is faster and uses your quota faster.</li>
+      <li><b>Research</b> first shows the questions it plans to answer. Edit, add or remove them, pick a depth (Quick, Standard or Deep), and start. It reads several sources and writes a report that cites only pages it actually read.</li>
+    </ul>
+
+    <h2 id="tabs">Tabs after a task</h2>
+    <p>Tabs you had open before a task are never closed. What happens to the tabs the agent opened is set under <b>Settings → General → When a task ends</b>:</p>
+    <ul>
+      <li><b>Tidy up</b> (the default): close the tabs the agent opened, keep the tab with the result, and remove the group.</li>
+      <li><b>Save to bookmarks:</b> save the pages in a bookmarks folder named after the task, then tidy up. Chrome asks for bookmarks access the first time you choose it.</li>
+      <li><b>Ungroup only:</b> leave every tab open and remove the group.</li>
+      <li><b>Keep the group:</b> leave the tabs in a grey, collapsed group.</li>
+    </ul>
+
+    <h2 id="settings">Settings</h2>
+    <p>Open Settings from the gear in the panel. Press <kbd>/</kbd> or <kbd>Ctrl</kbd>+<kbd>K</kbd> and type to <b>find a setting</b>; it takes you straight to it.</p>
+    <h3 id="settings-models">Models</h3>
+    <p>Your AI services and keys, which model plans and which acts, and voice input.</p>
+    <h3 id="settings-general">General</h3>
+    <ul>
+      <li><b>When several choices fit:</b> Ask me more, Balanced (the default) or Ask me less. Orders, payments, accounts and card details are left to you at every level.</li>
+      <li><b>How long it waits for your answer:</b> 5, 10, 30 or 60 minutes.</li>
+      <li><b>How long it keeps going:</b> Short (25 steps), Normal (50) or Long (100).</li>
+      <li><b>Your tabs:</b> group the agent's tabs, and what happens to them when a task ends.</li>
+      <li><b>Several parts at once:</b> how many parts Auto and Parallel may run together, one to five.</li>
+      <li><b>Web search:</b> the built-in search (no key needed), your browser's search engine, or a search service with your own key.</li>
+      <li><b>Site memory:</b> what it remembers between tasks (the route it took, never what you typed), and a button to forget it.</li>
+    </ul>
+    <h3 id="settings-appearance">Appearance</h3>
+    <p>Five colour themes, light, dark or match system, three text sizes, animations, the mode new chats start in, and whether to show WebGenie on the page while it works.</p>
+    <h3 id="settings-sites">Sites it can use</h3>
+    <p>Allow or block sites by pattern, for example <code>*.bank.example</code>. Checked on every page it opens.</p>
+    <h3 id="settings-advanced">Advanced</h3>
+    <p>Most people never need these. <b>Fine-tuning</b> holds the exact step limit, actions per step, retries, re-planning, waits and screenshots, with <b>Reset to defaults</b>. <b>Extra tools</b> lets the agent use your browser's own data (bookmarks, history, downloads, tab groups) and power tools; Chrome asks for access when you turn them on. There are also usage reports and developer options.</p>
+
+    <h2 id="trouble">When something goes wrong</h2>
+    <ul>
+      <li><b>“Rate limit” or it pauses on its own:</b> your AI service is limiting requests. WebGenie waits and retries, and pauses the task if the limit lasts. Resume it later, or use a plan with a higher limit.</li>
+      <li><b>“Access denied” with Ollama:</b> start Ollama with <code>OLLAMA_ORIGINS=chrome-extension://*</code>.</li>
+      <li><b>It stopped before finishing:</b> it ran out of steps. Choose <b>Long</b> under General → How long it keeps going, or split the task.</li>
+      <li><b>It got something wrong:</b> type a correction in the box; it carries on from where it is.</li>
+      <li><b>A site needs you to sign in:</b> it asks you to sign in yourself, then carries on.</li>
+    </ul>
+    <p>Still stuck? <a href="{{REPO}}/issues/new">Report a problem on GitHub</a>.</p>
+
+    <h2 id="faq">Questions</h2>
+    <h3 id="faq-cost">What does it cost?</h3>
+    <p>WebGenie is free. Your AI service charges for what the model reads and writes, at its usual rates. On a fast model a short task usually costs a few cents or less; research and long tasks read more pages and cost more.</p>
+    <h3 id="faq-data">Does WebGenie see my data?</h3>
+    <p>No. There is no WebGenie server. The page it is working on and your task go to the AI service you chose, with your key. The <a href="privacy.html">privacy policy</a> lists everything that is stored and sent.</p>
+    <h3 id="faq-buy">Can it buy things for me?</h3>
+    <p>No. It can get the right items into the cart and open the checkout, then it hands the browser back to you.</p>
+    <h3 id="faq-passwords">What about passwords?</h3>
+    <p>If it needs one, it asks you. What you type is filled into the password field on that site and is never shown to the AI model.</p>
+    <h3 id="faq-browsers">Which browsers does it work in?</h3>
+    <p>Chrome, Edge, Brave, Opera and other Chromium browsers, version 120 or later. Not Firefox or Safari.</p>
+  </article>
+</div>
