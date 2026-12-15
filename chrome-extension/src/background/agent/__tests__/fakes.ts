@@ -504,7 +504,9 @@ export function createHarness(options: HarnessOptions = {}) {
     options.taskId ?? 'task-1',
     browser.asBrowserContext(),
     llm.asChatModel(),
-    options.extraArgs,
+    // Personal memory makes one more model call after a task, and Thorough sends back answers from few pages: scripted runs
+    // leave both off unless a test asks for them.
+    { ...options.extraArgs, agentOptions: { personalMemory: false, thoroughness: 'quick', ...options.extraArgs?.agentOptions } },
   );
   executor.getContext().checkpointStore = new TaskCheckpointStore(storage);
   const events: AgentEvent[] = [];

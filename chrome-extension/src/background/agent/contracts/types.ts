@@ -42,9 +42,22 @@ export interface NextStepContract {
   createdAt: number;
 }
 
+/** What the user asked for, written once from their words and kept for the whole task. */
+export interface TaskBrief {
+  goal: string;
+  deliverable: string;
+  targets: string[];
+  constraints: string[];
+}
+
 export interface PlannerLLMOutput {
   done: boolean;
+  brief?: TaskBrief;
+  /** The next 2-4 concrete steps, current as of this plan. */
+  plan_outline?: string[];
   final_answer?: string;
+  /** With done: up to 3 next requests the user may send, shown as buttons under the answer. */
+  follow_ups?: string[];
   macro_objective: MacroObjective;
   next_goal: string;
   matching_items?: string[];

@@ -86,6 +86,20 @@ and a cheaper agent that solves fewer tasks is a worse agent, not a better one.
 is how a silent regression gets baked in — this project has already had two harness bugs
 misread as agent regressions.
 
+## D6 — Personal memory from the user's own words; sending is the user's yes
+
+**Date:** 2026-12-05
+**Decision:** WebGenie keeps short facts about the user across chats (on by default, learned silently, each visible and
+deletable in Settings, with a "Remembered · Undo" line under the answer). A fact is stored only when its words come from
+the user's own messages, never from page content, and never when it is a secret (password, code, card, bank or ID number).
+Separately, sending a message or email to someone is a system-gated commit: only an explicit yes sends.
+
+**Rejected:** a fact store fed from pages (a page could plant "memories"); asking before every memory (noise the user
+declined); letting a request that names "send" authorise it (a live run sent mail on "format the email").
+
+**Consequences:** `agent/memory/global/personal.ts` (`rejectFact` is the trust boundary), the `remember` tool and a page-blind
+end-of-task extraction; `COMMIT_LABEL` includes send wording, and `asksToConfirmFirst` overrides the named-by-user shortcut.
+
 ## D5 — The harness is model- and provider-agnostic
 
 **Date:** 2026-09-19

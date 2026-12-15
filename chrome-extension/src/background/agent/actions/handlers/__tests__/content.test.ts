@@ -517,4 +517,37 @@ describe('ContentHandler save_findings', () => {
 
     expect(context.findings).toEqual(['Book A: $10']);
   });
+
+  it('checks a quote against the whole page before refusing it, and still refuses one the page does not have', async () => {
+    const article = `# Fahrenheit\n\n${'Intro text. '.repeat(500)}\n\nthe boiling point of water was defined to be 212\u00a0°F, both at sea level`;
+    const page = { url: () => 'https://example.test/f', readPageMarkdown: vi.fn(async () => article) };
+    // Only the top of the page has been seen so far.
+    const { handler, context } = handlerFor(page, { assertions: [], promptState: { url: 'https://example.test/f', elementTree: null, visibleText: 'Fahrenheit Intro text.' } });
+
+    const saved = await handler.handleSaveFindings({ text: 'Water boils at 212 °F', quote: 'the boiling point of water was defined to be 212 °F' });
+    expect(saved.error).toBeFalsy();
+    expect(page.readPageMarkdown).toHaveBeenCalledWith('full');
+    expect(context.findings).toHaveLength(1);
+
+    const refused = await handler.handleSaveFindings({ text: 'Water boils at 90 °F', quote: 'water boils at 90 °F under any pressure' });
+    expect(refused.error).toContain('the quote is not on the current page');
+
+    // Quoting a search snippet before any page is open says what to do instead.
+    const blank = handlerFor({ url: () => 'about:blank', readPageMarkdown: vi.fn(async () => '') }, { assertions: [], promptState: { url: 'about:blank', elementTree: null, visibleText: '' } });
+    const early = await blank.handler.handleSaveFindings({ text: 'x', quote: 'water boils at 100 °C at sea level' });
+    expect(early.error).toContain('Open the result with go_to_url');
+  });
+});
+
+describe('unescapeNewlines', () => {
+  it('turns a twice-escaped line break into a real one, and leaves real text alone', async () => {
+    const { unescapeNewlines } = await import('../base');
+    expect(unescapeNewlines('Dear Team,\\n\\nThanks')).toBe('Dear Team,\n\nThanks');
+    expect(unescapeNewlines('line one\nC:\\new')).toBe('line one\nC:\\new');
+    expect(unescapeNewlines('plain')).toBe('plain');
+    expect(unescapeNewlines('C:\\new\\temp.txt')).toBe('C:\\new\\temp.txt');
+    expect(unescapeNewlines('printf("\\n")')).toBe('printf("\\n")');
+    expect(unescapeNewlines('a\\tb')).toBe('a\\tb');
+    expect(unescapeNewlines('Hi,\\nI am Manas.\\n\\nBest,\\nManas')).toBe('Hi,\nI am Manas.\n\nBest,\nManas');
+  });
 });

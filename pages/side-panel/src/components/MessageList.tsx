@@ -187,7 +187,13 @@ export default memo(function MessageList({
 
             {resultBlocks.map((block, bIdx) =>
               block.actor === Actors.SYSTEM ? (
-                <AnswerRow key={bIdx} messages={block.messages} />
+                <AnswerRow
+                  key={bIdx}
+                  messages={block.messages}
+                  since={cycle.userMessage?.timestamp}
+                  until={cycles[cIdx + 1]?.userMessage?.timestamp}
+                  onFollowUp={isLastCycle && !isTaskRunning ? onOptionSelect : undefined}
+                />
               ) : (
                 <HITLBlock
                   key={bIdx}

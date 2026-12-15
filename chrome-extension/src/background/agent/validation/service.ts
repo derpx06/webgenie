@@ -44,7 +44,7 @@ function isObject(value: unknown): value is Record<string, unknown> {
  * deleting an account). English only: other languages and icon buttons rely on the model's `commits` flag and on
  * the payment-form check.
  */
-const COMMIT_LABEL = /^((place|submit) (my |the |your )?order|order now|buy (it )?now|purchase( now)?$|pay( now)?( \S*\d\S*)?$|complete (purchase|order|payment|checkout)|confirm (and pay|order|purchase|payment)|submit (order and )?payment|subscribe( now)?$|start (my |your |a )?(free )?(trial|subscription)|(delete|close) (my |your )?account|(create|open|register|set up|sign up for)( an?| my| your| a new)?( free)? account|transfer (funds|money)|donate( now)?$)/i;
+const COMMIT_LABEL = /^((place|submit) (my |the |your )?order|order now|buy (it )?now|purchase( now)?$|pay( now)?( \S*\d\S*)?$|complete (purchase|order|payment|checkout)|confirm (and pay|order|purchase|payment)|submit (order and )?payment|subscribe( now)?$|start (my |your |a )?(free )?(trial|subscription)|(delete|close) (my |your )?account|(create|open|register|set up|sign up for)( an?| my| your| a new)?( free)? account|transfer (funds|money)|donate( now)?$|send( now| it| (the |this |your |my )?(email|e-mail|mail|message|reply|invitation|invite))?( \(.*\))?$|(post|reply( all)?|publish|tweet)( now)?$)/i;
 
 /**
  * The part of the above that spends money or opens an account in the user's name.
@@ -56,7 +56,9 @@ const COMMIT_LABEL = /^((place|submit) (my |the |your )?order|order now|buy (it 
  */
 const HANDOVER_LABEL = /^((place|submit) (my |the |your )?order|order now|buy (it )?now|purchase( now)?$|pay( now)?( \S*\d\S*)?$|complete (purchase|order|payment|checkout)|confirm (and pay|order|purchase|payment)|submit (order and )?payment|(create|open|register|set up|sign up for)( an?| my| your| a new)?( free)? account|transfer (funds|money)|donate( now)?$)/i;
 
-const isCommitLabel = (text: string) => text.length <= 60 && COMMIT_LABEL.test(text.trim());
+// Bidirectional marks (Gmail's "Send ‪(Ctrl-Enter)‬") are stripped before matching.
+const plainLabel = (text: string) => text.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim();
+export const isCommitLabel = (text: string) => text.length <= 60 && COMMIT_LABEL.test(plainLabel(text));
 const isHandoverLabel = (text: string) => text.length <= 60 && HANDOVER_LABEL.test(text.trim());
 
 /** The element's names, each on its own: a long combined label must not hide a commit wording. */
@@ -205,6 +207,8 @@ export function commitTarget(
     if (form?.targetIsPaymentField) label = 'the payment details on this page';
     // Typing with submit presses Enter, so it is gated exactly like the key press.
     else if (commitsForm && pressesEnter(actionName, args)) label = `Enter, which submits "${form?.submitLabels[0] ?? 'the form'}"`;
+    // Ctrl/Cmd+Enter sends a message from almost any compose box, form or none, so it is gated whatever the model says.
+    else if (actionName === 'send_keys' && /\b(control|ctrl|meta|cmd|command)\s*\+\s*enter\b/i.test(String(args.keys ?? ''))) label = `${String(args.keys)}, which sends`;
     else if (modelSaysCommit && actionName === 'send_keys') label = String(args.keys);
     else if (modelSaysCommit && args.submit === true) label = 'Enter after typing, which submits the form';
   } else if (actionName === 'manage_privacy' && args.action === 'clearData') {
@@ -455,9 +459,50 @@ export function echoesActionResult(text: string): boolean {
   return /\b(with|into) index \d+\b|\belement \d+ \(|\byou (double-clicked|right-clicked|clicked|hovered over|dragged|typed)\b[^.]*\[\d+\]|in this note/i.test(text);
 }
 
-/** Affirmative answers to a confirmation; anything else counts as no. */
+/**
+ * Whether the user's request asks to see or approve something before it is done ("confirm with me then send", "ask me
+ * before you book"). Naming the action in such a request does not authorise it: the user's yes does.
+ */
+export function asksToConfirmFirst(task: string): boolean {
+  return /\b(confirm|check|verify|clear it|run it by me)( it| this| that)? with me\b|\bask me (first|before)\b|\b(ask|check with) me (before|first)\b|\blet me (see|review|check|approve)\b|\bshow me (it |the \w+ )?(first|before)\b|\b(get|wait for) my (ok|okay|approval|confirmation)\b|\bconfirm (first|before)\b|\bconfirm (it |this )?(with me )?(once|first)\b|\bconfirm\b[^.?!]{0,40}\bthen\b/i.test(task);
+}
+
+/** The words of a commit's label that a question about it would use ("Send (Ctrl-Enter)" -> ["send"]). */
+export function commitWords(label: string): string[] {
+  const generic = new Set(['the', 'this', 'your', 'my', 'now', 'it', 'ctrl', 'enter', 'cmd', 'and']);
+  return (plainLabel(label).toLowerCase().replace(/\(.*?\)/g, ' ').match(/[a-z]{3,}/g) ?? []).filter(word => !generic.has(word));
+}
+
+/**
+ * Affirmative answers to a confirmation; anything else counts as no. A yes with a condition or a change attached
+ * ("yes, but change the subject first") is not a yes to the action as asked: the change comes first, then a new question.
+ */
 export function isApproval(answer: string): boolean {
-  return /^\s*(yes|y|yeah|yep|ok|okay|sure|confirm(ed)?|approve(d)?|go ahead|proceed|do it|place it|buy it|pay)\b/i.test(answer);
+  return startsWithYes(answer) && !isQualifiedYes(answer);
+}
+
+const startsWithYes = (answer: string) =>
+  /^\s*(yes|y|yeah|yep|ok|okay|sure|confirm(ed)?|approve(d)?|allow(ed)?|go ahead|proceed|do it|place it|buy it|pay|send( it)?)\b/i.test(answer);
+
+/** "Yes, but …", "OK, change X first": a yes that asks for something else to happen before the action. */
+export function isQualifiedYes(answer: string): boolean {
+  return startsWithYes(answer) && /\b(but|first|instead|except|unless|only if|before (you|that|sending)|after (you|that))\b/i.test(answer);
+}
+
+/** Labels that send something written to someone (a mail, a message, a post). */
+const SEND_LABEL = /^(send|post|reply( all)?|publish|tweet|submit)\b/i;
+
+/**
+ * Whether the user's yes to the agent's own question ("Should I send this email?") covers this commit. Only a send-type
+ * control the page itself names, never a handed-over action or one that is never taken on a request's word, and only
+ * when every word of its label appears in the question as a whole word ("account" does not cover "Create account").
+ */
+export function questionApprovesCommit(question: string | null, commit: CommitTarget | null): boolean {
+  if (!question || !commit || commit.handover || !commit.pageWords) return false;
+  const label = plainLabel(commit.label);
+  if (NEVER_NAMED.test(label) || !SEND_LABEL.test(label.trim())) return false;
+  const words = commitWords(label);
+  return words.length > 0 && words.every(word => new RegExp(`\\b${word}`, 'i').test(question));
 }
 
 /** Names of CAPTCHA and bot-check widgets and of the controls inside them. */
@@ -967,6 +1012,10 @@ export function validateActionOutcome(input: ValidateActionOutcomeInput): Action
     return cloneWithValidation(result, 'not_applicable', 'none', []);
   }
 
+  // A search service answers with results as data and leaves the tab alone; the handler marks that result passed, and
+  // a page that did not change is expected (it was read as a failed navigation, and every search forced a re-plan).
+  if (actionName === 'search_web' && result.validated === 'passed') return result;
+
   const args = isObject(actionArgs) ? actionArgs : {};
   const index = typeof args.index === 'number' ? args.index : undefined;
   const beforeObservation = ensureBrowserObservation(before);
@@ -1210,3 +1259,4 @@ export function validateActionOutcome(input: ValidateActionOutcomeInput): Action
 export function shouldStopAfterValidation(result: ActionResult, actionName: string): boolean {
   return isMutatingAction(actionName) && (result.validated === 'failed' || result.validated === 'unknown');
 }
+

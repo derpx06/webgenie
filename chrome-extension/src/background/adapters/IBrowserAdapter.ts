@@ -42,6 +42,9 @@ export interface IBrowserAdapter {
   }): Promise<Array<{ result: T; frameId: number }>>;
   getAllFrames(details: { tabId: number }): Promise<any[] | null>;
 
+  /** Whether Chrome has granted these optional permissions; requesting them needs a click in an extension page. */
+  hasPermissions(permissions: string[]): Promise<boolean>;
+
   // History Management
   searchHistory(query: chrome.history.HistoryQuery): Promise<chrome.history.HistoryItem[]>;
   getHistoryVisits(details: { url: string }): Promise<chrome.history.VisitItem[]>;

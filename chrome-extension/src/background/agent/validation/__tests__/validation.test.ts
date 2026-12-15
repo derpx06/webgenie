@@ -5,6 +5,10 @@ import type { BrowserState } from '../../../browser/views';
 import { appearedText, createBrowserObservation, listElements, revealedControls } from '../observation';
 import type { ValidationEvidence } from '../types';
 import {
+  asksToConfirmFirst,
+  commitWords,
+  isQualifiedYes,
+  questionApprovesCommit,
   targetMismatch,
   challengeOnPage,
   changesUserValue,
@@ -16,6 +20,7 @@ import {
   commitQuestion,
   handoverNotice,
   commitTarget,
+  isCommitLabel,
   namedByTask,
   echoesActionResult,
   currentIndexFor,
@@ -231,6 +236,26 @@ describe('action outcome validation', () => {
     });
 
     expect(result.validated).toBe('unknown');
+  });
+
+  it('passes a search answered by a search service, which leaves the page as it was, and still checks one that navigated', () => {
+    const viaService = validateActionOutcome({
+      actionName: 'search_web',
+      actionArgs: { query: 'q' },
+      before: state(),
+      after: state(),
+      result: new ActionResult({ executed: true, executionStatus: 'executed', validated: 'passed', extractedContent: 'Tavily results' }),
+    });
+    expect(viaService.validated).toBe('passed');
+
+    const viaEngine = validateActionOutcome({
+      actionName: 'search_web',
+      actionArgs: { query: 'q' },
+      before: state(),
+      after: state(),
+      result: new ActionResult({ executed: true, executionStatus: 'executed' }),
+    });
+    expect(viaEngine.validated).toBe('failed');
   });
 
   it('passes navigation to the URL the page is already on', () => {
@@ -537,8 +562,27 @@ describe('committing actions', () => {
     for (const label of ['Place order', 'Submit order', 'Buy now', 'Pay $40.00', 'Complete purchase', 'Confirm order', 'Subscribe', 'Delete account']) {
       expect(click(button(label))?.label).toBe(label);
     }
-    for (const label of ['Add to cart', 'Checkout', 'Send', 'Submit', 'Delete', 'Log in', 'Order history', 'Payment methods', 'Buy', 'Purchase history', 'Subscribe to our newsletter']) {
+    for (const label of ['Add to cart', 'Checkout', 'Send feedback', 'Submit', 'Delete', 'Log in', 'Order history', 'Payment methods', 'Buy', 'Purchase history', 'Subscribe to our newsletter']) {
       expect(click(button(label), {}, noForm)).toBeNull();
+    }
+  });
+
+  it('gates sending a message, so the user\'s yes is what sends it (live: "format the email" sent the mail)', () => {
+    for (const label of ['Send', 'Send now', 'Send email', 'Send message', 'Send \u202a(Ctrl-Enter)\u202c']) {
+      expect(click(button(label), {}, noForm)?.label).toBe(label);
+    }
+    expect(commitWords('Send \u202a(Ctrl-Enter)\u202c')).toEqual(['send']);
+  });
+
+  it('reads a request to confirm first as not authorising the action it names', () => {
+    for (const task of [
+      'write an email to team@x.test asking for an internship and confirm with me once then send',
+      'draft a reply and ask me before sending',
+      'book the table but check with me first',
+      'fill the form, let me review it, then submit',
+    ]) expect(asksToConfirmFirst(task), task).toBe(true);
+    for (const task of ['send an email to team@x.test saying hi', 'confirm my booking on the site', 'search for flights']) {
+      expect(asksToConfirmFirst(task), task).toBe(false);
     }
   });
 
@@ -608,7 +652,7 @@ describe('committing actions', () => {
     expect(click(button('Zahlungspflichtig bestellen'), { commits: 'order' })?.label).toBe('Zahlungspflichtig bestellen');
     expect(click(button('Zahlungspflichtig bestellen'), {}, noForm)).toBeNull();
     expect(click(button('In den Warenkorb'), { commits: 'none' }, noForm)).toBeNull();
-    expect(commitTarget('send_keys', { keys: 'Control+Enter', commits: 'payment' }, 'https://a.test/pay')?.label).toBe('Control+Enter');
+    expect(commitTarget('send_keys', { keys: 'Control+Enter', commits: 'payment' }, 'https://a.test/pay')?.label).toBe('Control+Enter, which sends');
   });
 
   it('gates Enter in a form that orders or pays, and browser tools that erase data', () => {
@@ -683,7 +727,9 @@ describe('committing actions', () => {
     const subscribed = commitTarget('input_text', { index: 1, text: 'a@b.test', submit: true }, 'https://site.test/news', field, subscribe);
     expect(subscribed).not.toBeNull();
     expect(subscribed?.handover).toBeUndefined();
-    expect(commitTarget('input_text', { index: 1, text: 'x', submit: true }, 'https://site.test/contact', field, { ...signup, submitLabels: ['Send'] })).toBeNull();
+    expect(commitTarget('input_text', { index: 1, text: 'x', submit: true }, 'https://site.test/contact', field, { ...signup, submitLabels: ['Next'] })).toBeNull();
+    // Sending a message is the user's yes to give, but it is a question, not a hand-back.
+    expect(commitTarget('input_text', { index: 1, text: 'x', submit: true }, 'https://site.test/contact', field, { ...signup, submitLabels: ['Send'] })?.handover).toBeUndefined();
   });
 
   it('lets Enter search on a page that merely embeds a payment frame, and still hands back on any other field', () => {
@@ -1099,3 +1145,36 @@ describe('An action refused before it is dispatched', () => {
     expect(isPageSideError('The element is still moving (an animation, a sliding panel or a list still loading).')).toBe(true);
   });
 });
+
+describe('a yes to the agent\'s own question', () => {
+  const send = { key: 'k', label: 'Send', pageWords: true } as never;
+  it('is only a plain yes', () => {
+    for (const yes of ['Yes', 'yes, send it', 'OK', 'Allowed', 'go ahead']) expect(isApproval(yes)).toBe(true);
+    for (const not of ['Format the email properly first', 'yes but change the subject first', 'Yes, after you fix the greeting', 'no', 'make it shorter'])
+      expect(isApproval(not)).toBe(false);
+    expect(isQualifiedYes('Yes, but change the subject first')).toBe(true);
+    expect(isQualifiedYes('Yes')).toBe(false);
+  });
+  it('covers only the send control the question named', () => {
+    expect(questionApprovesCommit('Do you want me to send this email?', send)).toBe(true);
+    expect(questionApprovesCommit('Do you want me to send this email?', { key: 'k', label: 'Send email', pageWords: true } as never)).toBe(true);
+    expect(questionApprovesCommit('Should I search the store?', send)).toBe(false);
+    expect(questionApprovesCommit('Should I open your account page?', { key: 'k', label: 'Create account', pageWords: true } as never)).toBe(false);
+    expect(questionApprovesCommit('Should I place the order?', { key: 'k', label: 'Place order', pageWords: true, handover: true } as never)).toBe(false);
+    expect(questionApprovesCommit('Should I send it?', { key: 'k', label: 'Send' } as never)).toBe(false);
+    expect(questionApprovesCommit(null, send)).toBe(false);
+  });
+});
+
+describe('sending a message by key or by a post/reply button', () => {
+  it('gates Ctrl/Cmd+Enter whatever the model says', () => {
+    expect(commitTarget('send_keys', { keys: 'Control+Enter' }, 'https://mail.example/compose')?.label).toMatch(/sends/);
+    expect(commitTarget('send_keys', { keys: 'Meta+Enter' }, 'https://mail.example/compose')).not.toBeNull();
+    expect(commitTarget('send_keys', { keys: 'Escape' }, 'https://mail.example/compose')).toBeNull();
+  });
+  it('treats Post and Reply as sends', () => {
+    for (const label of ['Post', 'Reply', 'Reply all', 'Publish', 'Tweet']) expect(isCommitLabel(label)).toBe(true);
+    expect(isCommitLabel('Posts')).toBe(false);
+  });
+});
+

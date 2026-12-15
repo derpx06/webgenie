@@ -116,7 +116,7 @@ describe('PlannerAgent response shape', () => {
 
     expect(tool.function.name).toBe('plan');
     expect(Object.keys(parameters.properties).sort()).toEqual([
-      'done', 'final_answer', 'final_phase', 'macro_objective', 'matching_items', 'next_goal', 'requirements', 'success_condition',
+      'brief', 'done', 'final_answer', 'final_phase', 'follow_ups', 'macro_objective', 'matching_items', 'next_goal', 'plan_outline', 'requirements', 'success_condition',
     ]);
     expect([...parameters.required].sort()).toEqual(['done', 'final_phase', 'macro_objective', 'next_goal', 'requirements']);
     expect(plannerSystemPromptTemplate).toContain('plan tool');

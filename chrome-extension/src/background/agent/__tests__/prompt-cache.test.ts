@@ -18,13 +18,13 @@ import { invokeLLM, promptCacheOptions } from '../agents/base';
  * OpenAI, which caches automatically but routes on the key.
  */
 describe('prompt caching, per provider', () => {
-  it('marks the prefix for a provider that caches nothing unless the request says so', () => {
+  it('sends no top-level marker to Anthropic: it would cache up to the page, which changes every call', () => {
     const model = createChatModel(
       { apiKey: 'test-key', type: ProviderTypeEnum.Anthropic, name: 'Anthropic' },
       { provider: ProviderTypeEnum.Anthropic, modelName: 'claude-sonnet-4-5' },
     ) as unknown as { invocationKwargs?: Record<string, unknown> };
 
-    expect(model.invocationKwargs).toEqual({ cache_control: { type: 'ephemeral' } });
+    expect(model.invocationKwargs?.cache_control).toBeUndefined();
   });
 
   it('sends no marker to a provider that caches on the prefix alone', () => {

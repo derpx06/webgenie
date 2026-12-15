@@ -1,5 +1,6 @@
 import { ActionResult, renderTodos } from '@src/background/agent/types';
-import type { assertActionSchema, calculateActionSchema, taskNotesActionSchema } from '../schemas';
+import type { assertActionSchema, calculateActionSchema, rememberActionSchema, taskNotesActionSchema } from '../schemas';
+import { PersonalMemory, type FactKind } from '../../memory/global/personal';
 import type { TodoItem } from '@src/background/agent/types';
 import type { z } from 'zod';
 import { Actors, ExecutionState } from '../../event/types';
@@ -8,6 +9,36 @@ import { evidenceOnPage } from '../../validation/done-evidence';
 
 /** The agent's memory of its own work: the scratchpad it keeps for itself, apart from the findings it keeps for the user. */
 export class MemoryHandler extends BaseHandler {
+  /**
+   * Saves or forgets a fact about the user. A fact is kept only when it rests on the user's own words in this chat (their
+   * task and answers), never on a page, and never when it is a secret; the result says why when it is refused.
+   */
+  async handleRemember(input: z.infer<typeof rememberActionSchema.schema>): Promise<ActionResult> {
+    const text = String(input.text ?? '').trim();
+    const userText = this.context.messageManager
+      .getTranscript()
+      .filter(entry => entry.type === 'task' || entry.type === 'human_answer')
+      .map(entry => String(entry.message.content))
+      .join('\n');
+    // Events and traces say only that memory changed; the fact itself stays in the tool result and in memory.
+    if (input.action === 'forget') {
+      // Only the user asks to forget: the words must be theirs, so a page cannot wipe what they told us.
+      if (!/\b(forget|delete|remove|erase|don'?t remember|stop remembering)\b/i.test(userText)) {
+        const msg = 'Not forgotten: only the user can ask to forget something.';
+        this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_OK, msg);
+        return new ActionResult({ extractedContent: msg, includeInMemory: true });
+      }
+      const removed = await PersonalMemory.forget(text);
+      this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_OK, removed ? `Forgot ${removed} fact${removed === 1 ? '' : 's'}` : 'Nothing to forget');
+      return new ActionResult({ extractedContent: removed ? `Forgot ${removed} fact(s) about "${text}".` : `Nothing remembered mentions "${text}".`, includeInMemory: true });
+    }
+    const refused = await PersonalMemory.add(text, (input.kind ?? 'other') as FactKind, userText);
+    const msg = refused ? `Not remembered: ${refused}.` : `Remembered: ${text}`;
+    this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_OK, refused ? 'Did not remember a fact' : 'Remembered a fact');
+    // A refusal is not a failure of the task: the agent carries on with what it was doing.
+    return new ActionResult({ extractedContent: msg, includeInMemory: true });
+  }
+
   /**
    * The agent's working memory, one tool: the task's parts as a checklist and its own notes. Two near-identical
    * scratchpads were two choices for a small model to confuse; both render in one [TASK NOTES] block every step.

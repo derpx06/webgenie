@@ -2,9 +2,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { AIMessage, HumanMessage, ToolMessage, type BaseMessage } from '@langchain/core/messages';
 import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
-import {
+import { LLM_RETRY_DELAYS,
   callLatencyQuantile,
   errorHeaders,
+  hedgeDelayMs,
+  promptSize,
   invokeLLM,
   invokeTools,
   isToolsUnsupportedError,
@@ -335,8 +337,19 @@ describe('limits learned from the model', () => {
     expect(callLatencyQuantile('learned', 0.99)).toBe(9_900);
   });
 
+  it('learns hedge points per prompt size, and a large call waits for twice its median before a duplicate', () => {
+    expect(promptSize([new HumanMessage('x'.repeat(7_999))])).toBe('small');
+    expect(promptSize([new HumanMessage('x'.repeat(8_000))])).toBe('large');
+    for (let i = 0; i < 20; i++) recordCallLatency('sized|small', 800);
+    for (let i = 0; i < 20; i++) recordCallLatency('sized|large', i < 10 ? 4_000 : 5_000);
+    // Quick checks never set the point at which a large prompt is sent twice.
+    expect(hedgeDelayMs('sized|small')).toBe(3_000);
+    expect(hedgeDelayMs('sized|large')).toBe(8_000);
+    expect(hedgeDelayMs('unseen|large')).toBe(10_000);
+  });
+
   it('shortens the first try to 1.5 x the observed p99 (never below the floor), and gives the retry the whole ceiling', async () => {
-    for (let i = 0; i < 20; i++) recordCallLatency('quick-model', 900);
+    for (let i = 0; i < 20; i++) recordCallLatency('quick-model|small', 900);
     const hang = (signal?: AbortSignal) =>
       new Promise<AIMessage>((_, reject) => signal?.addEventListener('abort', () => reject(new Error('Aborted'))));
     const { chatModel } = stubModel([hang, hang]);
@@ -356,7 +369,7 @@ describe('limits learned from the model', () => {
   });
 
   it('duplicates a slow call at the model\'s own p95 instead of a fixed wait', async () => {
-    for (let i = 0; i < 20; i++) recordCallLatency('steady-model', 4_000);
+    for (let i = 0; i < 20; i++) recordCallLatency('steady-model|small', 4_000);
     const hang = (signal?: AbortSignal) =>
       new Promise<AIMessage>((_, reject) => signal?.addEventListener('abort', () => reject(new Error('Aborted'))));
     const { chatModel, stub } = stubModel([hang, new AIMessage({ content: 'from the duplicate' })]);
@@ -490,6 +503,24 @@ describe('invokeLLM', () => {
     const error = await invokeLLM(chatModel, packet, { component: 'test', timeoutMs: 20 }).catch(e => e);
     expect(String(error.message)).toMatch(/timed out/);
     expect(isAbortedError(error)).toBe(false);
+  });
+
+  it('retries an overloaded provider with spaced waits, three times and once more, and then gives up', async () => {
+    const saved = [...LLM_RETRY_DELAYS.overloadMs];
+    LLM_RETRY_DELAYS.overloadMs = [1, 1, 1];
+    try {
+      const reply = new AIMessage({ content: 'ok' });
+      const busy = () => Promise.reject(new Error('Google request failed with status code 503: This model is currently experiencing high demand'));
+      const recovers = stubModel([busy, busy, busy, reply]);
+      expect((await invokeLLM(recovers.chatModel, packet, { component: 'test' })).content).toBe('ok');
+      const down = stubModel([busy, busy, busy, busy, busy, reply]);
+      await expect(invokeLLM(down.chatModel, packet, { component: 'test' })).rejects.toThrow(/503/);
+      // A bad request is never retried as overload.
+      const bad = stubModel([() => Promise.reject(new Error('400 INVALID_ARGUMENT: bad schema')), reply]);
+      await expect(invokeLLM(bad.chatModel, packet, { component: 'test' })).rejects.toThrow(/INVALID_ARGUMENT/);
+    } finally {
+      LLM_RETRY_DELAYS.overloadMs = saved;
+    }
   });
 
   it('retries once after a transient provider failure or a slow response', async () => {

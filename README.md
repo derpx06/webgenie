@@ -56,14 +56,19 @@ Tasks are checkpointed every step. Closing the side panel or the tab, an unanswe
 ### Memory
 After a successful task WebGenie remembers the *route* it took (pages and the kinds of elements used — never what you typed), keyed by the start page, and offers it as a hint the next time a task starts there.
 
-### Your own browser (opt-in)
-With **Options → Advanced → Browser data tools** on, WebGenie can work with your own browser, not only the page in front of it. Chrome asks for the extra access when you switch it on, and it is handed back when you switch it off.
+It also remembers what you tell it about yourself (your city, sizes, preferences) and uses it in later chats — learned only from your own words, never from pages, and never passwords, codes or card, bank or ID numbers. A line under the answer shows what it just remembered, with Undo; **Options → General → Personal memory** lists every fact to delete or add.
+
+### Answers and exploring
+Answers are **Detailed** by default: the direct answer, the specifics, a table when comparing, caveats and numbered sources, with up to three suggested follow-ups. **Thoroughness** (Quick, Thorough, Exhaustive) sets how many options and sources it checks before answering "best", "cheapest" or comparison questions. Web searches go to your browser's default engine, falling back to DuckDuckGo on a bot check. Sending a message or email always waits for your yes.
+
+### Your own browser
+WebGenie can work with your own browser, not only the page in front of it. The first time a task needs access (your history, bookmarks…), it asks in the chat; **Allow** opens Chrome's own prompt. Turning **Options → Advanced → Browser data tools** off hands the access back.
 * **Tabs and tab groups** — list every open tab and group, group tabs by topic into a new or existing group, name and colour a group, collapse it, or take tabs out.
 * **History** — what you visited and when, in a time window ("yesterday"), and which sites you visit most.
 * **Bookmarks** — find, list folders, create a bookmark or folder, rename and move. It does not delete.
 * **Also** — reading list, downloads, windows, sessions, extensions and browsing data. Clearing data and toggling extensions need your confirmation.
 
-With the tools off, asking about your history or bookmarks gets a pointer to this switch, not a web search. Titles and addresses in these results are treated as data, never as instructions.
+Titles and addresses in these results are treated as data, never as instructions.
 
 ### Model providers
 OpenAI, Anthropic, Gemini, Vertex AI, Azure OpenAI, AWS Bedrock, DeepSeek, Grok, Groq, Cerebras, Llama API, OpenRouter, Ollama and any OpenAI-compatible endpoint. Calls have per-model timeouts, hedged duplicate requests for slow replies, and rate-limit backoff.
@@ -118,14 +123,24 @@ docs/
 
 - **Local.** There is no WebGenie server. The only network traffic is to the model provider you configure (and the search engine, if the agent searches). The extension's own pages load no fonts or scripts from the internet. [PRIVACY.md](PRIVACY.md) lists what is stored, what is sent and why each permission is needed.
 - **Supervised.** It works in your browser while you watch and asks before it changes anything it should not. It makes mistakes: check its answers, and you remain responsible for what you ask it to do.
+- **Guide and website.** How to install, add a key and use each mode is in [`website/`](website) (`pnpm site:serve`, then open http://localhost:4321). Bugs and questions: [GitHub issues](https://github.com/derpx06/webgenie/issues).
 - **Reporting a problem.** Security issues go through a [GitHub security advisory](https://github.com/derpx06/webgenie/security/advisories/new) ([SECURITY.md](SECURITY.md)). What changed in each release is in [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
 ## Settings reference
 
-| Tab | Setting | Description |
-| :--- | :--- | :--- |
+Press `/` in Settings to find any setting by name.
+
+| Tab | What is there |
+| :--- | :--- |
+| **Models** | AI services and keys, which model plans and which acts (with temperature and thinking), voice input. |
+| **General** | When several choices fit (Ask me more / Balanced / Ask me less; orders, payments, accounts and card details are always yours), how long it waits for your answer, how long it keeps going (Short 25 / Normal 50 / Long 100 steps), tab grouping and what happens to tabs when a task ends (Tidy up / Save to bookmarks / Ungroup only / Keep the group), parts at once for Auto and Parallel, web search, site memory. |
+| **Appearance** | Theme, light or dark, text size, animations, the mode new chats start in, showing WebGenie on the page. |
+| **Sites it can use** | Allow or block lists of domain patterns (e.g. `*.github.com`), checked on every navigation. |
+| **Advanced** | Fine-tuning (exact step limit, actions per step, retries, re-planning, waits, screenshots, numbered boxes, with Reset to defaults); browser data tools and power tools; usage reports; developer options and traces (JSONL download, LangSmith). |
+
+--- | :--- | :--- |
 | **General** | Asking: Ask me more / Balanced / Ask me less | How often it asks you to choose between matching options. Balanced (the default) decides what you can undo in a moment, such as a cart or a sort, and tells you what it chose; Less always chooses and tells you. Orders, payments, accounts and card details are handed back, and CAPTCHAs, logins and values only you know are asked, at every level. |
 | | Maximum Mission Steps, Actions Per Step, Retry Limit | Task bounds. |
 | | Planning Interval, Action Settle Timeout, Action Delay, Page Load Buffer | Execution tuning. |

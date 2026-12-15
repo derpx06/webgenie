@@ -38,8 +38,8 @@ body {
   display: flex;
   align-items: center;
   gap: 12px;
-  height: 42px;
-  padding: 0 10px;
+  min-height: 42px;
+  padding: 7px 10px;
   border: 0;
   border-radius: 12px;
   background: transparent;
@@ -69,6 +69,8 @@ body {
   flex: 1;
   min-width: 0;
   overflow-y: auto;
+  /* The glow below reaches past the right edge; it must not make the page scroll sideways. */
+  overflow-x: hidden;
 }
 .wg-options-main::before {
   /* One soft glow behind the page title, in the theme's colours. */
@@ -134,7 +136,7 @@ body {
 .wg-seg {
   display: grid;
   grid-auto-flow: column;
-  grid-auto-columns: 1fr;
+  grid-auto-columns: minmax(0, 1fr);
   gap: 3px;
   padding: 3px;
   border-radius: 12px;
@@ -143,7 +145,10 @@ body {
 }
 .wg-seg button {
   min-height: 36px;
-  padding: 0 12px;
+  padding: 0 8px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   border: 0;
   border-radius: 9px;
   background: transparent;
@@ -244,4 +249,274 @@ body {
   width: 64px;
   height: 18px;
   border-radius: 6px;
+}
+
+/* Sliders in the theme colour: a quiet track, the filled part and the thumb in the primary. */
+.wg-options input[type='range'] {
+  --fill: calc((var(--v, 0.5)) * 100%);
+  width: 100%;
+  height: 18px;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+.wg-options input[type='range']::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(to right, var(--wg-primary) var(--fill), var(--wg-border-strong, rgb(128 128 128 / 0.3)) var(--fill));
+}
+.wg-options input[type='range']::-webkit-slider-thumb {
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  margin-top: -6px;
+  border-radius: 50%;
+  background: var(--wg-primary);
+  box-shadow: 0 0 0 4px rgb(var(--wg-primary-rgb) / 0.18);
+  transition: box-shadow 0.15s;
+}
+.wg-options input[type='range']:hover::-webkit-slider-thumb,
+.wg-options input[type='range']:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 6px rgb(var(--wg-primary-rgb) / 0.25);
+}
+.wg-options input[type='range']:focus-visible {
+  outline: none;
+}
+
+
+/* A short line under each tab name, so nobody has to open a tab to learn what is in it. */
+.wg-nav-hint {
+  margin-top: 1px;
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--wg-text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Find a setting */
+.wg-find {
+  position: relative;
+  margin: 0 2px 14px;
+}
+.wg-find input {
+  width: 100%;
+  height: 36px;
+  padding: 0 30px 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--wg-border);
+  background: var(--wg-surface);
+  color: var(--wg-text);
+  font: inherit;
+  font-size: 13px;
+  outline: none;
+  transition: border-color 120ms, box-shadow 120ms;
+}
+.wg-find input::placeholder { color: var(--wg-text-3); }
+.wg-find input:focus {
+  border-color: var(--wg-primary);
+  box-shadow: 0 0 0 3px rgb(var(--wg-primary-rgb) / 0.15);
+}
+.wg-find input::-webkit-search-cancel-button { display: none; }
+.wg-find-key {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  min-width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  border-radius: 5px;
+  border: 1px solid var(--wg-border);
+  color: var(--wg-text-3);
+  font: 11px var(--wg-font);
+  pointer-events: none;
+}
+.wg-find input:focus ~ .wg-find-key { opacity: 0; }
+.wg-find-list {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 6px);
+  left: 0;
+  width: 300px;
+  margin: 0;
+  padding: 5px;
+  list-style: none;
+  border-radius: 12px;
+  border: 1px solid var(--wg-border);
+  background: var(--wg-surface);
+  box-shadow: 0 14px 40px rgb(0 0 0 / 0.35);
+}
+.wg-find-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.wg-find-list li[aria-selected='true'] { background: rgb(var(--wg-n-rgb) / 0.07); }
+.wg-find-empty { color: var(--wg-text-3); cursor: default !important; }
+
+/* The row Find a setting landed on glows once in the theme colour. */
+.wg-flash { animation: wg-flash 1.6s var(--wg-ease-out); border-radius: 12px; }
+@keyframes wg-flash {
+  0%, 35% { box-shadow: inset 0 0 0 2px var(--wg-primary); background-color: rgb(var(--wg-primary-rgb) / 0.08); }
+  100% { box-shadow: inset 0 0 0 2px transparent; background-color: transparent; }
+}
+
+.wg-btn-soft {
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid var(--wg-border);
+  background: var(--wg-surface);
+  color: var(--wg-text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.wg-btn-soft:hover:not(:disabled) { border-color: var(--wg-border-strong); }
+.wg-btn-soft:disabled { opacity: 0.45; cursor: default; }
+
+/* ── Setting rows (GeneralSettingsComponents) ─────────────────────────────── */
+.wg-row {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 18px 28px;
+  border-radius: 12px;
+}
+.wg-row + .wg-row {
+  border-top: 1px solid var(--wg-border);
+  border-radius: 0;
+}
+.wg-row-stack {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+}
+.wg-row-title {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--wg-text);
+}
+.wg-row-desc {
+  margin-top: 3px;
+  max-width: 62ch;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--wg-text-3);
+}
+.wg-row-hint {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--wg-text-2);
+}
+.wg-row-caution { color: var(--wg-primary-ink, var(--wg-primary)); }
+.wg-row-dangerous { color: var(--wg-err, #e5484d); }
+
+.wg-stepper {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  border: 1px solid var(--wg-border);
+  background: var(--wg-surface);
+}
+.wg-stepper button {
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--wg-text-2);
+  font: inherit;
+  font-size: 16px;
+  cursor: pointer;
+}
+.wg-stepper button:hover:not(:disabled) { background: rgb(var(--wg-n-rgb) / 0.07); color: var(--wg-text); }
+.wg-stepper button:disabled { opacity: 0.35; cursor: default; }
+.wg-stepper output {
+  min-width: 34px;
+  text-align: center;
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.wg-unit-input {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 38px;
+  padding: 0 12px 0 4px;
+  border-radius: 10px;
+  border: 1px solid var(--wg-border);
+  background: var(--wg-surface);
+  transition: border-color 120ms, box-shadow 120ms;
+}
+.wg-unit-input:focus-within {
+  border-color: var(--wg-primary);
+  box-shadow: 0 0 0 3px rgb(var(--wg-primary-rgb) / 0.15);
+}
+.wg-unit-input input {
+  width: 64px;
+  border: 0;
+  background: transparent;
+  color: var(--wg-text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  outline: none;
+}
+.wg-unit-input span {
+  padding-left: 6px;
+  font-size: 12px;
+  color: var(--wg-text-3);
+}
+.wg-text-input {
+  flex: none;
+  width: 260px;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--wg-border);
+  background: var(--wg-surface);
+  color: var(--wg-text);
+  font: inherit;
+  font-size: 13px;
+  outline: none;
+}
+.wg-text-input:focus {
+  border-color: var(--wg-primary);
+  box-shadow: 0 0 0 3px rgb(var(--wg-primary-rgb) / 0.15);
+}
+@media (max-width: 640px) {
+  .wg-row { flex-direction: column; align-items: stretch; gap: 12px; padding: 16px 18px; }
+}
+
+/* Sidebar footer: version, then the project's links. */
+.wg-side-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0 12px;
+}
+.wg-side-foot a {
+  color: var(--wg-text-3);
+  text-decoration: none;
+}
+.wg-side-foot a:hover,
+.wg-side-foot a:focus-visible {
+  color: var(--wg-text);
+  text-decoration: underline;
 }

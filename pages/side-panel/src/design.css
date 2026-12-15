@@ -473,6 +473,9 @@ button.wg-brand:hover {
   backdrop-filter: blur(20px);
   box-shadow: var(--wg-sh-3);
   color: var(--wg-text);
+}
+/* A popover menu is placed by script; a plain dropdown keeps the position its own classes give it. */
+.wg-menu[popover] {
   inset: auto;
 }
 .wg-menu:popover-open {
@@ -1283,6 +1286,8 @@ button.wg-brand:hover {
 
 .wg-composer {
   position: relative;
+  /* view-transition-name makes the composer its own layer; it must sit above the hero so its tab menu covers the lamp. */
+  z-index: 5;
   flex: none;
   padding: 0 14px 12px;
   background: var(--wg-bg);
@@ -1394,28 +1399,39 @@ button.wg-brand:hover {
 .wg-parts {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 14px 16px 0;
-}
-.wg-part {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 12px;
+  margin: 14px 16px 0;
   border-radius: var(--wg-r-lg);
   border: 1px solid var(--wg-border);
   background: var(--wg-surface);
+  overflow: hidden;
 }
-.wg-part-top {
+.wg-part {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
   min-width: 0;
+  padding: 8px 12px;
+}
+.wg-part + .wg-part {
+  border-top: 1px solid var(--wg-border);
+}
+.wg-part-num {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  background: var(--wg-tone-bg);
+  color: var(--wg-tone);
+  font-size: 11px;
+  font-weight: var(--wg-w-semibold, 600);
+  font-variant-numeric: tabular-nums;
 }
 .wg-part-label {
   display: block;
-  font-size: var(--wg-fs-base);
-  font-weight: var(--wg-w-medium);
+  font-size: var(--wg-fs-sm);
   color: var(--wg-text);
   white-space: nowrap;
   overflow: hidden;
@@ -1423,11 +1439,29 @@ button.wg-brand:hover {
 }
 .wg-part-detail {
   display: block;
-  font-size: var(--wg-fs-sm);
+  margin-top: 1px;
+  font-size: 11.5px;
   color: var(--wg-text-3);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+/* A working part: a thin line sweeping along its bottom edge. */
+.wg-part-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  overflow: hidden;
+}
+.wg-part-line::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 40%;
+  background: var(--wg-primary);
+  animation: wg-slide 1.6s var(--wg-ease) infinite;
 }
 .wg-part-status {
   margin-left: auto;
@@ -1435,7 +1469,7 @@ button.wg-brand:hover {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: var(--wg-fs-sm);
+  font-size: 12px;
   color: var(--wg-tone);
 }
 
@@ -1671,4 +1705,14 @@ button.wg-brand:hover {
 }
 .wg-callout.wg-tone-err .wg-tile {
   --wg-tile: var(--wg-err);
+}
+
+/* A quiet link at the foot of the new-chat screen. */
+.wg-foot-link {
+  text-decoration: none;
+}
+.wg-foot-link:hover,
+.wg-foot-link:focus-visible {
+  color: var(--wg-text-2);
+  text-decoration: underline;
 }

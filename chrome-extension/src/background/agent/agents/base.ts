@@ -26,6 +26,37 @@ export function promptCacheOptions(toolMode: ToolMode, taskId: string, role: str
   return toolMode.promptCache === 'implicit-key' ? { promptCacheKey: `webgenie-${taskId}-${role}` } : {};
 }
 
+/**
+ * Marks where the reusable prefix ends, for providers that cache nothing without a marker. Two breakpoints: the system
+ * prompt (the provider caches the tools with it), and the last plain user message before the final state message (the
+ * task, the user's answers, and the planner's finished blocks of steps). The final message holds the page and changes
+ * on every call, so it never carries one: a marker there is a paid cache write that no later call can read.
+ */
+export function markCachePrefix(messages: BaseMessage[], kind: LlmCapabilities['promptCache'] | undefined): BaseMessage[] {
+  if ((kind !== 'explicit-marker' && kind !== 'cache-point') || messages.length < 2) return messages;
+  let history = -1;
+  for (let i = messages.length - 2; i > 0; i--) {
+    if (messages[i]._getType() === 'human') {
+      history = i;
+      break;
+    }
+  }
+  const mark = (message: BaseMessage): BaseMessage => {
+    const parts: Array<Record<string, unknown>> =
+      typeof message.content === 'string' ? [{ type: 'text', text: message.content }] : (message.content as Array<Record<string, unknown>>).map(part => ({ ...part }));
+    if (parts.length === 0) return message;
+    if (kind === 'explicit-marker') parts[parts.length - 1] = { ...parts[parts.length - 1], cache_control: { type: 'ephemeral' } };
+    else parts.push({ cachePoint: { type: 'default' } });
+    const content = parts as unknown as HumanMessage['content'];
+    return message._getType() === 'system' ? new SystemMessage({ content }) : new HumanMessage({ content });
+  };
+  // By type name: an adapter can bring its own copy of the message classes, so instanceof is not reliable here.
+  return messages.map((message, i) => ((i === 0 && message._getType() === 'system') || i === history ? mark(message) : message));
+}
+
+/** Models that refused a request because of its cache markers, for this worker's lifetime. */
+export const MARKER_REFUSED_MODELS = new Set<string>();
+
 export type ToolMode = Pick<LlmCapabilities, 'nativeTools' | 'forceToolChoice'> &
   Partial<Pick<LlmCapabilities, 'callTimeoutMs' | 'hedge' | 'endpoints' | 'promptCache' | 'minCacheTokens' | 'rateLimitSignals' | 'provider'>>;
 
@@ -66,6 +97,16 @@ export abstract class BaseAgent<M = unknown> {
   protected toolMode: ToolMode;
   protected callOptions?: CallOptions;
   private fallback?: { chatLLM: BaseChatModel; toolMode?: ToolMode };
+  /** Set while a call is retried without cache markers. */
+  private cacheMarkersOff = false;
+
+  private marksCache(): boolean {
+    return (
+      !this.cacheMarkersOff &&
+      !MARKER_REFUSED_MODELS.has(this.modelName) &&
+      (this.toolMode.promptCache === 'explicit-marker' || this.toolMode.promptCache === 'cache-point')
+    );
+  }
 
   constructor(options: BaseAgentOptions, extraOptions?: Partial<ExtraAgentOptions>) {
     this.chatLLM = options.chatLLM;
@@ -92,7 +133,7 @@ export abstract class BaseAgent<M = unknown> {
     const run = () =>
       invokeTools({
         chatModel: this.chatLLM,
-        messages,
+        messages: this.marksCache() ? markCachePrefix(messages, this.toolMode.promptCache) : messages,
         tools,
         validators,
         native: this.toolMode.nativeTools && typeof this.chatLLM.bindTools === 'function',
@@ -110,7 +151,24 @@ export abstract class BaseAgent<M = unknown> {
       });
     try {
       return this.recordSession(messages, await run());
-    } catch (error) {
+    } catch (caught) {
+      let error = caught;
+      // Which models take cache markers is learned, not listed: a request with markers that is refused as malformed goes
+      // once more without them. If that one succeeds the markers were the problem, and this model gets none for the rest
+      // of the session; if it fails too, its error is the real one, nothing is remembered, and it is handled as before.
+      if (this.marksCache() && isBadRequestError(error)) {
+        this.cacheMarkersOff = true;
+        try {
+          const result = this.recordSession(messages, await run());
+          MARKER_REFUSED_MODELS.add(this.modelName);
+          record({ level: 'warning', kind: 'llm', component: this.id, msg: 'model refused cache markers; calling it without them', data: { model: this.modelName, error } });
+          return result;
+        } catch (retryError) {
+          // Not the markers: the other recoveries below (backup model, prompt-rendered tools) get the real error.
+          this.cacheMarkersOff = false;
+          error = retryError;
+        }
+      }
       if (this.fallback && !this.context.controller.signal.aborted && shouldUseFallback(error)) {
         const from = this.modelName;
         this.chatLLM = this.fallback.chatLLM;
@@ -184,7 +242,16 @@ const MIN_LATENCY_SAMPLES = 8;
 export const MIN_CALL_TIMEOUT_MS = 10_000;
 /** No duplicate is sent sooner than this, however fast the model has been. */
 export const MIN_HEDGE_AFTER_MS = 3_000;
+/** The earliest a duplicate of a large prompt (a full page state) is sent. */
+export const LARGE_MIN_HEDGE_AFTER_MS = 8_000;
 const latencies = new Map<string, number[]>();
+
+/** A prompt's size class for latency: small (checks, short packets) or large (full page states). */
+export function promptSize(messages: BaseMessage[]): 'small' | 'large' {
+  let chars = 0;
+  for (const message of messages) chars += typeof message.content === 'string' ? message.content.length : JSON.stringify(message.content).length;
+  return chars < 8_000 ? 'small' : 'large';
+}
 
 /** Remembers how long one call took, for the model's own limits. */
 export function recordCallLatency(model: string, ms: number): void {
@@ -200,6 +267,20 @@ export function callLatencyQuantile(model: string, quantile: number): number | n
   if (!samples || samples.length < MIN_LATENCY_SAMPLES) return null;
   const sorted = [...samples].sort((a, b) => a - b);
   return sorted[Math.min(sorted.length - 1, Math.ceil(quantile * sorted.length) - 1)];
+}
+
+/**
+ * When to send a duplicate of a call still running: the size class's p95. A duplicate of a large prompt bills the whole
+ * prompt again (aborted duplicates were 5-10% of input tokens, up to 22% on the planner), so a large call waits for twice
+ * its median as well: a tail of a few seconds is cheaper than a second full call.
+ */
+export function hedgeDelayMs(latencyKey: string): number {
+  const p95 = callLatencyQuantile(latencyKey, 0.95) ?? HEDGE_AFTER_MS;
+  const median = callLatencyQuantile(latencyKey, 0.5);
+  const large = latencyKey.endsWith('|large');
+  if (!large) return Math.max(MIN_HEDGE_AFTER_MS, p95);
+  // Live suites still sent a duplicate on 5-8% of calls, each billing a whole page again: a large call gets 8 s at least.
+  return Math.max(LARGE_MIN_HEDGE_AFTER_MS, p95, median === null ? 0 : 2 * median);
 }
 
 /** Forgets every model's history; tests and a new worker start clean. */
@@ -387,6 +468,8 @@ export interface InvokeLLMOptions {
   rateLimitDelaysMs?: number[];
   /** When to send a duplicate of a slow call (defaults to the model's observed p95); 0 never duplicates. */
   hedgeAfterMs?: number;
+  /** Where this call's latency is recorded and read: the model and the prompt's size class. Set by invokeLLM. */
+  latencyKey?: string;
   /** From the capability table: `off` for a provider that serves one request at a time, where a duplicate only waits. */
   hedge?: 'off' | 'auto';
   /** The endpoints this model is served from, the one in use first; with a second one, a failed call retries there. */
@@ -428,20 +511,41 @@ export function readFinish(meta: Record<string, unknown> | undefined): {
   };
 }
 
+/**
+ * Token counts that mean the same on every provider: input includes the cached part, and cacheReadTokens is the part
+ * read from the cache. Anthropic and Bedrock report input without the cached and newly cached tokens; Bedrock, DeepSeek,
+ * Groq, Cerebras and xAI report cache reads only in the raw usage, which LangChain does not map.
+ */
 export function readUsage(message: AIMessage): LLMUsage | null {
   const usage = message.usage_metadata as
     | {
         input_tokens?: number;
         output_tokens?: number;
-        input_token_details?: { cache_read?: number };
+        input_token_details?: { cache_read?: number; cache_creation?: number };
         output_token_details?: { reasoning?: number };
       }
     | undefined;
   if (!usage) return null;
+  const raw = ((message.response_metadata as Record<string, unknown> | undefined)?.usage ?? {}) as Record<string, unknown>;
+  const num = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) ? value : 0);
+  const details = usage.input_token_details;
+  let input = usage.input_tokens ?? 0;
+  let cacheRead = details?.cache_read ?? 0;
+  if (details && details.cache_creation !== undefined) {
+    // Anthropic: input_tokens counts only what came after the last cache breakpoint.
+    input += num(details.cache_read) + num(details.cache_creation);
+  } else if (raw.cacheReadInputTokens !== undefined || raw.cacheWriteInputTokens !== undefined) {
+    // Bedrock Converse: the same split, reported only in the raw usage.
+    cacheRead = num(raw.cacheReadInputTokens);
+    input += cacheRead + num(raw.cacheWriteInputTokens);
+  } else if (cacheRead === 0) {
+    const promptDetails = raw.prompt_tokens_details as Record<string, unknown> | undefined;
+    cacheRead = num(raw.prompt_cache_hit_tokens) || num(promptDetails?.cached_tokens);
+  }
   return {
-    inputTokens: usage.input_tokens ?? 0,
+    inputTokens: input,
     outputTokens: usage.output_tokens ?? 0,
-    cacheReadTokens: usage.input_token_details?.cache_read ?? 0,
+    cacheReadTokens: cacheRead,
     reasoningTokens: usage.output_token_details?.reasoning ?? 0,
   };
 }
@@ -570,6 +674,18 @@ export function isTransientLLMError(error: unknown): boolean {
   return /timed out|\b(500|502|503|504)\b|UNAVAILABLE|\bINTERNAL\b|ECONNRESET|ETIMEDOUT|fetch failed|network ?error|socket hang up/i.test(text);
 }
 
+/**
+ * A provider that answers "overloaded" (503, 529, UNAVAILABLE, "high demand"): a burst that clears on its own within
+ * seconds. Not a timeout, 500, 502 or 504, which keep the single immediate retry.
+ */
+export function isOverloadError(error: unknown): boolean {
+  const text = error instanceof Error ? `${error.name} ${error.message}` : String(error);
+  return /\b(503|529)\b|UNAVAILABLE|overloaded|high demand/i.test(text);
+}
+
+/** Waits before the retries of an overloaded provider, longest last; tests set them short. */
+export const LLM_RETRY_DELAYS = { overloadMs: [1_000, 3_000, 8_000] };
+
 /** The single path for every LLM request: timeout, abort, retries, trace record and usage accounting. */
 export async function invokeLLM(
   model: InvokableModel,
@@ -580,9 +696,12 @@ export async function invokeLLM(
   const withImage = messages.some(message => Array.isArray(message.content) && message.content.some(part => (part as { type?: string }).type === 'image_url'));
   const scale = withImage ? 2 : 1;
   const cooldownKey = options.model ?? 'default';
+  // Latency is learned per model and prompt size: one pool let quick 600-character checks set the p95 that 40k-character
+  // plans were hedged at, so a third of the large calls were sent twice (live, gemini-3.8-flash, duplicates at 4.6 s).
+  const latencyKey = `${cooldownKey}|${promptSize(messages)}`;
   // The capability's limit is the ceiling; what this model is measured to need sets the limit under it.
   const ceiling = options.timeoutMs ?? LLM_CALL_TIMEOUTS_MS[0];
-  const p99 = callLatencyQuantile(cooldownKey, 0.99);
+  const p99 = callLatencyQuantile(latencyKey, 0.99);
   const limit = p99 === null ? ceiling : Math.min(ceiling, Math.max(MIN_CALL_TIMEOUT_MS, Math.round(1.5 * p99)));
   // The retry after a timeout gets at least the provider's whole allowance: the measured limit predicts a normal call,
   // and one that just timed out is not one (V1 failed on three timeouts at 10 s and 15 s under a 25 s ceiling).
@@ -591,11 +710,12 @@ export async function invokeLLM(
   const hedgeAfterMs =
     options.hedge === 'off'
       ? 0
-      : (options.hedgeAfterMs ?? Math.max(MIN_HEDGE_AFTER_MS, callLatencyQuantile(cooldownKey, 0.95) ?? HEDGE_AFTER_MS)) * scale;
-  options = { ...options, hedgeAfterMs };
+      : (options.hedgeAfterMs ?? hedgeDelayMs(latencyKey)) * scale;
+  options = { ...options, hedgeAfterMs, latencyKey };
   let rateLimitRetries = 0;
   let rateLimitWaitedMs = 0;
   let transientRetries = 0;
+  let overloadRetries = 0;
   // With more than one endpoint to serve this model, a refused or timed-out call is retried on the next one instead of
   // the one that just failed: same-endpoint retries failed 71-73% of the time, and timeouts cluster by region and hour.
   const endpoints = options.endpoints ?? [];
@@ -659,6 +779,23 @@ export async function invokeLLM(
           component: options.component,
           msg: `${offline ? 'provider unreachable' : 'rate limited'}; retrying in ${(delay / 1000).toFixed(1)}s`,
           data: { model: options.model, attempt: rateLimitRetries, hinted: retryDelayHint(error) !== null },
+        });
+        await waitUnlessAborted(delay, options.signal);
+        continue;
+      }
+      // An overloaded provider gets a few spaced retries: one retry at once lands in the same burst (live, Gemini API:
+      // 12 of 39 calls answered 503, in runs of five, and three tasks ended on it where another agent got through).
+      if (isOverloadError(error) && overloadRetries < LLM_RETRY_DELAYS.overloadMs.length) {
+        const ceiling = options.rateLimitDelaysMs?.[overloadRetries] ?? LLM_RETRY_DELAYS.overloadMs[overloadRetries];
+        const delay = Math.round(ceiling * (0.5 + Math.random() / 2));
+        overloadRetries++;
+        moveToNextEndpoint();
+        record({
+          level: 'warning',
+          kind: 'llm',
+          component: options.component,
+          msg: `provider overloaded; retrying in ${(delay / 1000).toFixed(1)}s`,
+          data: { model: options.model, attempt: overloadRetries },
         });
         await waitUnlessAborted(delay, options.signal);
         continue;
@@ -762,7 +899,7 @@ async function invokeOnce(
     })) as AIMessage;
     const usage = readUsage(response);
     if (usage) options.onUsage?.(usage);
-    recordCallLatency(options.model ?? 'default', Date.now() - startedAt);
+    recordCallLatency(options.latencyKey ?? options.model ?? 'default', Date.now() - startedAt);
     record({
       level: 'info',
       kind: 'llm',

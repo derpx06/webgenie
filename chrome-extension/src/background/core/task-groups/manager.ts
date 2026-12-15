@@ -174,12 +174,18 @@ export class TaskGroupManager {
         tabIds: [...group.tabIds, tabId],
       };
 
-      // Add to native group if available
-      if (this._tabGroupsAvailable && group.chromeGroupId !== null) {
+      // Add to native group if available; a group created without tabs (the start tab was in the user's own group) gets its
+      // Chrome group with its first tab.
+      if (this._tabGroupsAvailable) {
         try {
           const exists = await this._filterExistingTabs([tabId]);
-          if (exists.length > 0) {
+          if (exists.length > 0 && group.chromeGroupId !== null) {
             await this._adapter.groupTabs({ tabIds: [tabId], groupId: group.chromeGroupId });
+          } else if (exists.length > 0) {
+            const chromeGroupId = await this._adapter.groupTabs({ tabIds: [tabId] });
+            await this._adapter.updateTabGroup(chromeGroupId, { title: group.title, color: toChromeColor(group.color), collapsed: false });
+            updatedGroup.chromeGroupId = chromeGroupId;
+            this._chromeGroupIds.set(groupId, chromeGroupId);
           }
         } catch (err) {
           logger.warning('TaskGroupManager: addTabToGroup native failed:', err);
@@ -267,26 +273,47 @@ export class TaskGroupManager {
   }
 
   /**
-   * Remove a group (does NOT close its tabs, just ungroups them).
+   * Remove a group (does NOT close its tabs, just ungroups them). The Chrome group id comes from memory or, after the
+   * service worker restarted, from the stored record; every tab Chrome has in that group is ungrouped, including tabs
+   * the task opened that were never recorded, so no collapsed group is left behind.
    */
   async dissolveGroup(groupId: string): Promise<void> {
     try {
-      const chromeGroupId = this._chromeGroupIds.get(groupId);
-      if (this._tabGroupsAvailable && chromeGroupId !== undefined) {
-        // Ungrouping is done by moving each tab out
-        const state = await tabOrchestrationStore.getState();
-        const group = state.groups[groupId];
-        if (group?.tabIds.length) {
-          const valid = await this._filterExistingTabs(group.tabIds);
-          if (valid.length > 0) {
-            await this._adapter.ungroupTabs(valid);
-          }
-        }
-        this._chromeGroupIds.delete(groupId);
+      const state = await tabOrchestrationStore.getState();
+      const group = state.groups[groupId];
+      const chromeGroupId = this._chromeGroupIds.get(groupId) ?? group?.chromeGroupId ?? null;
+      if (this._tabGroupsAvailable) {
+        const inGroup = chromeGroupId !== null ? (await this._adapter.queryTabs({ groupId: chromeGroupId }).catch(() => [])).map(tab => tab.id) : [];
+        const tabIds = [...new Set([...inGroup, ...(await this._filterExistingTabs(group?.tabIds ?? []))])].filter((id): id is number => typeof id === 'number');
+        if (tabIds.length > 0) await this._adapter.ungroupTabs(tabIds).catch(err => logger.warning('TaskGroupManager: ungroup failed:', err));
       }
+      this._chromeGroupIds.delete(groupId);
       await tabOrchestrationStore.removeGroup(groupId);
     } catch (err) {
       logger.error('TaskGroupManager: dissolveGroup failed:', err);
+    }
+  }
+
+  /**
+   * Saves the group's web pages as a bookmarks folder named after the task (under Other bookmarks). Returns how many
+   * were saved; 0 when the bookmarks permission was not granted or the group holds no web page.
+   */
+  async bookmarkGroup(groupId: string): Promise<number> {
+    try {
+      const state = await tabOrchestrationStore.getState();
+      const group = state.groups[groupId];
+      if (!group) return 0;
+      const chromeGroupId = this._chromeGroupIds.get(groupId) ?? group.chromeGroupId;
+      const tabs = chromeGroupId !== null ? await this._adapter.queryTabs({ groupId: chromeGroupId }).catch(() => []) : [];
+      const pages = [...new Map(tabs.filter(tab => /^https?:/i.test(tab.url ?? '')).map(tab => [tab.url!, tab.title || tab.url!])).entries()];
+      if (pages.length === 0) return 0;
+      const folder = await this._adapter.createBookmark({ title: group.title });
+      for (const [url, title] of pages) await this._adapter.createBookmark({ parentId: folder.id, url, title });
+      return pages.length;
+    } catch (err) {
+      // No bookmarks permission (chrome.bookmarks is undefined until it is granted) or the API refused.
+      logger.warning('TaskGroupManager: bookmarkGroup failed:', err);
+      return 0;
     }
   }
 

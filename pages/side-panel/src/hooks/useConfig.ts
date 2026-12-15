@@ -14,8 +14,10 @@ export const useConfig = () => {
         }
     }, []);
 
+    // Also re-check whenever the saved models change: a key added in Settings while the panel stays open.
     useEffect(() => {
         checkModelConfiguration();
+        return agentModelStore.subscribe(() => void checkModelConfiguration());
     }, [checkModelConfiguration]);
 
     useEffect(() => {

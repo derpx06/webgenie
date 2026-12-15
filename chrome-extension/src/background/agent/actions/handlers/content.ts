@@ -262,18 +262,35 @@ export class ContentHandler extends BaseHandler {
     return new ActionResult({ extractedContent: msg, includeInMemory: true });
   }
 
+  /** Reads the whole current page into `pageRead` and checks the quote against it; false when it cannot be read. */
+  private async quoteInWholePage(quote: string): Promise<boolean> {
+    try {
+      const page = (await this.context.browserContext.getCurrentPage()) as unknown as ReadablePage;
+      // Read directly, not through readDocument, so a later read_page still serves this page in full.
+      this.context.pageRead = { url: page.url(), text: await page.readPageMarkdown('full') };
+      return evidenceOnPage(this.context, quote);
+    } catch {
+      return false;
+    }
+  }
+
   async handleSaveFindings(input: z.infer<typeof saveFindingsActionSchema.schema>): Promise<ActionResult> {
     // Findings can hold page data the user did not ask to see in the progress feed; only the models get them.
     this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_START, 'Saving findings');
     const text = input.text.trim();
     const quote = String(input.quote ?? '').trim();
     const url = this.context.promptState?.url ?? '';
+    // A quote from below what has been read is checked against the whole page before it is refused: on long articles
+    // a correct quote was refused again and again (4 failed steps in a row in one research worker).
+    const quoteFound = !quote || evidenceOnPage(this.context, quote) || (await this.quoteInWholePage(quote));
     // A finding is only as good as its source: a quote must be on the page it is saved from, and in research every
     // finding needs one, because the report cites each claim to the words that show it.
     const refusal = !text
       ? 'Nothing saved: save_findings needs the text to keep.'
-      : quote && !evidenceOnPage(this.context, quote)
-        ? `Not saved: the quote is not on the current page (${url}). Copy the page's own words exactly, read the page first (read_page or find_in_page) if needed.`
+      : !quoteFound
+        ? !/^https?:/i.test(url)
+          ? 'Not saved: no web page is open, and a search result snippet is not a source. Open the result with go_to_url, then quote that page.'
+          : `Not saved: the quote is not on the current page (${url}). Copy the page's own words exactly, read the page first (read_page or find_in_page) if needed.`
         : !quote && this.context.options?.research
           ? 'Not saved: in research every finding needs quote, the exact words on the current page that show it.'
           : null;

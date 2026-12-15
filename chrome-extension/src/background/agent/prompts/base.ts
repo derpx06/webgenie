@@ -3,7 +3,7 @@ import type { AgentContext } from '@src/background/agent/types';
 import { defangTags, untrustedInline, wrapUntrustedContent, UNTRUSTED_CONTENT_TAG_START } from '../messages/utils';
 import { createLogger } from '@src/background/log';
 import { record } from '@src/background/trace';
-import { RouteMemory, SiteSkills } from '../memory';
+import { PersonalMemory, RouteMemory, SiteSkills } from '../memory';
 import { ensureBrowserObservation, inDialog, newElements } from '../validation/observation';
 import { OFFSCREEN_LINE, type DOMElementNode } from '../../browser/dom/views';
 import * as actionSchemas from '../actions/schemas';
@@ -250,6 +250,7 @@ abstract class BasePrompt {
       if (context.siteSkillNote) logger.info(`Site skill shown for ${context.taskStartUrl}`);
       context.routeNote = context.siteSkillNote || !context.taskStartUrl ? '' : await RouteMemory.note(context.taskStartUrl);
       if (context.routeNote) logger.info(`Route from an earlier task shown for ${context.taskStartUrl}`);
+      context.personalNote = context.options.personalMemory ? await PersonalMemory.note(context.messageManager?.latestTask?.() ?? '') : '';
     }
 
     const rawElementsText = browserState.elementTree.clickableElementsToString(context.options.includeAttributes);
@@ -359,7 +360,7 @@ abstract class BasePrompt {
     const durableMemory = context.messageManager.getWorkingMemory();
     // Model notes can quote page text; the memory note carries its own untrusted wrapper, so it is not defanged again.
     const memoryLine = durableMemory ? `${defangTags(capPromptSection(`[Agent memory]: ${durableMemory}`, MAX_REFLECTION_CHARS, 'agent memory'))}\n` : '';
-    const notes = `${context.siteSkillNote ?? ''}${context.routeNote ?? ''}${memoryLine}`;
+    const notes = `${context.personalNote ?? ''}${context.siteSkillNote ?? ''}${context.routeNote ?? ''}${memoryLine}`;
     const reflectionPrefix = notes ? `${notes}\n` : '';
     // ─────────────────────────────────────────────────────────────────────────
 

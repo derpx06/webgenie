@@ -1,3 +1,4 @@
+import { t } from '@extension/i18n';
 import React from 'react';
 import { FiCpu, FiShield, FiPlus } from 'react-icons/fi';
 import { AgentNameEnum } from '@extension/storage';
@@ -28,6 +29,7 @@ export const ModelSettings = ({ isDarkMode = false }: ModelSettingsProps) => {
     handleSave,
     handleNameChange,
     handleApiKeyChange,
+    handleAzureApiVersionChange,
     handleRegionChange,
     handleSecretKeyChange,
     handleSessionTokenChange,
@@ -49,77 +51,23 @@ export const ModelSettings = ({ isDarkMode = false }: ModelSettingsProps) => {
   } = useModelSettings(isDarkMode);
 
   return (
-    <div className={`animate-in fade-in slide-in-from-bottom-4 grid grid-cols-1 gap-8 duration-700 xl:grid-cols-12 ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
-
-      {/* LEFT COLUMN: MODEL CONFIGURATION (7 COLUMNS) */}
-      <div className="space-y-8 xl:col-span-7">
-        <DashboardSection
-          title="Model Configuration"
-          subtitle="Cognitive role assignment and parameter tuning"
-          icon={<FiShield size={20} />}
-          isDarkMode={isDarkMode}
-          colorTheme="indigo"
-          contentClassName="space-y-6 p-6"
-        >
-          <AgentCalibrationCard
-            agentName={AgentNameEnum.Planner}
-            isDarkMode={isDarkMode}
-            availableModels={availableModels}
-            selectedModels={selectedModels}
-            modelParameters={modelParameters}
-            reasoningEffort={reasoningEffort}
-            reasoningSupported={reasoningSupported}
-            handleModelChange={handleModelChange}
-            handleParameterChange={handleParameterChange}
-            handleReasoningEffortChange={handleReasoningEffortChange}
-          />
-          <AgentCalibrationCard
-            agentName={AgentNameEnum.Navigator}
-            isDarkMode={isDarkMode}
-            availableModels={availableModels}
-            selectedModels={selectedModels}
-            modelParameters={modelParameters}
-            reasoningEffort={reasoningEffort}
-            reasoningSupported={reasoningSupported}
-            handleModelChange={handleModelChange}
-            handleParameterChange={handleParameterChange}
-            handleReasoningEffortChange={handleReasoningEffortChange}
-          />
-          <AgentCalibrationCard
-            agentName={AgentNameEnum.Fallback}
-            isDarkMode={isDarkMode}
-            availableModels={availableModels}
-            selectedModels={selectedModels}
-            modelParameters={modelParameters}
-            reasoningEffort={reasoningEffort}
-            reasoningSupported={reasoningSupported}
-            handleModelChange={handleModelChange}
-            handleParameterChange={handleParameterChange}
-            handleReasoningEffortChange={handleReasoningEffortChange}
-          />
-        </DashboardSection>
-      </div>
-
-      {/* RIGHT COLUMN: CONNECTIVITY & SPEECH (5 COLUMNS) */}
-      <div className="space-y-8 xl:col-span-5">
-        <div className="flex items-center justify-between px-2">
-          <div>
-            <h2 className="font-outfit text-xl font-bold tracking-tight">Model Connectivity</h2>
-            <p className={`mt-0.5 text-[11.5px] font-bold ${isDarkMode ? 'text-indigo-400' : 'text-indigo-600'}`}>
-              API & Integration Status
-            </p>
-          </div>
-
-          <div className="group/add provider-selector-container relative">
+    <div
+      className={`animate-in fade-in slide-in-from-bottom-4 flex flex-col gap-6 duration-700 ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
+      {/* First connect a service, then give each job a model. */}
+      <DashboardSection
+        id="services"
+        title={t('models_services_title')}
+        subtitle={t('models_services_sub')}
+        action={
+          <div className="provider-selector-container relative shrink-0">
             <button
+              type="button"
               onClick={() => setIsProviderSelectorOpen(!isProviderSelectorOpen)}
-              className={`flex size-9 items-center justify-center rounded-xl shadow-lg transition-all duration-300 hover:scale-105 active:scale-95 ${isDarkMode ? 'bg-indigo-600 text-white hover:bg-indigo-500' : 'bg-indigo-600 text-white hover:bg-indigo-700'
-                }`}
-              title="Add New Provider"
-            >
-              <FiPlus size={20} strokeWidth={3} />
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-indigo-500 px-3 text-[13px] font-semibold text-slate-950 transition hover:bg-indigo-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500"
+              aria-expanded={isProviderSelectorOpen}>
+              <FiPlus size={16} strokeWidth={2.5} />
+              {t('models_services_add')}
             </button>
-
             <ProviderSelector
               isDarkMode={isDarkMode}
               isProviderSelectorOpen={isProviderSelectorOpen}
@@ -129,63 +77,105 @@ export const ModelSettings = ({ isDarkMode = false }: ModelSettingsProps) => {
               handleProviderSelection={handleProviderSelection}
             />
           </div>
-        </div>
-
-        <DashboardSection
-          title="Model Providers"
-          subtitle="Connection and credential management"
-          icon={<FiCpu size={20} />}
-          isDarkMode={isDarkMode}
-          colorTheme="slate"
-          isOverflowVisible={true}
-          contentClassName="divide-y divide-white/[0.03]"
-        >
-          {getSortedProviders().length === 0 ? (
-            <div className="p-12 text-center">
-              <div className="mb-4 inline-flex size-12 items-center justify-center rounded-full bg-indigo-500/10 text-indigo-500">
-                <FiCpu size={20} />
-              </div>
-              <h3 className="mb-1 text-base font-bold">No Active Providers</h3>
-              <p className={`mx-auto max-w-xs text-[11px] opacity-50 ${isDarkMode ? 'text-slate-500' : 'text-slate-400'}`}>
-                Connect an AI provider to enable platform capabilities.
-              </p>
+        }
+        icon={<FiCpu size={20} />}
+        isDarkMode={isDarkMode}
+        colorTheme="slate"
+        isOverflowVisible={true}
+        contentClassName="grid grid-flow-row-dense grid-cols-1 gap-3 p-4 md:grid-cols-2">
+        {getSortedProviders().length === 0 ? (
+          <div className="p-10 text-center md:col-span-2">
+            <div className="mb-4 inline-flex size-12 items-center justify-center rounded-full bg-indigo-500/10 text-indigo-500">
+              <FiCpu size={20} />
             </div>
-          ) : (
-            getSortedProviders().map(([providerId, providerConfig]) => (
-              <ProviderCard
-                key={providerId}
-                providerId={providerId}
-                providerConfig={providerConfig}
-                isDarkMode={isDarkMode}
-                isInStorage={providersFromStorage.has(providerId)}
-                isModified={modifiedProviders.has(providerId)}
-                visibleApiKeys={visibleApiKeys}
-                newModelInputs={newModelInputs}
-                getButtonProps={getButtonProps}
-                handleDelete={handleDelete}
-                handleSave={handleSave}
-                handleNameChange={handleNameChange}
-                handleApiKeyChange={handleApiKeyChange}
-                handleRegionChange={handleRegionChange}
-                handleSecretKeyChange={handleSecretKeyChange}
-                handleSessionTokenChange={handleSessionTokenChange}
-                toggleApiKeyVisibility={toggleApiKeyVisibility}
-                removeModel={removeModel}
-                addModel={addModel}
-                handleModelsChange={handleModelsChange}
-              />
-            ))
-          )}
-        </DashboardSection>
+            <h3 className="mb-1 text-base font-semibold">{t('models_services_empty')}</h3>
+            <p
+              className={`mx-auto max-w-xs text-[13px] opacity-70 ${isDarkMode ? 'text-slate-500' : 'text-slate-400'}`}>
+              {t('models_services_emptySub')}
+            </p>
+          </div>
+        ) : (
+          getSortedProviders().map(([providerId, providerConfig]) => (
+            <ProviderCard
+              key={providerId}
+              providerId={providerId}
+              providerConfig={providerConfig}
+              isDarkMode={isDarkMode}
+              isInStorage={providersFromStorage.has(providerId)}
+              isModified={modifiedProviders.has(providerId)}
+              visibleApiKeys={visibleApiKeys}
+              newModelInputs={newModelInputs}
+              getButtonProps={getButtonProps}
+              handleDelete={handleDelete}
+              handleSave={handleSave}
+              handleNameChange={handleNameChange}
+              handleApiKeyChange={handleApiKeyChange}
+              handleAzureApiVersionChange={handleAzureApiVersionChange}
+              handleRegionChange={handleRegionChange}
+              handleSecretKeyChange={handleSecretKeyChange}
+              handleSessionTokenChange={handleSessionTokenChange}
+              toggleApiKeyVisibility={toggleApiKeyVisibility}
+              removeModel={removeModel}
+              addModel={addModel}
+              handleModelsChange={handleModelsChange}
+            />
+          ))
+        )}
+      </DashboardSection>
 
-        <VocalIntelligenceCard
+      <DashboardSection
+        id="roles"
+        title={t('models_roles_title')}
+        subtitle={t('models_roles_sub')}
+        icon={<FiShield size={20} />}
+        isDarkMode={isDarkMode}
+        colorTheme="indigo"
+        contentClassName="grid grid-cols-1 gap-4 p-5 min-[1700px]:grid-cols-3">
+        <AgentCalibrationCard
+          agentName={AgentNameEnum.Planner}
           isDarkMode={isDarkMode}
-          selectedSpeechToTextModel={selectedSpeechToTextModel}
           availableModels={availableModels}
-          providers={providers}
-          handleSpeechToTextModelChange={handleSpeechToTextModelChange}
+          selectedModels={selectedModels}
+          modelParameters={modelParameters}
+          reasoningEffort={reasoningEffort}
+          reasoningSupported={reasoningSupported}
+          handleModelChange={handleModelChange}
+          handleParameterChange={handleParameterChange}
+          handleReasoningEffortChange={handleReasoningEffortChange}
         />
-      </div>
+        <AgentCalibrationCard
+          agentName={AgentNameEnum.Navigator}
+          isDarkMode={isDarkMode}
+          availableModels={availableModels}
+          selectedModels={selectedModels}
+          modelParameters={modelParameters}
+          reasoningEffort={reasoningEffort}
+          reasoningSupported={reasoningSupported}
+          handleModelChange={handleModelChange}
+          handleParameterChange={handleParameterChange}
+          handleReasoningEffortChange={handleReasoningEffortChange}
+        />
+        <AgentCalibrationCard
+          agentName={AgentNameEnum.Fallback}
+          isDarkMode={isDarkMode}
+          availableModels={availableModels}
+          selectedModels={selectedModels}
+          modelParameters={modelParameters}
+          reasoningEffort={reasoningEffort}
+          reasoningSupported={reasoningSupported}
+          handleModelChange={handleModelChange}
+          handleParameterChange={handleParameterChange}
+          handleReasoningEffortChange={handleReasoningEffortChange}
+        />
+      </DashboardSection>
+
+      <VocalIntelligenceCard
+        isDarkMode={isDarkMode}
+        selectedSpeechToTextModel={selectedSpeechToTextModel}
+        availableModels={availableModels}
+        providers={providers}
+        handleSpeechToTextModelChange={handleSpeechToTextModelChange}
+      />
     </div>
   );
 };

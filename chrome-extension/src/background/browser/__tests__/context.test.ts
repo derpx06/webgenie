@@ -245,6 +245,17 @@ describe('BrowserContext with Adapter Dependency Injection', () => {
     expect(after.find(tab => tab.id === 1)?.mine).toBe(false);
   });
 
+  it("counts a tab opened from the agent's tab as the agent's, however late it arrived", async () => {
+    tabsMap.set(2, { id: 2, url: 'https://foo.com', title: 'Foo' } as any);
+    await context.switchTab(2);
+    tabsMap.set(5, { id: 5, url: 'https://foo.com/item', title: 'Item', openerTabId: 2 } as any);
+    tabsMap.set(6, { id: 6, url: 'https://bar.com', title: 'Bar', openerTabId: 1 } as any);
+    const tabs = await context.getTabInfos();
+    expect(tabs.find(tab => tab.id === 5)?.mine).toBe(true);
+    // Opened from the user's own tab: still the user's.
+    expect(tabs.find(tab => tab.id === 6)?.mine).toBe(false);
+  });
+
   it('lists a tab that is still opening by its pending URL', async () => {
     tabsMap.set(2, { id: 2, url: '', pendingUrl: 'https://foo.com/item', status: 'loading' } as any);
     tabsMap.set(3, { id: 3, url: '', status: 'loading' } as any);

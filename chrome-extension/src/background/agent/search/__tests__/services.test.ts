@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { renderResults, searchService } from '../services';
+import { renderResults, searchService, splitSiteOperators } from '../services';
 
 const reply = (status: number, body: unknown) => async () => new Response(JSON.stringify(body), { status });
 const recorder = (status: number, body: unknown) => {
@@ -32,9 +32,27 @@ describe('search services', () => {
   it('says plainly why a service cannot be used, and drops results that are not web addresses', async () => {
     await expect(searchService('brave', '', 'q')).rejects.toThrow('no brave API key is set');
     await expect(searchService('brave', 'k', 'q', undefined, recorder(401, {}).fetcher)).rejects.toThrow('refused the API key');
+    await expect(searchService('brave', 'k', 'q', undefined, recorder(422, { error: { code: 'SUBSCRIPTION_TOKEN_INVALID' } }).fetcher)).rejects.toThrow('refused the API key (422)');
     await expect(searchService('tavily', 'k', 'q', undefined, recorder(429, {}).fetcher)).rejects.toThrow('quota');
     const odd = recorder(200, { results: [{ title: 'x', url: 'javascript:alert(1)' }] });
     expect(await searchService('exa', 'k', 'q', undefined, odd.fetcher)).toEqual([]);
+  });
+
+  it('turns site: and -site: into domain fields for Tavily and Exa, and leaves Brave the query as written', async () => {
+    expect(splitSiteOperators('boiling point -site:en.wikipedia.org site:https://nist.gov/x')).toEqual({ text: 'boiling point', include: ['nist.gov'], exclude: ['en.wikipedia.org'] });
+    expect(splitSiteOperators('site:example.com')).toEqual({ text: 'site:example.com', include: ['example.com'], exclude: [] });
+
+    const tavily = recorder(200, { results: [] });
+    await searchService('tavily', 'k', 'water -site:en.wikipedia.org', undefined, tavily.fetcher);
+    expect(JSON.parse(String(tavily.calls[0].init?.body))).toMatchObject({ query: 'water', exclude_domains: ['en.wikipedia.org'] });
+
+    const exa = recorder(200, { results: [] });
+    await searchService('exa', 'k', 'water site:nist.gov', undefined, exa.fetcher);
+    expect(JSON.parse(String(exa.calls[0].init?.body))).toMatchObject({ query: 'water', includeDomains: ['nist.gov'] });
+
+    const brave = recorder(200, { web: { results: [] } });
+    await searchService('brave', 'k', 'water -site:en.wikipedia.org', undefined, brave.fetcher);
+    expect(brave.calls[0].url).toContain(encodeURIComponent('water -site:en.wikipedia.org'));
   });
 
   it('numbers the results with their addresses', () => {

@@ -1,13 +1,7 @@
-import { useState, useEffect } from 'react';
-import { 
-  type GeneralSettingsConfig, 
-  generalSettingsStore, 
-  DEFAULT_GENERAL_SETTINGS 
-} from '@extension/storage';
+import { type GeneralSettingsConfig, DEFAULT_GENERAL_SETTINGS } from '@extension/storage';
 import { t } from '@extension/i18n';
-import { FiLayers } from 'react-icons/fi';
-import { DashboardSection } from './shared/DashboardSection';
-import { SettingToggle } from './GeneralSettingsComponents';
+import { SettingInlineUnitInput, SettingStepperInput, SettingToggle } from './GeneralSettingsComponents';
+import { useGeneralSettings } from './useGeneralSettings';
 
 interface AdvancedSettingsProps {
   isDarkMode?: boolean;
@@ -32,22 +26,51 @@ const BROWSER_DATA_PERMISSIONS: chrome.permissions.Permissions = {
   ] as chrome.runtime.ManifestPermissions[],
 };
 
-export const AdvancedSettings = ({ isDarkMode = false }: AdvancedSettingsProps) => {
-  const [generalSettings, setGeneralSettings] = useState<GeneralSettingsConfig>(DEFAULT_GENERAL_SETTINGS);
+/** What Reset to defaults puts back: exactly the numbers and switches on the Fine-tuning list. */
+const TUNING_KEYS = [
+  'maxSteps',
+  'maxActionsPerStep',
+  'maxFailures',
+  'planningInterval',
+  'actionSettleTimeoutMs',
+  'actionDelayMs',
+  'minWaitPageLoad',
+  'useVision',
+  'useVisionForPlanner',
+  'displayHighlights',
+] as const satisfies readonly (keyof GeneralSettingsConfig)[];
 
-  useEffect(() => {
-    (async () => {
-      const settings = await generalSettingsStore.getSettings();
-      // A setting that says the tools are on while the browser says they are not granted — the user revoked access
-      // from the extensions page — is off. Left alone, every browser-data tool would throw on an undefined API.
-      if (settings.enableBrowserDataTools && !(await chrome.permissions.contains(BROWSER_DATA_PERMISSIONS))) {
-        await generalSettingsStore.updateSettings({ enableBrowserDataTools: false });
-        setGeneralSettings({ ...settings, enableBrowserDataTools: false });
-        return;
-      }
-      setGeneralSettings(settings);
-    })();
-  }, []);
+/** Fine-tuning: the numbers behind how the agent works, each said in plain words, with one way back to the defaults. */
+export const FineTuning = ({ isDarkMode = false }: AdvancedSettingsProps) => {
+  const { settings, update, updateMany } = useGeneralSettings();
+  const isDefault = TUNING_KEYS.every(key => settings[key] === DEFAULT_GENERAL_SETTINGS[key]);
+  const reset = () => updateMany(Object.fromEntries(TUNING_KEYS.map(key => [key, DEFAULT_GENERAL_SETTINGS[key]])) as Partial<GeneralSettingsConfig>);
+
+  return (
+    <div className="flex flex-col">
+      <SettingInlineUnitInput id="steps" title={t('options_tune_steps')} desc={t('options_tune_steps_desc')} value={settings.maxSteps} unit={t('options_unit_steps')} isDarkMode={isDarkMode} onChange={value => update('maxSteps', value)} min={1} max={200} />
+      <SettingStepperInput id="actions" title={t('options_tune_actions')} desc={t('options_tune_actions_desc')} value={settings.maxActionsPerStep} isDarkMode={isDarkMode} onChange={value => update('maxActionsPerStep', value)} min={1} max={50} />
+      <SettingStepperInput id="retries" title={t('options_tune_retries')} desc={t('options_tune_retries_desc')} value={settings.maxFailures} isDarkMode={isDarkMode} onChange={value => update('maxFailures', value)} min={1} max={10} />
+      <SettingInlineUnitInput id="replan" title={t('options_tune_replan')} desc={t('options_tune_replan_desc')} value={settings.planningInterval} unit={t('options_unit_steps')} isDarkMode={isDarkMode} onChange={value => update('planningInterval', value)} min={1} max={20} />
+      <SettingInlineUnitInput id="settle" title={t('options_tune_settle')} desc={t('options_tune_settle_desc')} value={settings.actionSettleTimeoutMs} unit="ms" isDarkMode={isDarkMode} onChange={value => update('actionSettleTimeoutMs', value)} min={500} max={5000} step={100} />
+      <SettingInlineUnitInput id="delay" title={t('options_tune_delay')} desc={t('options_tune_delay_desc')} value={settings.actionDelayMs} unit="ms" isDarkMode={isDarkMode} onChange={value => update('actionDelayMs', value)} min={0} max={1000} step={25} />
+      <SettingInlineUnitInput id="slow-pages" title={t('options_tune_slow')} desc={t('options_tune_slow_desc')} value={settings.minWaitPageLoad} unit="ms" isDarkMode={isDarkMode} onChange={value => update('minWaitPageLoad', value)} min={250} max={5000} step={50} />
+      <SettingToggle id="vision" title={t('options_tune_vision')} desc={t('options_tune_vision_desc')} checked={settings.useVision} isDarkMode={isDarkMode} onChange={value => update('useVision', value)} />
+      <SettingToggle id="planner-vision" title={t('options_tune_plannerVision')} desc={t('options_tune_plannerVision_desc')} checked={settings.useVisionForPlanner} isDarkMode={isDarkMode} onChange={value => update('useVisionForPlanner', value)} />
+      <SettingToggle id="highlights" title={t('options_tune_highlights')} desc={t('options_tune_highlights_desc')} checked={settings.displayHighlights} isDarkMode={isDarkMode} onChange={value => update('displayHighlights', value)} />
+      <div className="flex items-center justify-between gap-4 px-8 pt-5">
+        <p className="wg-meta">{isDefault ? t('options_tune_atDefaults') : t('options_tune_changed')}</p>
+        <button type="button" className="wg-btn-soft" disabled={isDefault} onClick={() => void reset()}>
+          {t('options_tune_reset')}
+        </button>
+      </div>
+    </div>
+  );
+};
+
+/** Extra tools: the ones that need more of the browser than a web page, each asking for its access when turned on. */
+export const AdvancedSettings = ({ isDarkMode = false }: AdvancedSettingsProps) => {
+  const { settings, update } = useGeneralSettings();
 
   /**
    * Turn the browser-data tools on or off, asking the browser for the access they need.
@@ -57,94 +80,32 @@ export const AdvancedSettings = ({ isDarkMode = false }: AdvancedSettingsProps) 
    */
   const toggleBrowserDataTools = async (enable: boolean) => {
     if (enable) {
-      const granted = await chrome.permissions.request(BROWSER_DATA_PERMISSIONS);
-      if (!granted) return;
+      // Granting it all now is optional: a tool whose access is missing asks for it in the panel when a task needs it.
+      await chrome.permissions.request(BROWSER_DATA_PERMISSIONS).catch(() => false);
     } else {
       await chrome.permissions.remove(BROWSER_DATA_PERMISSIONS).catch(() => false);
     }
-    await updateGeneralSetting('enableBrowserDataTools', enable);
-  };
-
-  const updateGeneralSetting = async <K extends keyof GeneralSettingsConfig>(
-    key: K,
-    value: GeneralSettingsConfig[K],
-  ) => {
-    setGeneralSettings(prev => ({ ...prev, [key]: value }));
-    await generalSettingsStore.updateSettings({ [key]: value } as Partial<GeneralSettingsConfig>);
-    const confirmed = await generalSettingsStore.getSettings();
-    setGeneralSettings(confirmed);
+    await update('enableBrowserDataTools', enable);
   };
 
   return (
-    <div className="animate-in fade-in slide-in-from-bottom-4 mx-auto flex max-w-2xl flex-col gap-6 pb-10 duration-700">
-      
-      {/* BROWSER INTERFACE MODULE */}
-      <DashboardSection
-        title="Browser Interface"
-        subtitle="UI overlays and tab management"
-        icon={<FiLayers size={20} />}
+    <div className="flex flex-col">
+      <SettingToggle
+        id="browser-data"
+        title={t('options_advanced_browserDataTools')}
+        desc={t('options_advanced_browserDataTools_desc')}
+        checked={settings.enableBrowserDataTools}
         isDarkMode={isDarkMode}
-        colorTheme="teal"
-        headerClassName="py-5 px-8"
-        contentClassName="flex flex-col"
-      >
-        <SettingToggle
-          title="Vision for Planner Agent"
-          desc="Allow the high-level Planner agent to process raw browser screenshots"
-          checked={generalSettings.useVisionForPlanner}
-          isDarkMode={isDarkMode}
-          onChange={val => updateGeneralSetting('useVisionForPlanner', val)}
-        />
-        <SettingToggle
-          title="Interaction Highlights"
-          desc="Visualize active focus areas during execution"
-          checked={generalSettings.displayHighlights}
-          isDarkMode={isDarkMode}
-          onChange={val => updateGeneralSetting('displayHighlights', val)}
-        />
-        <SettingToggle
-          title="Task Tab Grouping"
-          desc="Group AI-opened tabs by task using Chrome tab groups. Each task gets a color-coded group."
-          checked={generalSettings.enableTabGrouping}
-          isDarkMode={isDarkMode}
-          onChange={val => updateGeneralSetting('enableTabGrouping', val)}
-        />
-        <SettingToggle
-          title="Auto-Close Ephemeral Tabs"
-          desc="Automatically close temporary AI tabs when a task completes to keep the browser clean."
-          checked={generalSettings.autoCloseEphemeralTabs}
-          isDarkMode={isDarkMode}
-          onChange={val => updateGeneralSetting('autoCloseEphemeralTabs', val)}
-        />
-        <SettingToggle
-          title={t('options_advanced_browserDataTools')}
-          desc={t('options_advanced_browserDataTools_desc')}
-          checked={generalSettings.enableBrowserDataTools}
-          isDarkMode={isDarkMode}
-          onChange={val => void toggleBrowserDataTools(val)}
-        />
-        <SettingToggle
-          title={t('options_advanced_advancedTools')}
-          desc={t('options_advanced_advancedTools_desc')}
-          checked={generalSettings.enableAdvancedTools}
-          isDarkMode={isDarkMode}
-          onChange={val => updateGeneralSetting('enableAdvancedTools', val)}
-        />
-        <SettingToggle
-          title="Show Ambient Border"
-          desc="Render the glowing screen-edge border when the agent is actively executing"
-          checked={generalSettings.showAmbientBorder}
-          isDarkMode={isDarkMode}
-          onChange={val => updateGeneralSetting('showAmbientBorder', val)}
-        />
-        <SettingToggle
-          title="Show Status Capsule"
-          desc="Render the floating execution state indicator on the current web page"
-          checked={generalSettings.showStatusCapsule}
-          isDarkMode={isDarkMode}
-          onChange={val => updateGeneralSetting('showStatusCapsule', val)}
-        />
-      </DashboardSection>
+        onChange={value => void toggleBrowserDataTools(value)}
+      />
+      <SettingToggle
+        id="advanced-tools"
+        title={t('options_advanced_advancedTools')}
+        desc={t('options_advanced_advancedTools_desc')}
+        checked={settings.enableAdvancedTools}
+        isDarkMode={isDarkMode}
+        onChange={value => void update('enableAdvancedTools', value)}
+      />
     </div>
   );
 };

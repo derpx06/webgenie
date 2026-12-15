@@ -304,6 +304,11 @@ export default class BrowserContext {
     const tabs = await this._browserAdapter.queryTabs({});
     // A tab that has not committed its first page yet has only a pendingUrl; left out, a click that opened it read as
     // "the page did not visibly change".
+    // A tab opened from one of the agent's tabs is the agent's, even when a script opened it after the click was done
+    // watching (live: a list opened an attraction's page late, the agent was told it was the user's tab and stayed away).
+    for (const tab of tabs) {
+      if (tab.id && tab.openerTabId !== undefined && this._agentTabIds.has(tab.openerTabId)) this._agentTabIds.add(tab.id);
+    }
     return tabs.flatMap(tab => {
       const url = tab.url || tab.pendingUrl || (tab.status === 'loading' ? 'about:blank' : '');
       return tab.id && url ? [{ id: tab.id, url, title: tab.title || url, mine: this._agentTabIds.has(tab.id) }] : [];

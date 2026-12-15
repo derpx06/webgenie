@@ -1,4 +1,4 @@
-import { useState, type CSSProperties, type FC } from 'react';
+import { useEffect, useState, type CSSProperties, type FC } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { t } from '@extension/i18n';
@@ -7,7 +7,48 @@ import { IconAlert, IconCancel, IconCheck, IconCopy, IconDownload } from '../ico
 
 interface AnswerRowProps {
   messages: Message[];
+  /** When the request this answers was sent: facts remembered since then are shown under it. */
+  since?: number;
+  /** When the next request was sent, if any: facts after it belong to that one. */
+  until?: number;
+  /** Set on the newest answer only: sends a suggested follow-up as the next request. */
+  onFollowUp?: (text: string) => void;
 }
+
+const PERSONAL_KEY = 'wg_mem:personal';
+
+/** "Remembered: …" for what personal memory saved during this request, each with Undo. */
+const Remembered = ({ since, until }: { since: number; until: number }) => {
+  const [facts, setFacts] = useState<Array<{ id: string; text: string }>>([]);
+  useEffect(() => {
+    const read = () =>
+      chrome.storage.local.get(PERSONAL_KEY).then(stored => {
+        const all = Array.isArray(stored[PERSONAL_KEY]) ? (stored[PERSONAL_KEY] as Array<{ id: string; text: string; createdAt: number }>) : [];
+        // Learning finishes just after the answer, so a short grace period follows it.
+        setFacts(all.filter(fact => fact.createdAt >= since && fact.createdAt < until));
+      });
+    void read();
+    const onChange = (changes: Record<string, chrome.storage.StorageChange>) => PERSONAL_KEY in changes && void read();
+    chrome.storage.local.onChanged.addListener(onChange);
+    return () => chrome.storage.local.onChanged.removeListener(onChange);
+  }, [since, until]);
+  if (facts.length === 0) return null;
+  return (
+    <div className="wg-meta flex flex-col gap-1">
+      {facts.map(fact => (
+        <span key={fact.id} className="flex items-center gap-2">
+          <span>{t('answer_remembered', [fact.text])}</span>
+          <button
+            type="button"
+            className="underline underline-offset-2 hover:text-[var(--wg-text)]"
+            onClick={() => void chrome.runtime.sendMessage({ type: 'personal_memory', action: 'remove', id: fact.id })}>
+            {t('answer_rememberedUndo')}
+          </button>
+        </span>
+      ))}
+    </div>
+  );
+};
 
 type Outcome = 'completed' | 'failed' | 'cancelled';
 
@@ -66,7 +107,7 @@ const AnswerTools = ({ text }: { text: string }) => {
  * What the agent came back with. An error answer is drawn in the error tone so a failure
  * is visible without reading the prose.
  */
-export const AnswerRow: FC<AnswerRowProps> = ({ messages }) => {
+export const AnswerRow: FC<AnswerRowProps> = ({ messages, since, until, onFollowUp }) => {
   // The badge follows the task state the event recorded on the message (task.ok / task.fail / task.cancel), never the
   // wording. Rows with no recorded state, such as errors the panel reports itself, get no badge.
   const outcome: Outcome | null = messages.some(m => m.isFailed)
@@ -77,7 +118,9 @@ export const AnswerRow: FC<AnswerRowProps> = ({ messages }) => {
         ? 'completed'
         : null;
 
+  const followUps = messages.flatMap(m => m.followUps ?? []).slice(0, 3);
   const text = messages.map(m => m.content).join('\n\n');
+  const answeredAt = messages[messages.length - 1]?.timestamp ?? 0;
   const sources = outcome === 'completed' ? sourcesOf(text) : [];
 
   const body = messages.map((m, i) => (
@@ -119,6 +162,16 @@ export const AnswerRow: FC<AnswerRowProps> = ({ messages }) => {
         </div>
       )}
       {outcome === 'completed' && <AnswerTools text={text} />}
+      {outcome === 'completed' && since !== undefined && <Remembered since={since} until={until ?? answeredAt + 120_000} />}
+      {outcome === 'completed' && onFollowUp && followUps.length > 0 && (
+        <div className="flex flex-wrap gap-2" aria-label={t('answer_followUps')}>
+          {followUps.map(item => (
+            <button key={item} type="button" className="wg-chip" onClick={() => onFollowUp(item)}>
+              {item}
+            </button>
+          ))}
+        </div>
+      )}
       {outcome === 'cancelled' && (
         <span className="wg-meta flex items-center gap-1.5">
           <IconCancel size={14} />

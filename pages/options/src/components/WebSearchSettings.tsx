@@ -5,8 +5,8 @@ import { FiSearch } from 'react-icons/fi';
 import { DashboardSection } from './shared/DashboardSection';
 
 const SERVICES: { value: SearchProvider; label: () => string; keyField?: 'brave' | 'tavily' | 'exa'; signup?: string }[] = [
-  { value: 'built-in', label: () => t('options_search_builtin') },
   { value: 'browser', label: () => t('options_search_browser') },
+  { value: 'built-in', label: () => t('options_search_builtin') },
   { value: 'brave', label: () => 'Brave Search API', keyField: 'brave', signup: 'https://brave.com/search/api/' },
   { value: 'tavily', label: () => 'Tavily', keyField: 'tavily', signup: 'https://tavily.com/' },
   { value: 'exa', label: () => 'Exa', keyField: 'exa', signup: 'https://exa.ai/' },
@@ -18,7 +18,6 @@ const SERVICES: { value: SearchProvider; label: () => string; keyField?: 'brave'
  */
 export const WebSearchSettings = ({ isDarkMode = false }: { isDarkMode?: boolean }) => {
   const [settings, setSettings] = useState<SearchSettingsConfig>(DEFAULT_SEARCH_SETTINGS);
-  const [note, setNote] = useState('');
 
   useEffect(() => {
     searchSettingsStore.getSettings().then(setSettings);
@@ -30,15 +29,6 @@ export const WebSearchSettings = ({ isDarkMode = false }: { isDarkMode?: boolean
   };
 
   const choose = async (provider: SearchProvider) => {
-    setNote('');
-    // Chrome's search with the user's own engine needs the optional `search` permission, asked for only now.
-    if (provider === 'browser') {
-      const granted = await chrome.permissions.request({ permissions: ['search'] }).catch(() => false);
-      if (!granted) {
-        setNote(t('options_search_permissionDenied'));
-        return;
-      }
-    }
     await save({ provider });
   };
 
@@ -87,7 +77,7 @@ export const WebSearchSettings = ({ isDarkMode = false }: { isDarkMode?: boolean
           </p>
         </>
       )}
-      <p className={text}>{note || t('options_search_fallback')}</p>
+      <p className={text}>{t('options_search_fallback')}</p>
     </DashboardSection>
   );
 };

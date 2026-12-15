@@ -50,6 +50,8 @@ export class TabOrchestrator {
   // Current task context
   private _currentTaskId: string | null = null;
   private _currentGroupId: string | null = null;
+  /** Tabs that were open when the task began: the user's, never closed by tidying up even if the agent used them. */
+  private _tabsBeforeTask = new Set<number>();
   private _initialized = false;
 
   private constructor() {
@@ -116,18 +118,22 @@ export class TabOrchestrator {
   ): Promise<void> {
     this._currentTaskId = taskId;
     this._activityEngine.setCurrentTask(taskId, description, settings);
+    this._tabsBeforeTask = new Set(
+      (await chrome.tabs.query({}).catch(() => [] as chrome.tabs.Tab[])).flatMap(tab => (tab.id === undefined ? [] : [tab.id])),
+    );
 
     // Register the initial tab if provided
     if (activeTabId !== undefined) {
       const existing = this._registry.get(activeTabId);
+      const startTab = await chrome.tabs.get(activeTabId).catch(() => null);
+      // A start tab in a group of the user's own stays there; the task's group then starts with the first tab the agent opens.
+      const startGroup = startTab?.groupId ?? -1;
+      const inUserGroup =
+        startGroup !== -1 &&
+        !Object.values((await tabOrchestrationStore.getState().catch(() => null))?.groups ?? {}).some(group => group.chromeGroupId === startGroup);
       if (!existing) {
-        let tabUrl = '';
-        let tabTitle = '';
-        try {
-          const tab = await chrome.tabs.get(activeTabId);
-          tabUrl = tab.url ?? '';
-          tabTitle = tab.title ?? '';
-        } catch { /* tab may not be accessible */ }
+        const tabUrl = startTab?.url ?? '';
+        const tabTitle = startTab?.title ?? '';
 
         this._registry.register(activeTabId, taskId, titleFromTask(description));
         this._registry.update(activeTabId, {
@@ -138,9 +144,10 @@ export class TabOrchestrator {
         });
         logger.info(`TabOrchestrator: registered tab ${activeTabId} for task ${taskId}`);
       } else {
-        // Update existing tab to new task
+        // Update existing tab to new task; the tab a task starts from is the user's, never one to close.
         this._registry.update(activeTabId, {
           taskId,
+          temporary: false,
           state: TabState.PRIMARY_ACTIVE,
           workflowStage: WorkflowStage.PLANNING,
         });
@@ -150,7 +157,7 @@ export class TabOrchestrator {
       if (settings.enableTabGrouping) {
         try {
           // Create the group with standard fallback first to avoid blocking the task execution start
-          const group = await this._groupManager.createGroup(taskId, description, [activeTabId]);
+          const group = await this._groupManager.createGroup(taskId, description, inUserGroup ? [] : [activeTabId]);
           this._currentGroupId = group.groupId;
 
           // Update tab record with groupId
@@ -190,18 +197,27 @@ export class TabOrchestrator {
   async updateActiveTab(tabId: number | null): Promise<void> {
     if (tabId === null || !this._currentTaskId) return;
 
+    // One tab is the task's current one: the one before it steps back, so the tab the task ends on is the result tab.
+    for (const record of this._registry.getByState(TabState.PRIMARY_ACTIVE)) {
+      if (record.tabId !== tabId && record.taskId === this._currentTaskId) this._registry.update(record.tabId, { state: TabState.BACKGROUND_ACTIVE });
+    }
+
     const existing = this._registry.get(tabId);
     if (!existing) {
-      // This tab was opened by the agent but not yet registered — register it now
+      // A tab the task has not used yet: one the agent opened, or one of the user's it switched to.
       let tabUrl = '';
       let tabTitle = '';
+      let userGroup = false;
       try {
         const tab = await chrome.tabs.get(tabId);
         tabUrl = tab.url ?? '';
         tabTitle = tab.title ?? '';
+        userGroup = (tab.groupId ?? -1) !== -1;
       } catch { /* ignore */ }
 
-      this._registry.register(tabId, this._currentTaskId, 'Navigating...');
+      // Only a tab opened during the task is temporary (tidying up may close it); a tab the user already had never is.
+      const openedByAgent = !this._tabsBeforeTask.has(tabId);
+      this._registry.register(tabId, this._currentTaskId, 'Navigating...', openedByAgent);
       this._registry.update(tabId, {
         state: TabState.PRIMARY_ACTIVE,
         workflowStage: WorkflowStage.RESEARCHING,
@@ -209,8 +225,8 @@ export class TabOrchestrator {
         pageTitle: tabTitle,
       });
 
-      // Add to current group
-      if (this._currentGroupId) {
+      // Into the task's group, except a tab of the user's that already sits in a group of their own.
+      if (this._currentGroupId && (openedByAgent || !userGroup)) {
         await this._groupManager.addTabToGroup(this._currentGroupId, tabId);
         this._registry.update(tabId, { groupId: null }); // chromeGroupId resolved inside manager
       }

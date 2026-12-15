@@ -32,6 +32,11 @@ export interface GeneralSettingsConfig {
   enableTabGrouping: boolean;
   /** Whether ephemeral (temporary) AI tabs are auto-closed when the task completes. */
   autoCloseEphemeralTabs: boolean;
+  /**
+   * What happens to a task's tabs when it ends: tidy (close the tabs the agent opened, keep the result tab, ungroup),
+   * bookmark (save them as a bookmarks folder, then tidy), ungroup (close nothing), or keep (a grey, collapsed group).
+   */
+  afterTaskTabs: 'tidy' | 'bookmark' | 'ungroup' | 'keep';
   /** Minutes the agent waits for an answer before it saves the task and stops; replying later resumes it. */
   humanWaitMinutes: number;
   /** Whether the agent gets the tools that read or change bookmarks, history, downloads, browsing data and extensions. */
@@ -42,7 +47,18 @@ export interface GeneralSettingsConfig {
   acceptEvidencedDone: boolean;
   /** How often it asks you to pick between matching options. Orders, payments, accounts and card details are handed back whatever this says. */
   askLevel: AskLevel;
+  /** How full the final answer is: brief (just the answer), standard, or detailed (specifics, a table where it helps, sources). */
+  answerDetail: AnswerDetail;
+  /** How much it checks before answering: quick, thorough (more results, a second source) or exhaustive. */
+  thoroughness: Thoroughness;
+  /** Whether it remembers durable facts you tell it about yourself (name, city, preferences) across chats, in this browser. */
+  personalMemory: boolean;
+  /** Settings layout version: lets a changed default reach settings saved before the change (see getSettings). */
+  settingsVersion: number;
 }
+
+export type AnswerDetail = 'brief' | 'standard' | 'detailed';
+export type Thoroughness = 'quick' | 'thorough' | 'exhaustive';
 
 /** How often the agent asks the user to choose between options: more (ask whenever options differ), balanced, or less (decide). */
 export type AskLevel = 'more' | 'balanced' | 'less';
@@ -54,6 +70,8 @@ export type GeneralSettingsStorage = BaseStorage<GeneralSettingsConfig> & {
 };
 
 // Default settings
+const SETTINGS_VERSION = 3;
+
 export const DEFAULT_GENERAL_SETTINGS: GeneralSettingsConfig = {
   dataDisclosureAcceptedAt: null,
   // 50, not 100: raising the cap bought almost nothing in the measured runs (11 of the 39 that hit a limit were still on
@@ -78,13 +96,31 @@ export const DEFAULT_GENERAL_SETTINGS: GeneralSettingsConfig = {
   langsmithProject: 'web-surfer',
   enableTabGrouping: true,
   autoCloseEphemeralTabs: false,
+  afterTaskTabs: 'tidy',
   humanWaitMinutes: 10,
-  enableBrowserDataTools: false,
-  enableAdvancedTools: false,
+  enableBrowserDataTools: true,
+  enableAdvancedTools: true,
   acceptEvidencedDone: false,
   askLevel: 'balanced',
+  answerDetail: 'detailed',
+  thoroughness: 'thorough',
+  personalMemory: true,
+  settingsVersion: SETTINGS_VERSION,
 };
 
+/**
+ * Brings settings saved by an older version up to date. Version 2 turned the browser-data tools on by default: they are
+ * harmless until Chrome grants access, which the user does with one click when a task first needs it.
+ */
+function migrate(saved: Partial<GeneralSettingsConfig> | null | undefined): GeneralSettingsConfig {
+  // The version is read from what was saved, before the defaults (which carry the current version) are merged in.
+  const version = saved?.settingsVersion ?? (saved && Object.keys(saved).length > 0 ? 1 : SETTINGS_VERSION);
+  const settings = { ...DEFAULT_GENERAL_SETTINGS, ...saved };
+  // 3: every tool on by default (browser data, page scripts, the site's JSON API, files); the read-only and
+  // commit guards still apply to each.
+  if (version < SETTINGS_VERSION) return { ...settings, enableBrowserDataTools: true, enableAdvancedTools: true, settingsVersion: SETTINGS_VERSION };
+  return settings;
+}
 
 const storage = createStorage<GeneralSettingsConfig>('general-settings', DEFAULT_GENERAL_SETTINGS, {
   storageEnum: StorageEnum.Local,
@@ -94,20 +130,12 @@ const storage = createStorage<GeneralSettingsConfig>('general-settings', DEFAULT
 export const generalSettingsStore: GeneralSettingsStorage = {
   ...storage,
   async updateSettings(settings: Partial<GeneralSettingsConfig>) {
-    const currentSettings = (await storage.get()) || DEFAULT_GENERAL_SETTINGS;
-    const updatedSettings = {
-      ...currentSettings,
-      ...settings,
-    };
+    const updatedSettings = { ...migrate(await storage.get()), ...settings };
 
     await storage.set(updatedSettings);
   },
   async getSettings() {
-    const settings = await storage.get();
-    return {
-      ...DEFAULT_GENERAL_SETTINGS,
-      ...settings,
-    };
+    return migrate(await storage.get());
   },
   async resetToDefaults() {
     await storage.set(DEFAULT_GENERAL_SETTINGS);

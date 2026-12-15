@@ -26,7 +26,7 @@ import {
   TabState,
   WorkflowStage,
   tabOrchestrationStore,
- appearanceSettingsStore, THEME_RGB } from '@extension/storage';
+ appearanceSettingsStore, generalSettingsStore, THEME_RGB } from '@extension/storage';
 import type { GeneralSettingsConfig } from '@extension/storage';
 
 const logger = createLogger('ActivityEngine');
@@ -142,7 +142,7 @@ export class ActivityEngine {
 
     // Handle task completion
     if (isTerminalState(state) && taskId) {
-      await this._onTaskComplete(taskId, state);
+      await this._onTaskComplete(taskId, state, activeTabId);
     }
 
     // Push updated state to storage for side panel
@@ -200,7 +200,7 @@ export class ActivityEngine {
     }
   }
 
-  private async _onTaskComplete(taskId: string, state: ExecutionState): Promise<void> {
+  private async _onTaskComplete(taskId: string, state: ExecutionState, resultTabId: number | null = null): Promise<void> {
     logger.info(`ActivityEngine: task ${taskId} completed with state ${state}`);
 
     const taskTabs = this._registry.getByTaskId(taskId);
@@ -214,35 +214,50 @@ export class ActivityEngine {
       });
     }
 
-    // Auto-close ephemeral tabs if setting is enabled
-    if (this._settings?.autoCloseEphemeralTabs) {
-      const ephemeral = this._registry.getEphemeral(taskId);
-      for (const tab of ephemeral) {
-        try {
-          await chrome.tabs.remove(tab.tabId);
-          logger.info(`ActivityEngine: auto-closed ephemeral tab ${tab.tabId}`);
-        } catch {
-          // Tab may already be closed
-        }
+    // What happens to the task's tabs is the user's choice (Settings → Advanced → When a task ends):
+    //  - tidy (default): close the tabs the agent opened, keep the tab with the result and every tab the user had, ungroup;
+    //  - bookmark: save the group's pages as a bookmarks folder, then tidy; if nothing could be saved, keep the group;
+    //  - ungroup: ungroup everything, close nothing;
+    //  - keep: leave the group in place, grey and collapsed.
+    // The legacy "auto-close ephemeral tabs" switch means tidy.
+    const groupUuid = `tg-${taskId}`;
+    // Read now, not from the task's start: a resumed task (after the service worker restarted) never set them.
+    const settings = (await generalSettingsStore.getSettings().catch(() => null)) ?? this._settings;
+    const after = settings?.autoCloseEphemeralTabs ? 'tidy' : (settings?.afterTaskTabs ?? 'tidy');
+    try {
+      const saved = after === 'bookmark' ? await this._groupManager.bookmarkGroup(groupUuid) : 0;
+      if (after === 'keep' || (after === 'bookmark' && saved === 0)) {
+        await this._groupManager.markGroupComplete(groupUuid);
+      } else {
+        if (after === 'tidy' || after === 'bookmark') await this._closeAgentTabs(taskId, resultTabId);
+        await this._groupManager.dissolveGroup(groupUuid);
       }
+      logger.info(`ActivityEngine: finished tab group ${groupUuid} (${after}${saved ? `, ${saved} bookmarked` : ''})`);
+    } catch (err) {
+      logger.warning(`ActivityEngine: failed to finish group ${groupUuid}:`, err);
     }
 
-    // Dissolve the chrome tab group for this task.
-    // The group UUID is always tg-${taskId} — we cannot use taskTabs[0]?.groupId
-    // because that field stores the *chrome native numeric ID*, not the UUID.
-    const groupUuid = `tg-${taskId}`;
-    try {
-      // First mark it grey/collapsed so there's brief visual feedback before it disappears
-      await this._groupManager.markGroupComplete(groupUuid);
-      // Then fully ungroup the tabs and remove the group record
-      await this._groupManager.dissolveGroup(groupUuid);
-      logger.info(`ActivityEngine: dissolved tab group ${groupUuid}`);
-    } catch (err) {
-      logger.warning(`ActivityEngine: failed to dissolve group ${groupUuid}:`, err);
-    }
+    // Whatever is still open is the user's now: a follow-up task must not close it as the agent's.
+    for (const tab of this._registry.getByTaskId(taskId)) this._registry.update(tab.tabId, { temporary: false });
 
     // Flush registry changes immediately
     await this._registry.flushNow();
+  }
+
+  /**
+   * Closes the tabs the agent opened for a task, except the tab the task ended on (it holds the result) and any tab the
+   * user is looking at now. Tabs the user had before the task are never registered as temporary, so they stay.
+   */
+  private async _closeAgentTabs(taskId: string, resultTabId: number | null): Promise<void> {
+    const watched = new Set((await chrome.tabs.query({ active: true }).catch(() => [])).map(tab => tab.id));
+    const agentTabs = this._registry.getEphemeral(taskId).filter(tab => tab.tabId !== resultTabId && !watched.has(tab.tabId));
+    // Never close the last tab the task touched: if every agent tab would go, the newest stays.
+    if (resultTabId === null && agentTabs.length > 0 && agentTabs.length === this._registry.getEphemeral(taskId).length) agentTabs.pop();
+    for (const tab of agentTabs) {
+      await chrome.tabs.remove(tab.tabId).catch(() => undefined);
+      this._registry.remove(tab.tabId);
+    }
+    if (agentTabs.length > 0) logger.info(`ActivityEngine: closed ${agentTabs.length} tab(s) the agent opened`);
   }
 
   private async _syncActiveState(activeTabId: number | null): Promise<void> {

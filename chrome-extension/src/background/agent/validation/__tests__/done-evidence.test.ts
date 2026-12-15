@@ -9,7 +9,7 @@ import { DOMElementNode, DOMTextNode } from '../../../browser/dom/views';
 import type MessageManager from '../../messages/service';
 import type { EventManager } from '../../event/manager';
 import type { NextStepContract } from '../../contracts';
-import { absenceUnderexplored, absenceUnread, answerGaps, appliedOnPage, doneEvidence, mergeRequirements, requirementKey, requirementProblem, requirementProblems, searchOnlyEvidence, inexactFilterEvidence, staleRequirements, unmatchedRequirements } from '../done-evidence';
+import { endsOnUnsubmittedChoice, endsOnOpenedPanel, endsOnBlockedPage, pricesOutsideTaskRange, absenceUnderexplored, absenceUnread, answerGaps, appliedOnPage, doneEvidence, mergeRequirements, requirementKey, requirementProblem, requirementProblems, searchOnlyEvidence, inexactFilterEvidence, staleRequirements, unmatchedRequirements } from '../done-evidence';
 import { titleFromTask } from '../../../core/task-groups/manager';
 
 function contextOnPage(lines: string[]) {
@@ -242,6 +242,28 @@ describe('requirementProblem', () => {
     return context;
   };
 
+  it('checks evidence written in the agent own words against the page (live Online-Mind2Web course search)', () => {
+    const context = contextOnPage(['Remove Fall 2023', 'Remove Graduate', 'COMPSCI 285 Tu, Th 2:00 pm', 'Remove 2:00 pm - 4:00 pm']);
+    const described = { requirement: 'Day: Tuesday', status: 'applied' as const, evidence: 'Filtered Tuesday classes (Tu and Tu, Th) from matching results' };
+    expect(requirementProblem(context, described)).toBe('unquoted');
+    expect(requirementProblem(context, { ...described, evidence: 'checked each course manually' })).toBe('unquoted');
+    expect(requirementProblem(context, { ...described, evidence: 'Verified Tuesday schedules from course details' })).toBe('unquoted');
+    // Copied from the page, a description of a control, or a reading task: not sent back.
+    for (const evidence of ['Remove Fall 2023', 'COMPSCI', 'the Tuesday box is checked', 'Used checkbox is checked']) {
+      expect(requirementProblem(context, { requirement: 'a filter', status: 'applied', evidence })).toBeNull();
+    }
+    expect(requirementProblem(context, { requirement: 'List the course titles', status: 'applied', evidence: 'checked each course manually' })).toBeNull();
+  });
+
+  it('wants a value the task names in the evidence (live Online-Mind2Web: a city searched for a ZIP code)', () => {
+    const zip = { requirement: 'zip 75228 (Dallas, TX)', status: 'applied' as const, evidence: 'Dallas, Texas entered in city and state controls' };
+    expect(inexactFilterEvidence([zip])).toEqual([zip]);
+    expect(inexactFilterEvidence([{ ...zip, evidence: 'location box shows "75228"' }])).toEqual([]);
+    // Small counts and parenthetical notes are not held to it.
+    expect(inexactFilterEvidence([{ requirement: '3 nights', status: 'applied', evidence: 'check-in Dec 10, check-out Dec 13' }])).toEqual([]);
+    expect(inexactFilterEvidence([{ requirement: 'Fall semester (2023 catalog)', status: 'applied', evidence: '"Fall" selected' }])).toEqual([]);
+  });
+
   it('reports one problem per requirement, the first that applies', () => {
     const context = onResults();
     // Both search-only (the evidence is the results) and inexact (a range whose bound is not named): search-only wins.
@@ -403,5 +425,56 @@ describe('answerGaps', () => {
     // "whose ..." goes on describing the child; it does not ask for a second thing.
     expect(answerGaps("See the prediction about the girl's height, whose height at seven years is 4 feet and whose weight is 55 lbs.", "The girl's predicted height at age 18 is 5 ft. 4 in.")).toEqual([]);
     expect(answerGaps('Find out the cold and flu forecast for Champaign', 'The cold and flu forecast for Champaign is low this week.')).toEqual([]);
+  });
+});
+
+describe('pricesOutsideTaskRange', () => {
+  it('flags an answer whose prices are all outside the stated range', () => {
+    expect(pricesOutsideTaskRange('Add 5 bottles priced between $15 and $20 to the cart', 'Added 2020 Zinfandel at $9.99 each')).toBe(true);
+    expect(pricesOutsideTaskRange('a laptop under $500', 'The Acme laptop costs $649.')).toBe(true);
+    expect(pricesOutsideTaskRange('a ring over $1,000', 'Found a ring for $850.')).toBe(true);
+  });
+  it('leaves answers with a price inside the range, or none, alone', () => {
+    expect(pricesOutsideTaskRange('between $15 and $20', 'Added a wine at $17.99 ($89.95 for 5)')).toBe(false);
+    expect(pricesOutsideTaskRange('between $15 and $20', 'Added the wine to the cart')).toBe(false);
+    expect(pricesOutsideTaskRange('Find the cheapest flight', 'It costs $99.')).toBe(false);
+  });
+});
+
+describe('endsOnBlockedPage', () => {
+  it('flags a block page unless the answer says so', () => {
+    const page = contextOnPage(['403 Forbidden', 'You do not have permission to access this page']);
+    expect(endsOnBlockedPage(page, 'Found a vet near you.')).toBe(true);
+    expect(endsOnBlockedPage(page, 'The site blocked access with a 403, so I could not search.')).toBe(false);
+    expect(endsOnBlockedPage(contextOnPage(['Welcome']), 'Done.')).toBe(false);
+  });
+});
+
+describe('endsOnOpenedPanel', () => {
+  const after = (name: string, label: string) => {
+    const context = contextOnPage(['Results']);
+    context.lastAct = { name, label };
+    return context;
+  };
+  it('flags a task that ends right after opening a filter or sort panel', () => {
+    expect(endsOnOpenedPanel(after('click_element', 'Filter Results'))).toBe(true);
+    expect(endsOnOpenedPanel(after('click_element', 'Sort by'))).toBe(true);
+    expect(endsOnOpenedPanel(after('click_element', 'More filters'))).toBe(true);
+  });
+  it('leaves a task that chose something, or did nothing yet', () => {
+    expect(endsOnOpenedPanel(after('click_element', 'Size 4-L'))).toBe(false);
+    expect(endsOnOpenedPanel(after('click_element', 'Apply filters'))).toBe(false);
+    expect(endsOnOpenedPanel(contextOnPage(['x']))).toBe(false);
+  });
+});
+
+describe('endsOnUnsubmittedChoice', () => {
+  it('flags a task whose last act was a dropdown pick, not one that went on to press a button', () => {
+    const picked = contextOnPage(['Results']);
+    picked.lastAct = { name: 'select_dropdown_option', label: '50 miles' };
+    expect(endsOnUnsubmittedChoice(picked)).toBe(true);
+    const pressed = contextOnPage(['Results']);
+    pressed.lastAct = { name: 'click_element', label: 'SEARCH' };
+    expect(endsOnUnsubmittedChoice(pressed)).toBe(false);
   });
 });

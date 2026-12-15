@@ -11,7 +11,8 @@ import { currentIndexFor } from '../../validation/service';
 import type { z } from 'zod';
 import { t } from '@extension/i18n';
 import { Actors, ExecutionState } from '../../event/types';
-import { BaseHandler } from './base';
+import { BaseHandler, unescapeNewlines } from './base';
+import { OWN_ACTION_NOTE } from '../../messages/utils';
 import type Page from '@src/background/browser/page';
 import type { MouseOutcome } from '@src/background/browser/page';
 import type { DOMElementNode } from '@src/background/browser/dom/views';
@@ -39,7 +40,7 @@ function toggleState(node: DOMElementNode): boolean | null {
  * own voice, because "Clicked button with index 2: Remove" was reported as the page's message (C7, C13).
  */
 function ownAction(text: string): string {
-  return `${text}; the page's response is in the browser state, not in this note.`;
+  return `${text}${OWN_ACTION_NOTE}`;
 }
 
 export class InteractionHandler extends BaseHandler {
@@ -182,6 +183,10 @@ export class InteractionHandler extends BaseHandler {
   async handleInputText(input: z.infer<typeof inputTextActionSchema.schema>): Promise<ActionResult> {
     this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_START, t('act_inputText_start', [input.index.toString()]));
     const { page, node } = await this.resolveIndex(input.index);
+    // Only a box that holds several lines gets escaped line breaks turned into real ones; a one-line field keeps the text.
+    const attrs = node.attributes ?? {};
+    const multiline = /^textarea$/i.test(node.tagName ?? '') || (attrs.contenteditable !== undefined && attrs.contenteditable !== 'false') || attrs['aria-multiline'] === 'true';
+    if (multiline) input = { ...input, text: unescapeNewlines(input.text) };
     const outcome = await page.inputTextNode(node, input.text);
     if (outcome.secret) registerSecret(input.text);
     // The value is read back before Enter: a submitted field is often cleared.

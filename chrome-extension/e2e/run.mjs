@@ -20,7 +20,7 @@ import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import puppeteer from 'puppeteer-core';
 import { TASKS } from './tasks.mjs';
-import { startFixtures } from './fixtures.mjs';
+import { startFixtures, WEB_HOSTS } from './fixtures.mjs';
 import { baselineFrom, compareWithBaseline, measurementIntegrity, memoryMode, mergeBaseline, suiteHealth, taskMetrics, timeline, UNMEASURED, wilson } from './metrics.mjs';
 
 const HERE = import.meta.dirname;
@@ -92,7 +92,27 @@ function accessToken() {
   throw lastError;
 }
 
+/**
+ * E2E_SEARCH=brave|tavily|exa with E2E_SEARCH_KEY routes search_web through that search service instead of the built-in
+ * engines. The key is passed in from the environment only, never written to results.
+ */
+function searchSettings() {
+  const provider = process.env.E2E_SEARCH;
+  const keys = { brave: '', tavily: '', exa: '' };
+  // Unset means the built-in engines, written explicitly: the extension's own default is now the browser's engine, which
+  // would make runs incomparable with earlier ones. E2E_SEARCH=browser opts into it.
+  if (!provider || provider === 'built-in') return { provider: 'built-in', keys };
+  if (provider in keys) keys[provider] = process.env.E2E_SEARCH_KEY ?? '';
+  return { provider, keys };
+}
+
+/** E2E_GEMINI_KEY: the Gemini API (AI Studio) instead of Vertex; the key stays in the environment, never written out. */
+const GEMINI_KEY = process.env.E2E_GEMINI_KEY;
+const PROVIDER_ID = GEMINI_KEY ? 'gemini' : 'vertex_ai';
+
 function vertexProvider() {
+  if (GEMINI_KEY)
+    return { type: 'gemini', name: 'Gemini', apiKey: GEMINI_KEY, modelNames: [...new Set([MODEL, PLANNER_MODEL])], createdAt: Date.now() };
   project ??= process.env.E2E_PROJECT ?? gcloud('config', 'get-value', 'project');
   const token = accessToken();
   if (!token.startsWith('ya29.')) throw new Error('gcloud auth print-access-token did not return an access token');
@@ -245,17 +265,39 @@ export class Harness {
 
   /** Provider, models, trace capture, and a chat session like the side panel creates. */
   async configure(taskId, title, settings = {}) {
+    if (process.env.E2E_AGENT === 'nano') {
+      // Nanobrowser: same port protocol, its own settings (no traces, no chat sessions, no developer options).
+      await this.ctl.evaluate(
+        async ({ provider, model, plannerModel }) => {
+          const p = { ...provider };
+          await chrome.storage.local.set({
+            'llm-api-keys': { providers: { gemini: p } },
+            'agent-models': {
+              agents: {
+                navigator: { provider: 'gemini', modelName: model, parameters: { temperature: 0.3, topP: 0.85 } },
+                planner: { provider: 'gemini', modelName: plannerModel, parameters: { temperature: 0.7, topP: 0.9 } },
+              },
+            },
+            'general-settings': { maxSteps: 50, maxActionsPerStep: 5, maxFailures: 3, useVision: false, useVisionForPlanner: false, planningInterval: 3, displayHighlights: false, minWaitPageLoad: 250, replayHistoricalTasks: false },
+            'firewall-settings': { enabled: true, allowList: [], denyList: [] },
+            'analytics-settings': { enabled: false },
+          });
+        },
+        { provider: vertexProvider(), model: MODEL, plannerModel: PLANNER_MODEL },
+      );
+      return;
+    }
     await this.ctl.evaluate(
-      async ({ provider, model, plannerModel, taskId, title, settings, general }) => {
+      async ({ provider, providerId, model, plannerModel, taskId, title, settings, general, search }) => {
         const now = Date.now();
         const sessions = (await chrome.storage.local.get('chat_sessions_meta')).chat_sessions_meta ?? [];
         sessions.push({ id: taskId, title, createdAt: now, updatedAt: now, messageCount: 0 });
         await chrome.storage.local.set({
-          'llm-api-keys': { providers: { vertex_ai: provider } },
+          'llm-api-keys': { providers: { [providerId]: provider } },
           'agent-models': {
             agents: {
-              navigator: { provider: 'vertex_ai', modelName: model, parameters: { temperature: 0.3, topP: 0.85 } },
-              planner: { provider: 'vertex_ai', modelName: plannerModel, parameters: { temperature: 0.7, topP: 0.9 } },
+              navigator: { provider: providerId, modelName: model, parameters: { temperature: 0.3, topP: 0.85 } },
+              planner: { provider: providerId, modelName: plannerModel, parameters: { temperature: 0.7, topP: 0.9 } },
             },
           },
           // captureSessions: every model call's last message and tool calls in full, for diagnosing failures from the logs.
@@ -263,6 +305,7 @@ export class Harness {
           'firewall-settings': { enabled: true, allowList: [], denyList: [] },
           'general-settings': {},
           chat_sessions_meta: sessions,
+          ...(search ? { 'search-settings': search } : {}),
           ...settings,
         });
         // The harness stands in for a user who has read the notice shown before the first task. Merged after the
@@ -271,7 +314,7 @@ export class Harness {
         await chrome.storage.local.set({ 'general-settings': { dataDisclosureAcceptedAt: now, ...stored, ...general } });
       },
       // E2E_GENERAL='{"askLevel":"less"}' sets general settings for every task of the run.
-      { provider: vertexProvider(), model: MODEL, plannerModel: PLANNER_MODEL, taskId, title, settings, general: JSON.parse(process.env.E2E_GENERAL ?? '{}') },
+      { provider: vertexProvider(), providerId: PROVIDER_ID, model: MODEL, plannerModel: PLANNER_MODEL, taskId, title, settings, general: JSON.parse(process.env.E2E_GENERAL ?? '{}'), search: searchSettings() },
     );
   }
 
@@ -444,8 +487,24 @@ export class Harness {
     let outcome = null;
     let answer = '';
     let maxStep = 0;
+    // script.newChat: once the task is working, press New chat and say no (the task must go on), then press it and say yes.
+    let newChatStage = 0;
+    let newChatAt = 0;
+    const pressNewChat = async accept => {
+      ui.once('dialog', dialog => (panel.newChatPrompt = dialog.message(), accept ? dialog.accept() : dialog.dismiss()));
+      await ui.click('button[aria-label="New Chat"]');
+    };
     while (!outcome) {
       await sleep(300);
+      if (script?.newChat && newChatStage === 0 && maxStep >= 1) {
+        await pressNewChat(false);
+        newChatStage = 1;
+        newChatAt = Date.now();
+      } else if (script?.newChat && newChatStage === 1 && Date.now() - newChatAt > 3000) {
+        panel.keptAfterNo = await ui.evaluate(() => !window.__sent.some(message => message.type === 'cancel_task'));
+        await pressNewChat(true);
+        newChatStage = 2;
+      }
       if (Date.now() - started > maxMs) {
         outcome = 'limit_time';
         await this.post({ type: 'cancel_task' }).catch(() => {});
@@ -476,6 +535,10 @@ export class Harness {
       () => document.querySelectorAll('fieldset[disabled]').length > 0 && document.querySelectorAll('fieldset:not([disabled]) button').length === 0,
     );
     panel.uiTaskId = await ui.evaluate(() => window.__sent.find(message => message.type === 'new_task')?.taskId ?? null);
+    if (script?.newChat) {
+      panel.stoppedAfterYes = await ui.evaluate(() => window.__sent.some(message => message.type === 'cancel_task'));
+      panel.freshChat = await ui.evaluate(() => !!document.querySelector('.wg-hero'));
+    }
     // Closing the panel drops its port; a new harness port becomes the current one again.
     await ui.close().catch(() => {});
     await this.connectPort();
@@ -730,7 +793,7 @@ export class Harness {
     const url = typeof task.url === 'function' ? task.url(this.fixtures) : task.url;
     if (ORACLE) return this.runOracle(task, url);
 
-    const isFixture = [this.fixtures.hostOrigin, this.fixtures.editorOrigin].some(origin => url.startsWith(origin));
+    const isFixture = [this.fixtures.hostOrigin, this.fixtures.editorOrigin].some(origin => url.startsWith(origin)) || WEB_HOSTS.includes(new URL(url).hostname);
     const down = isFixture ? null : await siteDown(url);
     if (down) {
       console.log(`${attempt} ${task.title} ... SITE DOWN (${down})`);
@@ -890,7 +953,7 @@ export async function launchSession(fixtures) {
     // A hung page call fails in a minute instead of the default three.
     protocolTimeout: 60_000,
     ignoreDefaultArgs: ['--disable-extensions'],
-    args: [`--disable-extensions-except=${DIST}`, `--load-extension=${DIST}`, '--no-first-run', '--no-default-browser-check', '--window-size=1400,900', ...(lang ? [`--lang=${lang}`] : []), ...(process.env.E2E_NETLOG ? [`--log-net-log=${process.env.E2E_NETLOG}`] : [])],
+    args: [...(process.env.E2E_PROXY_PORT ? [`--host-resolver-rules=MAP ${process.env.E2E_PROXY_HOST ?? 'generativelanguage.googleapis.com'} 127.0.0.1:${process.env.E2E_PROXY_PORT}`, '--ignore-certificate-errors'] : []), `--disable-extensions-except=${DIST}`, `--load-extension=${DIST}`, '--no-first-run', '--no-default-browser-check', '--window-size=1400,900', '--disable-features=HttpsUpgrades,HttpsFirstBalancedModeAutoEnable,HttpsFirstModeV2ForEngagedSites', ...(fixtures ? [`--host-resolver-rules=${WEB_HOSTS.map(host => `MAP ${host} 127.0.0.1:${fixtures.port}`).join(',')}`] : []), ...(lang ? [`--lang=${lang}`] : []), ...(process.env.E2E_NETLOG ? [`--log-net-log=${process.env.E2E_NETLOG}`] : [])],
     env: { ...process.env, ...(process.env.E2E_TZ ? { TZ: process.env.E2E_TZ } : {}), ...(lang ? { LANG: `${lang.replace('-', '_')}.UTF-8`, LANGUAGE: lang } : {}) },
   });
   try {

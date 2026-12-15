@@ -23,32 +23,27 @@ const Status = ({ status }: { status: SwarmPart['status'] }) => {
   return <>{t('swarm_status_waiting')}</>;
 };
 
-/** The parts of a split task: one card each, with what it is doing now and how it ended. */
+/** The parts of a split task, as compact rows of one card: the part, what it is doing now, and how it ended. */
 function SwarmParts({ parts }: { parts: SwarmPart[] }) {
   if (parts.length === 0) return null;
   return (
     <section className="wg-parts" aria-label={t('swarm_parts')}>
-      {parts.map(part => (
-        <div key={part.id} className={`wg-part wg-tone-${TONE[part.status]}`}>
-          <div className="wg-part-top">
-            <span className="wg-fav" style={{ width: 22, height: 22, fontSize: 11, borderRadius: 6 }}>
-              {part.label.trim()[0] ?? '•'}
-            </span>
+      {parts.map((part, i) => {
+        const busy = part.status === 'working' || part.status === 'asking';
+        return (
+          <div key={part.id} className={`wg-part wg-tone-${TONE[part.status]}`} title={part.goal}>
+            <span className="wg-part-num">{i + 1}</span>
             <span className="min-w-0 flex-1">
-              <span className="wg-part-label">{part.label}</span>
-              <span className="wg-part-detail" title={part.goal}>
-                {part.detail || part.goal}
-              </span>
+              <span className="wg-part-label">{part.goal || part.label}</span>
+              {busy && part.detail && <span className="wg-part-detail">{part.detail}</span>}
             </span>
             <span className="wg-part-status">
               <Status status={part.status} />
             </span>
+            {part.status === 'working' && <span className="wg-part-line" aria-hidden="true" />}
           </div>
-          <span className={`wg-bar ${part.status === 'working' ? 'wg-bar-run' : part.status === 'done' ? 'wg-bar-ok' : ''}`}>
-            <span style={part.status === 'waiting' || part.status === 'asking' || part.status === 'failed' ? { width: 0 } : undefined} />
-          </span>
-        </div>
-      ))}
+        );
+      })}
     </section>
   );
 }

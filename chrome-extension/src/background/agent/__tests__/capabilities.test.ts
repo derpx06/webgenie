@@ -59,7 +59,7 @@ describe('LLM capability table', () => {
       const caps = getLlmCapabilities(type, 'some-model');
       expect(['headers', 'body-hint', 'none']).toContain(caps.rateLimitSignals);
       expect(['off', 'auto']).toContain(caps.hedge);
-      expect(['none', 'implicit', 'implicit-key', 'top-level-marker', 'resource']).toContain(caps.promptCache);
+      expect(['none', 'implicit', 'implicit-key', 'explicit-marker', 'cache-point']).toContain(caps.promptCache);
       expect(Array.isArray(caps.endpoints)).toBe(true);
       expect(caps.minCacheTokens).toBeGreaterThanOrEqual(0);
       // A provider that caches nothing has no minimum, and one that caches has one to clear.
@@ -83,9 +83,17 @@ describe('LLM capability table', () => {
   });
 
   it('says how each provider caches a prefix and how long it must be', () => {
-    expect(getLlmCapabilities(ProviderTypeEnum.Anthropic, 'claude-sonnet-4-5')).toMatchObject({ promptCache: 'top-level-marker', minCacheTokens: 1024 });
+    expect(getLlmCapabilities(ProviderTypeEnum.Anthropic, 'claude-sonnet-4-5')).toMatchObject({ promptCache: 'explicit-marker', minCacheTokens: 1024 });
+    // No list of model names to go stale: every Bedrock model is offered cache points, and one that refuses them is learned.
+    expect(getLlmCapabilities(ProviderTypeEnum.Bedrock, 'global.anthropic.claude-sonnet-5-5').promptCache).toBe('cache-point');
+    expect(getLlmCapabilities(ProviderTypeEnum.Bedrock, 'some.model-released-next-year').promptCache).toBe('cache-point');
+    expect(getLlmCapabilities(ProviderTypeEnum.OpenRouter, 'anthropic/claude-sonnet-5-5').promptCache).toBe('explicit-marker');
+    expect(getLlmCapabilities(ProviderTypeEnum.OpenRouter, 'openai/gpt-5-mini').promptCache).toBe('implicit-key');
+    for (const type of [ProviderTypeEnum.DeepSeek, ProviderTypeEnum.Grok, ProviderTypeEnum.Groq, ProviderTypeEnum.Cerebras]) {
+      expect(getLlmCapabilities(type, 'any-model').promptCache).toBe('implicit');
+    }
     expect(getLlmCapabilities(ProviderTypeEnum.OpenAI, 'gpt-4o')).toMatchObject({ promptCache: 'implicit-key', minCacheTokens: 1024 });
-    expect(getLlmCapabilities(ProviderTypeEnum.VertexAI, 'gemini-2.5-flash')).toMatchObject({ promptCache: 'implicit', minCacheTokens: 2048 });
+    expect(getLlmCapabilities(ProviderTypeEnum.VertexAI, 'gemini-2.5-flash')).toMatchObject({ promptCache: 'implicit' });
     expect(getLlmCapabilities(ProviderTypeEnum.VertexAI, 'gemini-3-pro').minCacheTokens).toBe(4096);
     expect(getLlmCapabilities(ProviderTypeEnum.Ollama, 'qwen3:8b').promptCache).toBe('none');
   });

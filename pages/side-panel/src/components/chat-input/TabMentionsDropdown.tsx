@@ -29,7 +29,7 @@ export const TabMentionsDropdown = ({ searchQuery, onSelect, onClose }: TabMenti
   const [selectedIndex, setSelectedIndex] = useState(0);
 
   useEffect(() => {
-    chrome.tabs?.query({}, all => setTabs(all.filter(tab => tab.url && !tab.url.startsWith('chrome-extension://'))));
+    chrome.tabs?.query({}, all => setTabs(all.filter(tab => /^https?:/i.test(tab.url ?? ''))));
   }, []);
 
   const filtered = useMemo(() => {
@@ -59,7 +59,7 @@ export const TabMentionsDropdown = ({ searchQuery, onSelect, onClose }: TabMenti
   if (filtered.length === 0) return null;
 
   return (
-    <div className="wg-menu absolute inset-x-0 bottom-full z-50 mb-2 max-h-72 overflow-y-auto" role="listbox" aria-label={t('chat_input_includeTab')}>
+    <div className="wg-menu absolute inset-x-0 bottom-full z-50 mb-2 max-h-72 overflow-y-auto" style={{ background: 'var(--wg-surface)', backdropFilter: 'none' }} role="listbox" aria-label={t('chat_input_includeTab')}>
       <p className="wg-menu-label">{t('chat_input_includeTab')}</p>
       {filtered.map((tab, index) => (
         <button

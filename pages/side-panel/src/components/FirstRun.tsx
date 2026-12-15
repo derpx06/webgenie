@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react';
 import { t } from '@extension/i18n';
+import { GUIDE_URL, POLICY_URL } from '@extension/shared';
 import { Lamp } from './EmptyChat';
 import { IconGlobe, IconShield, IconSummary } from './icons';
 
@@ -9,9 +10,6 @@ interface FirstRunProps {
   onAccept: () => void;
   onOpenSettings: () => void;
 }
-
-const POLICY_URL = 'https://github.com/derpx06/webgenie/blob/main/PRIVACY.md';
-const GUIDE_URL = 'https://github.com/derpx06/webgenie#readme';
 
 /**
  * The first screen: what WebGenie does, what it sends and to whom, and what it will never do, then one next step.

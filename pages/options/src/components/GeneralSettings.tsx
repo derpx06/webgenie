@@ -1,18 +1,25 @@
-/* eslint-disable jsx-a11y/label-has-associated-control */
-import { useState, useEffect } from 'react';
-import { type GeneralSettingsConfig, generalSettingsStore, DEFAULT_GENERAL_SETTINGS } from '@extension/storage';
+import { useEffect, useState } from 'react';
 import { t } from '@extension/i18n';
-import { FiActivity, FiMessageCircle, FiTrash2, FiZap } from 'react-icons/fi';
+import { FiClock, FiCompass, FiGrid, FiLayers, FiMessageCircle, FiTrash2, FiUser, FiX } from 'react-icons/fi';
 import { DashboardSection } from './shared/DashboardSection';
-import { SettingToggle, SettingStepperInput, SettingInlineUnitInput, SettingChoice } from './GeneralSettingsComponents';
+import { SettingChoice, SettingToggle } from './GeneralSettingsComponents';
 import { WebSearchSettings } from './WebSearchSettings';
+import { useGeneralSettings } from './useGeneralSettings';
 
 interface GeneralSettingsProps {
   isDarkMode?: boolean;
 }
 
+/** Named lengths for a task; any other stored value (set under Advanced → Fine-tuning) shows as Custom. */
+const STEP_PRESETS = { short: 25, normal: 50, long: 100 } as const;
+const WAIT_PRESETS = [5, 10, 30, 60] as const;
+type AfterTask = 'tidy' | 'bookmark' | 'ungroup' | 'keep';
+
+const section = { colorTheme: 'indigo', headerClassName: 'py-5 px-8', contentClassName: 'flex flex-col' } as const;
+
+/** General: the everyday choices, each in plain words with presets instead of raw numbers. */
 export const GeneralSettings = ({ isDarkMode = false }: GeneralSettingsProps) => {
-  const [settings, setSettings] = useState<GeneralSettingsConfig>(DEFAULT_GENERAL_SETTINGS);
+  const { settings, update, updateMany } = useGeneralSettings();
   const [memoryStatus, setMemoryStatus] = useState('');
 
   /** The background clears every cross-task memory store, so nothing is left for the next task to read. */
@@ -25,113 +32,237 @@ export const GeneralSettings = ({ isDarkMode = false }: GeneralSettingsProps) =>
     }
   };
 
-  useEffect(() => {
-    generalSettingsStore.getSettings().then(setSettings);
-  }, []);
-
-  const updateSetting = async <K extends keyof GeneralSettingsConfig>(
-    key: K,
-    value: GeneralSettingsConfig[K],
-  ) => {
-    // Optimistic UI update — instant visual feedback
-    setSettings(prev => ({ ...prev, [key]: value }));
-    // Persist to storage
-    await generalSettingsStore.updateSettings({ [key]: value } as Partial<GeneralSettingsConfig>);
-    // Re-read to confirm persistence (handles edge cases like storage quota issues)
-    const confirmed = await generalSettingsStore.getSettings();
-    setSettings(confirmed);
+  /** Saving to bookmarks needs the bookmarks permission; asked for here, inside the click, as Chrome requires. */
+  const chooseAfterTask = async (value: AfterTask) => {
+    if (value === 'bookmark' && !(await chrome.permissions.request({ permissions: ['bookmarks'] }).catch(() => false))) return;
+    await updateMany({ afterTaskTabs: value, autoCloseEphemeralTabs: false });
   };
 
-  return (
-    <div className="animate-in fade-in slide-in-from-bottom-4 mx-auto flex max-w-2xl flex-col gap-6 pb-10 duration-700">
+  const length = (Object.entries(STEP_PRESETS).find(([, steps]) => steps === settings.maxSteps)?.[0] ?? 'custom') as keyof typeof STEP_PRESETS | 'custom';
+  const wait = String(settings.humanWaitMinutes);
 
-      {/* 0. HOW OFTEN IT ASKS */}
-      <DashboardSection
-        title="Asking"
-        subtitle="How much it decides for you"
-        icon={<FiMessageCircle size={20} />}
-        isDarkMode={isDarkMode}
-        colorTheme="indigo"
-        headerClassName="py-5 px-8"
-        contentClassName="flex flex-col"
-      >
+  return (
+    <div className="flex max-w-3xl flex-col gap-6 pb-10">
+      <DashboardSection title={t('options_ask_title')} subtitle={t('options_ask_sub')} icon={<FiMessageCircle size={20} />} isDarkMode={isDarkMode} {...section}>
         <SettingChoice
-          title="When several choices fit"
-          desc="Orders, payments, new accounts and card details are always left to you, whatever you pick here. So are CAPTCHAs, logins and anything only you know."
+          id="asking"
+          title={t('options_ask_choices')}
+          desc={t('options_ask_choices_desc')}
           value={settings.askLevel ?? 'balanced'}
           isDarkMode={isDarkMode}
-          onChange={val => updateSetting('askLevel', val)}
+          onChange={value => update('askLevel', value)}
           options={[
-            { value: 'more', label: 'Ask me more', hint: 'It asks whenever two options differ in price, size or the like.' },
-            { value: 'balanced', label: 'Balanced', hint: 'It decides what you can undo in a moment (a cart, a filter, a sort), tells you what it chose, and asks about the rest.' },
-            { value: 'less', label: 'Ask me less', hint: 'It chooses the closest match itself and tells you what it chose, rather than asking about options.' },
+            { value: 'more', label: t('options_ask_more'), hint: t('options_ask_more_hint') },
+            { value: 'balanced', label: t('options_ask_balanced'), hint: t('options_ask_balanced_hint') },
+            { value: 'less', label: t('options_ask_less'), hint: t('options_ask_less_hint') },
+          ]}
+        />
+        <SettingChoice
+          id="waiting"
+          title={t('options_wait_title')}
+          desc={t('options_wait_desc')}
+          value={WAIT_PRESETS.map(String).includes(wait) ? wait : 'custom'}
+          isDarkMode={isDarkMode}
+          onChange={value => value !== 'custom' && update('humanWaitMinutes', Number(value))}
+          options={[
+            ...WAIT_PRESETS.map(minutes => ({ value: String(minutes), label: t('options_wait_minutes', [String(minutes)]), hint: t('options_wait_hint', [String(minutes)]) })),
+            ...(WAIT_PRESETS.map(String).includes(wait) ? [] : [{ value: 'custom', label: t('options_wait_minutes', [wait]), hint: t('options_wait_hint', [wait]) }]),
           ]}
         />
       </DashboardSection>
 
-      {/* 1. SAFETY & LIMITS MODULE */}
-      <DashboardSection
-        title="Safety & Limits"
-        subtitle="Mission bounds and threshold constraints"
-        icon={<FiZap size={20} />}
-        isDarkMode={isDarkMode}
-        colorTheme="indigo"
-        headerClassName="py-5 px-8"
-        contentClassName="flex flex-col"
-      >
-        <SettingInlineUnitInput title="Maximum Mission Steps" desc="Safety limit for sequential reasoning" value={settings.maxSteps} unit="steps" isDarkMode={isDarkMode} onChange={val => updateSetting('maxSteps', val)} min={1} max={100} />
-        <SettingStepperInput title="Actions Per Step" desc="Maximum sub-tasks per mission step" value={settings.maxActionsPerStep} isDarkMode={isDarkMode} onChange={val => updateSetting('maxActionsPerStep', val)} min={1} max={50} />
-        <SettingStepperInput title="Retry Limit" desc="Maximum failure tolerance for complex operations" value={settings.maxFailures} isDarkMode={isDarkMode} onChange={val => updateSetting('maxFailures', val)} min={1} max={10} />
-        <SettingStepperInput title="Parallel Parts" desc="How many parts of a split task run at once (Auto and Parallel modes). Each uses your API key and a tab." value={settings.maxParallelWorkers} isDarkMode={isDarkMode} onChange={val => updateSetting('maxParallelWorkers', val)} min={1} max={5} />
+      <DashboardSection title={t('options_answers_title')} subtitle={t('options_answers_sub')} icon={<FiCompass size={20} />} isDarkMode={isDarkMode} {...section}>
+        <SettingChoice
+          id="answer-detail"
+          title={t('options_detail_title')}
+          desc={t('options_detail_desc')}
+          value={settings.answerDetail ?? 'detailed'}
+          isDarkMode={isDarkMode}
+          onChange={value => update('answerDetail', value)}
+          options={[
+            { value: 'brief', label: t('options_detail_brief'), hint: t('options_detail_brief_hint') },
+            { value: 'standard', label: t('options_detail_standard'), hint: t('options_detail_standard_hint') },
+            { value: 'detailed', label: t('options_detail_detailed'), hint: t('options_detail_detailed_hint') },
+          ]}
+        />
+        <SettingChoice
+          id="thoroughness"
+          title={t('options_thorough_title')}
+          desc={t('options_thorough_desc')}
+          value={settings.thoroughness ?? 'thorough'}
+          isDarkMode={isDarkMode}
+          onChange={value => update('thoroughness', value)}
+          options={[
+            { value: 'quick', label: t('options_thorough_quick'), hint: t('options_thorough_quick_hint') },
+            { value: 'thorough', label: t('options_thorough_thorough'), hint: t('options_thorough_thorough_hint') },
+            { value: 'exhaustive', label: t('options_thorough_exhaustive'), hint: t('options_thorough_exhaustive_hint') },
+          ]}
+        />
       </DashboardSection>
 
-      {/* 2. EXECUTION TUNING MODULE */}
-      <DashboardSection
-        title="Execution Tuning"
-        subtitle="Network latency and capability options"
-        icon={<FiActivity size={20} />}
-        isDarkMode={isDarkMode}
-        colorTheme="indigo"
-        headerClassName="py-5 px-8"
-        contentClassName="flex flex-col"
-      >
-        <SettingInlineUnitInput title="Planning Interval" desc="Model refresh rate in seconds" value={settings.planningInterval} unit="s" isDarkMode={isDarkMode} onChange={val => updateSetting('planningInterval', val)} min={1} max={20} />
-        <SettingInlineUnitInput title="Action Settle Timeout" desc="Maximum time to wait for dynamic page updates after an action" value={settings.actionSettleTimeoutMs} unit="ms" isDarkMode={isDarkMode} onChange={val => updateSetting('actionSettleTimeoutMs', val)} min={500} max={5000} step={100} />
-        <SettingInlineUnitInput title="Action Delay" desc="Small pause between sequential browser actions" value={settings.actionDelayMs} unit="ms" isDarkMode={isDarkMode} onChange={val => updateSetting('actionDelayMs', val)} min={0} max={1000} step={25} />
-        <SettingInlineUnitInput title="Page Load Buffer" desc="Network latency compensation in milliseconds" value={settings.minWaitPageLoad} unit="ms" isDarkMode={isDarkMode} onChange={val => updateSetting('minWaitPageLoad', val)} min={250} max={5000} step={50} />
-        <SettingToggle title="Visual Analysis" desc="Let the agent look at a screenshot when the page text is not enough (charts, colours, layout) or it is stuck; only for models that read images" checked={settings.useVision} isDarkMode={isDarkMode} onChange={val => updateSetting('useVision', val)} />
+      <DashboardSection title={t('options_length_title')} subtitle={t('options_length_sub')} icon={<FiClock size={20} />} isDarkMode={isDarkMode} {...section}>
+        <SettingChoice
+          id="length"
+          title={t('options_length_choice')}
+          desc={t('options_length_desc')}
+          value={length}
+          isDarkMode={isDarkMode}
+          onChange={value => value !== 'custom' && update('maxSteps', STEP_PRESETS[value])}
+          options={[
+            { value: 'short', label: t('options_length_short'), hint: t('options_length_short_hint') },
+            { value: 'normal', label: t('options_length_normal'), hint: t('options_length_normal_hint') },
+            { value: 'long', label: t('options_length_long'), hint: t('options_length_long_hint') },
+            ...(length === 'custom' ? [{ value: 'custom' as const, label: t('options_length_custom', [String(settings.maxSteps)]), hint: t('options_length_custom_hint') }] : []),
+          ]}
+        />
       </DashboardSection>
 
-      {/* 3. SITE MEMORY MODULE */}
-      <WebSearchSettings isDarkMode={isDarkMode} />
-
-      <DashboardSection
-        title={t('options_memory_title')}
-        subtitle={t('options_memory_subtitle')}
-        icon={<FiTrash2 size={20} />}
-        isDarkMode={isDarkMode}
-        colorTheme="indigo"
-        headerClassName="py-5 px-8"
-        contentClassName="flex flex-col"
-      >
-        <div className={`flex flex-wrap items-center justify-between gap-6 px-8 py-6 ${isDarkMode ? 'text-slate-300' : 'text-slate-600'}`}>
-          <p className="max-w-lg font-sans text-[13px] leading-relaxed">{memoryStatus || t('options_memory_desc')}</p>
-          <button
-            type="button"
-            onClick={forgetSiteMemory}
-            className={`rounded-xl px-4 py-2 text-[11.5px] font-semibold transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-600 ${isDarkMode ? 'bg-white/5 text-white hover:bg-white/10' : 'bg-slate-100 text-slate-900 hover:bg-slate-200'}`}
-          >
-            {t('options_memory_forget')}
-          </button>
-        </div>
+      <DashboardSection title={t('options_tabsec_title')} subtitle={t('options_tabsec_sub')} icon={<FiLayers size={20} />} isDarkMode={isDarkMode} {...section}>
+        <SettingToggle
+          id="grouping"
+          title={t('options_grouping_title')}
+          desc={t('options_grouping_desc')}
+          checked={settings.enableTabGrouping}
+          isDarkMode={isDarkMode}
+          onChange={value => update('enableTabGrouping', value)}
+        />
+        <SettingChoice
+          id="after-task"
+          title={t('options_afterTask_title')}
+          desc={t('options_afterTask_desc')}
+          value={settings.autoCloseEphemeralTabs ? 'tidy' : settings.afterTaskTabs}
+          isDarkMode={isDarkMode}
+          onChange={value => void chooseAfterTask(value)}
+          options={[
+            { value: 'tidy', label: t('options_afterTask_tidy'), hint: t('options_afterTask_tidy_hint') },
+            { value: 'bookmark', label: t('options_afterTask_bookmark'), hint: t('options_afterTask_bookmark_hint') },
+            { value: 'ungroup', label: t('options_afterTask_ungroup'), hint: t('options_afterTask_ungroup_hint') },
+            { value: 'keep', label: t('options_afterTask_keep'), hint: t('options_afterTask_keep_hint') },
+          ]}
+        />
       </DashboardSection>
 
-      <style dangerouslySetInnerHTML={{ __html: `
-        @keyframes loading {
-          0% { transform: translateX(-100%); }
-          100% { transform: translateX(200%); }
-        }
-      `}} />
+      <DashboardSection title={t('options_parts_title')} subtitle={t('options_parts_sub')} icon={<FiGrid size={20} />} isDarkMode={isDarkMode} {...section}>
+        <SettingChoice
+          id="parts"
+          title={t('options_parts_choice')}
+          desc={t('options_parts_desc')}
+          value={String(settings.maxParallelWorkers)}
+          isDarkMode={isDarkMode}
+          onChange={value => update('maxParallelWorkers', Number(value))}
+          options={['1', '2', '3', '4', '5'].map(n => ({ value: n, label: n, hint: n === '1' ? t('options_parts_one') : t('options_parts_many', [n]) }))}
+        />
+      </DashboardSection>
+
+      <div id="search">
+        <WebSearchSettings isDarkMode={isDarkMode} />
+      </div>
+
+      <div id="personal-memory">
+        <DashboardSection title={t('options_personal_title')} subtitle={t('options_personal_sub')} icon={<FiUser size={20} />} isDarkMode={isDarkMode} {...section}>
+          <SettingToggle
+            id="personal-memory-toggle"
+            title={t('options_personal_toggle')}
+            desc={t('options_personal_toggle_desc')}
+            checked={settings.personalMemory ?? true}
+            onChange={value => update('personalMemory', value)}
+          />
+          <PersonalFacts isDarkMode={isDarkMode} />
+        </DashboardSection>
+      </div>
+
+      <div id="memory">
+    <DashboardSection
+          title={t('options_memory_title')}
+          subtitle={t('options_memory_subtitle')}
+          icon={<FiTrash2 size={20} />}
+          isDarkMode={isDarkMode}
+          colorTheme="indigo"
+          headerClassName="py-5 px-8"
+          contentClassName="flex flex-col"
+        >
+          <div className={`flex flex-wrap items-center justify-between gap-6 px-8 py-6 ${isDarkMode ? 'text-slate-300' : 'text-slate-600'}`}>
+            <p className="max-w-lg font-sans text-[13px] leading-relaxed">{memoryStatus || t('options_memory_desc')}</p>
+            <button
+              type="button"
+              onClick={forgetSiteMemory}
+              className={`rounded-xl px-4 py-2 text-[11.5px] font-semibold transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-600 ${isDarkMode ? 'bg-white/5 text-white hover:bg-white/10' : 'bg-slate-100 text-slate-900 hover:bg-slate-200'}`}
+            >
+              {t('options_memory_forget')}
+            </button>
+          </div>
+        </DashboardSection>
+      </div>
+    </div>
+  );
+};
+
+interface Fact {
+  id: string;
+  text: string;
+}
+
+const PERSONAL_KEY = 'wg_mem:personal';
+
+/** What WebGenie remembers about the user: each fact can be deleted, one can be added, or all forgotten. */
+const PersonalFacts = ({ isDarkMode }: { isDarkMode: boolean }) => {
+  const [facts, setFacts] = useState<Fact[]>([]);
+  const [draft, setDraft] = useState('');
+  const [note, setNote] = useState('');
+
+  useEffect(() => {
+    const read = () => chrome.storage.local.get(PERSONAL_KEY).then(stored => setFacts(Array.isArray(stored[PERSONAL_KEY]) ? stored[PERSONAL_KEY] : []));
+    void read();
+    const onChange = (changes: Record<string, chrome.storage.StorageChange>) => PERSONAL_KEY in changes && void read();
+    chrome.storage.local.onChanged.addListener(onChange);
+    return () => chrome.storage.local.onChanged.removeListener(onChange);
+  }, []);
+
+  const send = (message: Record<string, unknown>) => chrome.runtime.sendMessage({ type: 'personal_memory', ...message });
+  const add = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!draft.trim()) return;
+    const reply = await send({ action: 'add', text: draft });
+    setNote(reply?.refused ? t('options_personal_refused', [String(reply.refused)]) : '');
+    if (!reply?.refused) setDraft('');
+  };
+
+  const muted = isDarkMode ? 'text-slate-400' : 'text-slate-500';
+  const button = `rounded-xl px-4 py-2 text-[11.5px] font-semibold transition-all ${isDarkMode ? 'bg-white/5 text-white hover:bg-white/10' : 'bg-slate-100 text-slate-900 hover:bg-slate-200'}`;
+  return (
+    <div className={`flex flex-col gap-3 px-8 py-6 font-sans text-[13px] ${isDarkMode ? 'text-slate-200' : 'text-slate-700'}`}>
+      {facts.length === 0 ? (
+        <p className={muted}>{t('options_personal_empty')}</p>
+      ) : (
+        <ul className="flex flex-col gap-1.5">
+          {facts.map(fact => (
+            <li key={fact.id} className="flex items-center justify-between gap-3">
+              <span className="min-w-0 flex-1">{fact.text}</span>
+              <button type="button" aria-label={t('options_personal_delete', [fact.text])} className={muted} onClick={() => void send({ action: 'remove', id: fact.id })}>
+                <FiX size={14} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <form onSubmit={add} className="flex gap-2">
+        <input
+          value={draft}
+          onChange={event => setDraft(event.target.value)}
+          placeholder={t('options_personal_placeholder')}
+          aria-label={t('options_personal_placeholder')}
+          className={`min-w-0 flex-1 rounded-xl border px-3 py-2 ${isDarkMode ? 'border-white/10 bg-black/20' : 'border-slate-200 bg-white'}`}
+        />
+        <button type="submit" className={button}>
+          {t('options_personal_add')}
+        </button>
+      </form>
+      {note && <p className="text-[12px] text-red-400">{note}</p>}
+      {facts.length > 0 && (
+        <button type="button" className={`${button} self-start`} onClick={() => void send({ action: 'clear' })}>
+          {t('options_personal_clear')}
+        </button>
+      )}
     </div>
   );
 };

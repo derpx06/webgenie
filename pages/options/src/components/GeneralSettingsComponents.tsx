@@ -1,308 +1,130 @@
 import React from 'react';
 
-interface ToggleProps {
+/**
+ * The rows every settings page is built from, on the shared tokens (tokens.css, index.css): a plain title, one line on
+ * what changes for you, and the control at the right (or below, for a choice). `isDarkMode` is still accepted so the
+ * pages need no change; the theme comes from the page's data attributes.
+ */
+
+type Severity = 'caution' | 'dangerous';
+
+interface RowText {
+  /** Anchor for Find a setting and deep links (#tab/id). */
+  id?: string;
   title: string;
   desc: string;
-  checked: boolean;
-  isDarkMode: boolean;
-  onChange: (checked: boolean) => void;
-  severity?: 'caution' | 'dangerous';
+  isDarkMode?: boolean;
+  severity?: Severity;
 }
 
-export const SettingToggle: React.FC<ToggleProps> = ({
-  title,
-  desc,
-  checked,
-  isDarkMode,
-  onChange,
-  severity,
-}) => {
-  // Determine on track color based on severity
-  let onTrackClass = 'bg-indigo-500';
-  if (severity === 'caution') {
-    onTrackClass = 'bg-amber-500';
-  } else if (severity === 'dangerous') {
-    onTrackClass = 'bg-rose-500';
-  }
+const Text = ({ title, desc, severity }: Pick<RowText, 'title' | 'desc' | 'severity'>) => (
+  <div className="min-w-0 flex-1">
+    <h3 className={`wg-row-title ${severity ? `wg-row-${severity}` : ''}`}>{title}</h3>
+    <p className="wg-row-desc">{desc}</p>
+  </div>
+);
 
-  return (
-    <div className={`group relative flex items-center justify-between gap-6 border-b px-8 py-6 transition-all duration-300 last:border-0 ${
-      isDarkMode ? 'border-white/5 hover:bg-white/[0.02]' : 'border-slate-100 hover:bg-slate-50'
-    }`}>
-      <div className="flex-1">
-        <div className="flex items-center gap-3">
-          {severity === 'caution' && <div className="size-1.5 rounded-full bg-amber-500 shadow-[0_0_8px_rgba(245,158,11,0.6)]"></div>}
-          {severity === 'dangerous' && <div className="size-1.5 rounded-full bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.6)]"></div>}
-          <h3 className={`font-sans text-[14px] font-semibold tracking-normal ${
-            severity === 'dangerous' ? 'text-rose-500' : isDarkMode ? 'text-slate-200' : 'text-slate-800'
-          }`}>
-            {severity === 'dangerous' && <span className="mr-1 text-rose-500">Dangerous:</span>}
-            {title}
-            {severity === 'caution' && (
-              <span className="ml-2 rounded border border-amber-500/20 bg-amber-500/10 px-1.5 py-0.5 text-[11px] font-semibold text-amber-500">
-                Caution
-              </span>
-            )}
-          </h3>
-        </div>
-        <p className={`mt-1 text-[12px] font-medium leading-relaxed opacity-60 ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-          {desc}
-        </p>
-      </div>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={checked}
-        aria-label={title}
-        onClick={() => onChange(!checked)}
-        className="relative inline-flex shrink-0 cursor-pointer items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 focus-visible:ring-offset-2"
-      >
-        <span className={`h-6 w-11 rounded-full border transition-all duration-300 after:absolute
-          after:left-[2px] after:top-[2px] after:size-5 after:rounded-full after:transition-all after:content-['']
-          ${isDarkMode ? 'border-white/10 bg-white/5 after:bg-white' : 'border-slate-200 bg-slate-200 after:bg-white'}
-          ${checked ? `after:translate-x-full ${onTrackClass}` : ''}
-          after:transition-transform`}>
-        </span>
-      </button>
-    </div>
-  );
-};
+interface ToggleProps extends RowText {
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}
 
-interface StepperInputProps {
-  title: string;
-  desc: string;
+export const SettingToggle: React.FC<ToggleProps> = ({ id, title, desc, checked, onChange, severity }) => (
+  <div id={id} className="wg-row">
+    <Text title={title} desc={desc} severity={severity} />
+    <button type="button" role="switch" aria-checked={checked} aria-label={title} className="wg-switch" onClick={() => onChange(!checked)} />
+  </div>
+);
+
+interface StepperInputProps extends RowText {
   value: number;
   min: number;
   max: number;
   onChange: (val: number) => void;
-  isDarkMode: boolean;
-  severity?: 'caution' | 'dangerous';
 }
 
-export const SettingStepperInput: React.FC<StepperInputProps> = ({
-  title,
-  desc,
-  value,
-  min,
-  max,
-  onChange,
-  isDarkMode,
-  severity,
-}) => {
-  const handleDecrement = (e: React.MouseEvent) => {
-    e.preventDefault();
-    if (value > min) onChange(value - 1);
-  };
-  const handleIncrement = (e: React.MouseEvent) => {
-    e.preventDefault();
-    if (value < max) onChange(value + 1);
-  };
-
-  return (
-    <div className={`flex items-center justify-between gap-6 border-b px-8 py-6 transition-all duration-300 last:border-0 ${
-      isDarkMode ? 'border-white/5 hover:bg-white/[0.02]' : 'border-slate-100 hover:bg-slate-50'
-    }`}>
-      <div className="flex-1">
-        <div className="flex items-center gap-3">
-          {severity === 'caution' && <div className="size-1.5 rounded-full bg-amber-500 shadow-[0_0_8px_rgba(245,158,11,0.6)]"></div>}
-          {severity === 'dangerous' && <div className="size-1.5 rounded-full bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.6)]"></div>}
-          <h3 className={`font-sans text-[14px] font-semibold tracking-normal ${
-            severity === 'dangerous' ? 'text-rose-500' : isDarkMode ? 'text-slate-200' : 'text-slate-800'
-          }`}>
-            {severity === 'dangerous' && <span className="mr-1 text-rose-500">Dangerous:</span>}
-            {title}
-            {severity === 'caution' && (
-              <span className="ml-2 rounded border border-amber-500/20 bg-amber-500/10 px-1.5 py-0.5 text-[11px] font-semibold text-amber-500">
-                Caution
-              </span>
-            )}
-          </h3>
-        </div>
-        <p className={`mt-1 text-[12px] font-medium leading-relaxed opacity-60 ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-          {desc}
-        </p>
-      </div>
-
-      <div className="flex items-center gap-1.5">
-        <button
-          type="button"
-          onClick={handleDecrement}
-          disabled={value <= min}
-          className={`flex size-8 items-center justify-center rounded-lg border text-sm font-semibold transition-all ${
-            isDarkMode 
-              ? 'border-white/10 bg-white/5 text-white hover:border-white/20 hover:bg-white/10 disabled:opacity-30' 
-              : 'border-slate-200 bg-white text-slate-800 hover:bg-slate-50 disabled:opacity-30'
-          }`}
-        >
-          -
-        </button>
-        <div className={`flex h-8 min-w-14 items-center justify-center rounded-lg border px-2 text-center font-mono text-[13px] font-bold transition-all ${
-          isDarkMode 
-            ? 'border-white/10 bg-slate-950 text-slate-100' 
-            : 'border-slate-200 bg-slate-50 text-slate-900'
-        }`}>
-          {value}
-        </div>
-        <button
-          type="button"
-          onClick={handleIncrement}
-          disabled={value >= max}
-          className={`flex size-8 items-center justify-center rounded-lg border text-sm font-semibold transition-all ${
-            isDarkMode 
-              ? 'border-white/10 bg-white/5 text-white hover:border-white/20 hover:bg-white/10 disabled:opacity-30' 
-              : 'border-slate-200 bg-white text-slate-800 hover:bg-slate-50 disabled:opacity-30'
-          }`}
-        >
-          +
-        </button>
-      </div>
+export const SettingStepperInput: React.FC<StepperInputProps> = ({ id, title, desc, value, min, max, onChange, severity }) => (
+  <div id={id} className="wg-row">
+    <Text title={title} desc={desc} severity={severity} />
+    <div className="wg-stepper" role="group" aria-label={title}>
+      <button type="button" aria-label="−" disabled={value <= min} onClick={() => onChange(Math.max(min, value - 1))}>
+        −
+      </button>
+      <output aria-live="polite">{value}</output>
+      <button type="button" aria-label="+" disabled={value >= max} onClick={() => onChange(Math.min(max, value + 1))}>
+        +
+      </button>
     </div>
-  );
-};
+  </div>
+);
 
-interface InlineUnitInputProps {
-  title: string;
-  desc: string;
+interface InlineUnitInputProps extends RowText {
   value: number;
   unit: string;
   min: number;
   max: number;
   step?: number;
   onChange: (val: number) => void;
-  isDarkMode: boolean;
-  severity?: 'caution' | 'dangerous';
 }
 
-export const SettingInlineUnitInput: React.FC<InlineUnitInputProps> = ({
-  title,
-  desc,
-  value,
-  unit,
-  min,
-  max,
-  step = 1,
-  onChange,
-  isDarkMode,
-  severity,
-}) => {
-  return (
-    <div className={`flex items-center justify-between gap-6 border-b px-8 py-6 transition-all duration-300 last:border-0 ${
-      isDarkMode ? 'border-white/5 hover:bg-white/[0.02]' : 'border-slate-100 hover:bg-slate-50'
-    }`}>
-      <div className="flex-1">
-        <div className="flex items-center gap-3">
-          {severity === 'caution' && <div className="size-1.5 rounded-full bg-amber-500 shadow-[0_0_8px_rgba(245,158,11,0.6)]"></div>}
-          {severity === 'dangerous' && <div className="size-1.5 rounded-full bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.6)]"></div>}
-          <h3 className={`font-sans text-[14px] font-semibold tracking-normal ${
-            severity === 'dangerous' ? 'text-rose-500' : isDarkMode ? 'text-slate-200' : 'text-slate-800'
-          }`}>
-            {severity === 'dangerous' && <span className="mr-1 text-rose-500">Dangerous:</span>}
-            {title}
-            {severity === 'caution' && (
-              <span className="ml-2 rounded border border-amber-500/20 bg-amber-500/10 px-1.5 py-0.5 text-[11px] font-semibold text-amber-500">
-                Caution
-              </span>
-            )}
-          </h3>
-        </div>
-        <p className={`mt-1 text-[12px] font-medium leading-relaxed opacity-60 ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-          {desc}
-        </p>
-      </div>
+export const SettingInlineUnitInput: React.FC<InlineUnitInputProps> = ({ id, title, desc, value, unit, min, max, step = 1, onChange, severity }) => (
+  <div id={id} className="wg-row">
+    <Text title={title} desc={desc} severity={severity} />
+    <label className="wg-unit-input">
+      <input
+        type="number"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        aria-label={title}
+        // Out-of-range typing is pulled back inside the allowed range rather than stored as is.
+        onChange={e => onChange(Math.min(max, Math.max(min, parseInt(e.target.value, 10) || min)))}
+      />
+      <span>{unit}</span>
+    </label>
+  </div>
+);
 
-      <div className="flex items-center">
-        <div className={`relative flex items-center rounded-lg border transition-all duration-300 focus-within:border-violet-600 focus-within:ring-1 focus-within:ring-violet-600/20 ${
-          isDarkMode 
-            ? 'border-white/10 bg-slate-950 hover:border-white/20' 
-            : 'border-slate-200 bg-white hover:border-slate-300'
-        }`}>
-          <input
-            type="number"
-            min={min}
-            max={max}
-            step={step}
-            value={value}
-            onChange={e => onChange(parseInt(e.target.value, 10) || min)}
-            className={`w-20 border-none bg-transparent py-1.5 pl-3 pr-1 text-right font-mono text-[13px] font-bold outline-none focus:ring-0 ${
-              isDarkMode ? 'text-slate-100' : 'text-slate-900'
-            }`}
-          />
-          <span className={`select-none pl-1 pr-3 font-mono text-[11px] font-bold tracking-tight opacity-40 ${
-            isDarkMode ? 'text-slate-300' : 'text-slate-700'
-          }`}>
-            {unit}
-          </span>
-        </div>
-      </div>
-    </div>
-  );
-};
-
-export interface TextInputProps {
-  title: string;
-  desc: string;
+export interface TextInputProps extends RowText {
   value: string;
   placeholder?: string;
-  isDarkMode: boolean;
   onChange: (val: string) => void;
   isSecret?: boolean;
 }
 
-export const SettingTextInput: React.FC<TextInputProps> = ({
-  title,
-  desc,
-  value,
-  placeholder = '',
-  isDarkMode,
-  onChange,
-  isSecret = false,
-}) => (
-  <div className={`flex items-center justify-between gap-6 border-b px-8 py-6 transition-all duration-300 last:border-0 ${
-    isDarkMode ? 'border-white/5 hover:bg-white/[0.02]' : 'border-slate-100 hover:bg-slate-50'
-  }`}>
-    <div className="flex-1">
-      <h3 className={`font-sans text-[14px] font-semibold tracking-normal ${isDarkMode ? 'text-slate-200' : 'text-slate-800'}`}>
-        {title}
-      </h3>
-      <p className={`mt-1 text-[12px] font-medium leading-relaxed opacity-60 ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-        {desc}
-      </p>
-    </div>
-    <div className="flex w-64 items-center">
-      <input
-        type={isSecret ? 'password' : 'text'}
-        placeholder={placeholder}
-        value={value}
-        onChange={e => onChange(e.target.value)}
-        className={`w-full rounded-xl border px-3.5 py-2.5 font-mono text-[13px] font-medium transition-all duration-300 focus:border-violet-600 focus:outline-none focus:ring-1 focus:ring-violet-600/20
-          ${isDarkMode ? 'border-white/10 bg-slate-950 text-white placeholder:text-white/20'
-            : 'border-slate-200 bg-white text-slate-900 placeholder:text-slate-300'}`}
-      />
-    </div>
+export const SettingTextInput: React.FC<TextInputProps> = ({ id, title, desc, value, placeholder = '', onChange, isSecret = false }) => (
+  <div id={id} className="wg-row">
+    <Text title={title} desc={desc} />
+    <input
+      type={isSecret ? 'password' : 'text'}
+      placeholder={placeholder}
+      value={value}
+      aria-label={title}
+      onChange={e => onChange(e.target.value)}
+      className="wg-text-input"
+    />
   </div>
 );
 
 interface ChoiceProps<T extends string> {
+  /** Anchor for Find a setting and deep links (#tab/id). */
+  id?: string;
   title: string;
   desc: string;
   value: T;
   options: { value: T; label: string; hint: string }[];
-  isDarkMode: boolean;
+  isDarkMode?: boolean;
   onChange: (value: T) => void;
 }
 
-/** One setting with a few named values, shown as a row of radio buttons (arrow keys move between them). */
-export function SettingChoice<T extends string>({ title, desc, value, options, isDarkMode, onChange }: ChoiceProps<T>) {
+/** One setting with a few named values: a segmented control (arrow keys move), and what the chosen one does under it. */
+export function SettingChoice<T extends string>({ id, title, desc, value, options, onChange }: ChoiceProps<T>) {
   const current = options.find(option => option.value === value);
   return (
-    <div
-      className={`flex flex-col gap-4 border-b px-8 py-6 last:border-0 ${isDarkMode ? 'border-white/5' : 'border-slate-100'}`}
-    >
-      <div>
-        <h3 className={`font-sans text-[14px] font-semibold ${isDarkMode ? 'text-slate-200' : 'text-slate-800'}`}>{title}</h3>
-        <p className={`mt-1 text-[12px] font-medium leading-relaxed opacity-60 ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>{desc}</p>
-      </div>
-      <div role="radiogroup" aria-label={title} className="flex flex-wrap gap-2">
+    <div id={id} className="wg-row wg-row-stack">
+      <Text title={title} desc={desc} />
+      <div className="wg-seg" role="radiogroup" aria-label={title}>
         {options.map(option => {
           const selected = option.value === value;
           return (
@@ -311,29 +133,25 @@ export function SettingChoice<T extends string>({ title, desc, value, options, i
               type="button"
               role="radio"
               aria-checked={selected}
-              tabIndex={selected ? 0 : -1}
+              title={option.label}
+              tabIndex={selected || (!current && option === options[0]) ? 0 : -1}
               onClick={() => onChange(option.value)}
               onKeyDown={event => {
                 const step = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 0;
                 if (!step) return;
                 event.preventDefault();
-                const next = options[(options.findIndex(o => o.value === value) + step + options.length) % options.length];
-                onChange(next.value);
-              }}
-              className={`rounded-xl border px-4 py-2 text-[12px] font-bold transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-600 ${
-                selected
-                  ? 'border-violet-600 bg-violet-600 text-white'
-                  : isDarkMode
-                    ? 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
-                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-              }`}
-            >
+                // From the focused option, not the stored value: a choice that was refused (a denied permission) must not trap the keys.
+                const from = Array.prototype.indexOf.call(event.currentTarget.parentElement?.children ?? [], event.currentTarget);
+                const index = (from + step + options.length) % options.length;
+                onChange(options[index].value);
+                (event.currentTarget.parentElement?.children[index] as HTMLElement | undefined)?.focus();
+              }}>
               {option.label}
             </button>
           );
         })}
       </div>
-      {current && <p className={`text-[12px] leading-relaxed ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>{current.hint}</p>}
+      {current && <p className="wg-row-hint">{current.hint}</p>}
     </div>
   );
 }

@@ -66,3 +66,6 @@ chrome-extension/e2e/builds/
 # Compressed copies of benchmark round folders (every trace kept)
 chrome-extension/e2e/archive/
 store-assets/
+
+# Built website
+website/out

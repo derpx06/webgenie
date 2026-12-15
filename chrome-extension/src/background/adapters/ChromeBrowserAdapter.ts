@@ -145,6 +145,10 @@ export class ChromeBrowserAdapter implements IBrowserAdapter {
     return chrome.webNavigation.getAllFrames(details);
   }
 
+  async hasPermissions(permissions: string[]): Promise<boolean> {
+    return chrome.permissions.contains({ permissions: permissions as chrome.runtime.ManifestPermissions[] }).catch(() => false);
+  }
+
   // History Management
   async searchHistory(query: chrome.history.HistoryQuery): Promise<chrome.history.HistoryItem[]> {
     return chrome.history.search(query);

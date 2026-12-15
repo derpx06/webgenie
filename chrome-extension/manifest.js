@@ -84,6 +84,8 @@ const manifest = withOperaSidebar(
       // page saved during a task, and the file tools depend on it. With the namespace undefined the worker threw while
       // loading and nothing in the extension worked. Anything the worker touches at load time must be required.
       'downloads',
+      // search_web searches with the user's own default engine (Google for most), as they would; no install warning.
+      'search',
     ],
     /**
      * Permissions for the browser-data tools, which are off by default. None of them may be touched when the worker
@@ -106,14 +108,13 @@ const manifest = withOperaSidebar(
       'management',
       'system.cpu',
       'system.memory',
-      // Asked for only when the user picks "your browser's search engine" under Web search.
-      'search',
     ],
     /** `offscreen`, `sidePanel` and `readingList` all need it; `getContexts` wants it too. */
     minimum_chrome_version: '120',
     omnibox: {
       keyword: 'genie',
     },
+    homepage_url: 'https://github.com/derpx06/webgenie',
     options_page: 'options/index.html',
     background: {
       service_worker: 'background.iife.js',

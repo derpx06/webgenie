@@ -8,6 +8,7 @@ import {
   getLlmCapabilities,
   isOpenAIReasoningModel,
 } from '@extension/storage';
+import { REPO_URL } from '@extension/shared';
 import { ChatOpenAI, AzureChatOpenAI } from '@langchain/openai';
 import { ChatAnthropic } from '@langchain/anthropic';
 import { ChatGoogle } from '@langchain/google-webauth';
@@ -34,6 +35,34 @@ if (typeof globalThis.process === 'undefined') {
 const maxTokens = 1024 * 4;
 
 // Gemini 2.5+ thinking tokens count against maxOutputTokens, so the answer budget is added on top.
+/**
+ * The Gemini API (AI Studio) rejects role "function" with a 400 ("Role 'function' is not supported. Please use a valid
+ * role: user, model."); the library writes it for every tool result, so every task fell back to prompt-rendered tools
+ * and failed to parse replies. The API's own documentation sends tool results as role "user", so that is what goes out.
+ * Vertex still accepts "function" and is left alone.
+ */
+function allowOnlyUserAndModelRoles(model: ChatGoogle): void {
+  // The library keeps its fetch on the client both of its connections share.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const client = (model as any).connection?.client;
+  if (!client || typeof client._fetch !== 'function') return;
+  const send = client._fetch as typeof fetch;
+  client._fetch = (url: RequestInfo | URL, init?: RequestInit) => {
+    if (typeof init?.body === 'string' && init.body.includes('"function"')) {
+      try {
+        const body = JSON.parse(init.body);
+        if (Array.isArray(body.contents)) {
+          for (const turn of body.contents) if (turn?.role === 'function') turn.role = 'user';
+          return send(url, { ...init, body: JSON.stringify(body) });
+        }
+      } catch {
+        // not JSON: send as it is
+      }
+    }
+    return send(url, init);
+  };
+}
+
 function googleLimits(modelConfig: ModelConfig): { maxOutputTokens: number; maxReasoningTokens?: number } {
   if (getLlmCapabilities(ProviderTypeEnum.Gemini, modelConfig.modelName).reasoning !== 'gemini_budget') {
     return { maxOutputTokens: maxTokens };
@@ -361,18 +390,13 @@ export function createChatModel(
         maxRetries: 0,
         clientOptions: {},
         callbacks,
-        // Nothing is cached here without a marker, and the prefix (system prompt and tools) is the same on every call
-        // of a task: one top-level breakpoint moves itself forward, so the prefix is read at a tenth of the price and
-        // stops counting against the input-token limit.
-        ...(getLlmCapabilities(ProviderTypeEnum.Anthropic, modelConfig.modelName).promptCache === 'top-level-marker'
-          ? { invocationKwargs: { cache_control: { type: 'ephemeral' } } }
-          : {}),
+        // The cache markers go on the messages themselves (markCachePrefix in agents/base.ts), not here.
       };
       if (isEffortClaude(modelConfig.modelName)) {
         return new ChatAnthropicEffort({
           ...args,
           maxTokens: EFFORT_CLAUDE_MAX_TOKENS,
-          invocationKwargs: { ...args.invocationKwargs, output_config: { effort: anthropicEffort(modelConfig.reasoningEffort) } },
+          invocationKwargs: { output_config: { effort: anthropicEffort(modelConfig.reasoningEffort) } },
         });
       }
       return new ChatAnthropic(args);
@@ -389,7 +413,7 @@ export function createChatModel(
       return new ChatDeepSeek(args) as BaseChatModel;
     }
     case ProviderTypeEnum.Gemini: {
-      return new ChatGoogle({
+      const model = new ChatGoogle({
         model: modelConfig.modelName,
         apiKey: providerConfig.apiKey,
         temperature,
@@ -400,6 +424,8 @@ export function createChatModel(
         // ponytail: only the host of a custom base URL is used; Vertex endpoints belong to the Vertex AI provider.
         ...(providerConfig.baseUrl ? { endpoint: new URL(providerConfig.baseUrl).host } : {}),
       });
+      allowOnlyUserAndModelRoles(model);
+      return model;
     }
     case ProviderTypeEnum.VertexAI: {
       // Built up in steps (project, location, OAuth) that the library's constructor type does not list together.
@@ -477,6 +503,7 @@ export function createChatModel(
         temperature?: number;
         numPredict?: number;
         numCtx: number;
+        keepAlive: string;
         callbacks: BaseCallbackHandler[];
       } = {
         model: modelConfig.modelName,
@@ -492,6 +519,9 @@ export function createChatModel(
         // not sure why, but setting it to 64000 seems to work fine
         // TODO: configure the context window size in model config
         numCtx: 64000,
+        // Ollama reuses the prompt prefix it holds in memory (the system prompt and tools of this task), but unloads an
+        // idle model after 5 minutes, and a user's answer can take longer than that.
+        keepAlive: '30m',
         callbacks,
       };
       return new ChatOllama(args);
@@ -504,7 +534,7 @@ export function createChatModel(
         modelConfig,
         {
           headers: {
-            'HTTP-Referer': 'https://github.com/derpx06/webgenie',
+            'HTTP-Referer': REPO_URL,
             'X-Title': 'WebGenie',
           },
         },

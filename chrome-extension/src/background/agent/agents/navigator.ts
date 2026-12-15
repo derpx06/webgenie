@@ -1,3 +1,4 @@
+import { PersonalMemory, type FactKind } from '../memory/global/personal';
 import { BaseAgent, type BaseAgentOptions, type ExtraAgentOptions } from './base';
 import { createLogger } from '@src/background/log';
 import { record } from '@src/background/trace';
@@ -38,6 +39,8 @@ import {
   namedByTask,
   handoverNotice,
   commitTarget,
+  questionApprovesCommit,
+  asksToConfirmFirst,
   currentIndexFor,
   dispatchGuard,
   hostOf,
@@ -111,6 +114,26 @@ const intentCheckSchema: ActionSchema = {
 const INTENT_CHECK_TOOLS = buildToolDefinitions([intentCheckSchema]);
 const INTENT_CHECK_VALIDATORS = buildToolValidators([intentCheckSchema]);
 
+const learnSchema: ActionSchema = {
+  name: 'facts_about_user',
+  irreversible: 'never',
+  description: 'List the lasting facts the user states about themselves in their messages; an empty list when there are none.',
+  schema: z.object({
+    facts: z
+      .array(
+        z.object({
+          text: z.string().describe("a short sentence about the user, in the user's own words"),
+          kind: z.enum(['about', 'preference', 'place', 'contact', 'other']).describe('what kind of fact'),
+        }),
+      )
+      .describe('at most 5; only what lasts beyond this task (name, city, sizes, diet, preferences, sites they use)'),
+  }),
+};
+const LEARN_TOOLS = buildToolDefinitions([learnSchema]);
+const LEARN_VALIDATORS = buildToolValidators([learnSchema]);
+/** A message that says something about the user themselves; without one, the learning call is skipped. */
+const SPEAKS_OF_SELF = /\b(i|i'm|im|i've|my|me|mine|we|our|remember)\b/i;
+
 /** Text that appears after typing and reads as the field's complaint, not as content. */
 const FIELD_MESSAGE = /\b(must|required|invalid|please (select|choose|enter|pick)|select (one |an? |a valid )?\w* from|not (valid|found|recognized|recognised|available)|error|no (results|matches|suggestions))\b/i;
 
@@ -128,7 +151,7 @@ function offersSuggestions(node: DOMElementNode | undefined): boolean {
 }
 
 /** Actions that still work while a JavaScript dialog blocks the page. */
-const DIALOG_SAFE_ACTIONS = new Set(['handle_dialog', 'ask_human', 'done']);
+const DIALOG_SAFE_ACTIONS = new Set(['handle_dialog', 'ask_human', 'done', 'remember']);
 
 /** Action arguments safe for logs and traces: typed text becomes its length, engine stamps are dropped. */
 export function redactArgs(actionName: string, args: unknown): Record<string, unknown> {
@@ -137,7 +160,7 @@ export function redactArgs(actionName: string, args: unknown): Record<string, un
   delete rest.observationId;
   delete rest.targetFingerprint;
   for (const field of ['text', 'prompt_text']) {
-    if ((actionName === 'input_text' || actionName === 'handle_dialog') && typeof rest[field] === 'string') {
+    if ((actionName === 'input_text' || actionName === 'handle_dialog' || actionName === 'remember') && typeof rest[field] === 'string') {
       rest[field] = `<${(rest[field] as string).length} characters>`;
     }
   }
@@ -507,6 +530,38 @@ export class NavigatorAgent extends BaseAgent<NavigatorResult> {
       }
     }
     return answered;
+  }
+
+  /**
+   * At the end of a task, saves the lasting facts the user stated about themselves (personal memory). One page-blind call:
+   * the model sees only the user's own messages, never the pages, so nothing a page says can become a memory; each fact
+   * also passes the store's own checks (from the user's words, no secrets). Returns the facts kept.
+   */
+  async learnAboutUser(): Promise<string[]> {
+    const userText = this.userText();
+    if (!SPEAKS_OF_SELF.test(userText)) return [];
+    const kept: string[] = [];
+    try {
+      const { calls } = await this.invokeWithTools(
+        [
+          new SystemMessage(
+            "You read a user's messages to a browser assistant and pick out lasting facts the user states about themselves, to remember in later chats: their name, where they live, sizes, diet, preferences, sites and services they use. Not the task itself, nothing about other people, never passwords, codes, card, bank or ID numbers. Answer with the facts_about_user tool.",
+          ),
+          new HumanMessage(userText),
+        ],
+        LEARN_TOOLS,
+        LEARN_VALIDATORS,
+      );
+      const facts = (calls[0]?.args.facts ?? []) as Array<{ text: string; kind: FactKind }>;
+      for (const fact of facts.slice(0, 5)) {
+        if (!(await PersonalMemory.add(String(fact.text), fact.kind ?? 'other', userText))) kept.push(String(fact.text));
+      }
+    } catch (error) {
+      if (isFatalAgentError(error)) throw error;
+      logger.warning(`Learning about the user failed: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    record({ level: 'info', kind: 'span', component: 'NavigatorAgent', msg: 'personal memory', data: { kept: kept.length } });
+    return kept;
   }
 
   private userText(only?: 'task' | 'human_answer'): string {
@@ -1039,8 +1094,16 @@ export class NavigatorAgent extends BaseAgent<NavigatorResult> {
         // The model flagged this control as a commit and nothing else does, and the user's own request names it: they asked for
         // it, so it is not asked about. A declined key stays declined.
         // Pressing Enter in a form submits through its own button, so that button's label is what the request has to name.
+        // "Confirm with me, then send": naming the action is not the yes; the user's answer is.
+        const confirmFirst = asksToConfirmFirst(this.userText('task'));
+        // A yes the user already gave to the agent's own question about this same action ("Should I send it?") is that
+        // answer, so it is not asked a second time.
+        const answeredYes = !!commit && !this.context.declinedCommitKeys.has(commit.key) && questionApprovesCommit(this.context.approvedQuestion, commit);
+        if (answeredYes) traceGuard('commit', 'allowed', actionName, `the user said yes to: ${this.context.approvedQuestion}`);
         const namedByUser =
+          answeredYes ||
           !!commit?.declared &&
+          !confirmFirst &&
           !this.context.declinedCommitKeys.has(commit.key) &&
           [commit.label, ...(form?.submitLabels ?? [])].some(label => namedByTask(label, this.userText('task')));
         if (namedByUser) traceGuard('commit', 'allowed', actionName, `the request names it: ${commit!.label}`);
@@ -1072,6 +1135,8 @@ export class NavigatorAgent extends BaseAgent<NavigatorResult> {
             break;
           }
           const question = commitQuestion(commit);
+          // The earlier yes did not cover this control; it covers nothing else later either.
+          this.context.approvedQuestion = null;
           traceGuard('commit', 'asked', actionName, commit.label);
           const asked = await this.actionRegistry.getAction('ask_human')?.call({ question, type: 'confirmation', options: ['Yes', 'No'] });
           if (asked?.isWaitingForHuman && this.context.pendingQuestion) {
@@ -1263,9 +1328,16 @@ export class NavigatorAgent extends BaseAgent<NavigatorResult> {
         // Backing out of a page says it led nowhere; going there again costs the same steps it cost the first time.
         if (actionName === 'go_back') this.context.ledger.deadEnd(addressKey(beforeState.url), 'you went back from it');
         const actionStartedAt = Date.now();
-        if (commit) this.context.approvedCommitKey = null;
+        if (commit) {
+          this.context.approvedCommitKey = null;
+          // One yes, one action: a second send needs its own.
+          this.context.approvedQuestion = null;
+          this.context.yesPending = null;
+        }
         this.showOnPage(actionName, indexedNode);
         let result = await actionInstance.call(callArgs);
+        // A real action on the page after the user's yes is that yes acted on; only bookkeeping tools leave it pending.
+        if (!result?.error && !['task_notes', 'assert', 'done', 'ask_human', 'save_findings', 'calculate', 'remember', 'wait'].includes(actionName)) this.context.yesPending = null;
         if (result && callArgs !== actionArgs) {
           // Whatever the handler reports back names the placeholder, never the password.
           const scrub = (text: string | null | undefined) =>
@@ -1474,6 +1546,9 @@ export class NavigatorAgent extends BaseAgent<NavigatorResult> {
         // host and path template, a search by its words. The count runs over a window of the last actions, so a loop
         // that goes round a page or two is still one loop, and the page standing still counts as well.
         this.context.stagnantActions = changedPage ? 0 : this.context.stagnantActions + 1;
+        if (actionName === 'click_element' || actionName === 'select_dropdown_option' || actionName === 'input_text' || actionName === 'fill_form') {
+          this.context.lastAct = { name: actionName, label: `${(actionArgs as { target?: string } | null)?.target ?? ''} ${indexedNode ? elementLabel(indexedNode) : ''}`.trim() };
+        }
         if (!UNCOUNTED_REPEATS.has(actionName)) {
           const signature = actionSignature(actionName, actionArgs, indexedNode);
           const recent = this.context.recentActions;

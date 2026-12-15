@@ -1,3 +1,4 @@
+import { t } from '@extension/i18n';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useState, useCallback, useRef, useEffect } from 'react';
 import type { SwarmPart, TaskMode } from '../components/SwarmParts';
@@ -114,7 +115,8 @@ export const useSidePanelController = () => {
   const { isRecording, handleMicClick } = useSpeechRecognition({
     appendMessage,
     setIsProcessingSpeech,
-    setInputTextRef,
+    setupConnection,
+    sendMessage,
   });
 
   // Keep replaying ref in sync
@@ -185,8 +187,12 @@ export const useSidePanelController = () => {
    * Resets the current view and background connection to start a fresh interaction.
    */
   const handleNewChat = useCallback(() => {
-    // A running or waiting task is cancelled first rather than left running out of sight.
-    if (showStopButton || isWaitingForHuman) void handleStopTask();
+    // A running or waiting task is cancelled first rather than left running out of sight, once the user confirms:
+    // the button sits beside the live badge, so a stray click must not throw a task's work away.
+    if (showStopButton || isWaitingForHuman) {
+      if (!window.confirm(t('nav_newChat_confirmStop'))) return;
+      void handleStopTask();
+    }
     resetSession();
     setTaskMode(defaultModeRef.current);
     setInputEnabled(true);

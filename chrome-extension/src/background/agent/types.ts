@@ -23,6 +23,7 @@ import type {
   BlockedState,
   NextStepContract,
   PlannerRequirement,
+  TaskBrief,
   ValidatedProgressRecord,
 } from './contracts/types';
 import type { UncommittedField } from './validation/service';
@@ -49,6 +50,12 @@ export interface AgentOptions {
   enableBrowserDataTools: boolean;
   /** How often the prompts tell the agent to ask the user to choose between options (settings: askLevel). */
   askLevel: 'more' | 'balanced' | 'less';
+  /** How full the final answer is (settings: answerDetail). */
+  answerDetail: 'brief' | 'standard' | 'detailed';
+  /** How much the agent checks before answering (settings: thoroughness); also sets the candidates a comparison needs. */
+  thoroughness: 'quick' | 'thorough' | 'exhaustive';
+  /** Remember durable facts the user states about themselves, across chats (settings: personalMemory). */
+  personalMemory: boolean;
   /** Registers eval_js, sniff_api, fetch_json, download and read_file; off unless the user turns them on. */
   enableAdvancedTools: boolean;
   /** Accept the navigator's done without the planner's check when the evidence is complete (validation/done-evidence.ts). */
@@ -77,9 +84,12 @@ export const DEFAULT_AGENT_OPTIONS: AgentOptions = {
   planningInterval: 5,
   logDOMSnapshot: false,
   captureSessions: false,
-  enableBrowserDataTools: false,
+  enableBrowserDataTools: true,
   askLevel: 'balanced',
-  enableAdvancedTools: false,
+  answerDetail: 'detailed',
+  thoroughness: 'thorough',
+  personalMemory: true,
+  enableAdvancedTools: true,
   acceptEvidencedDone: false,
   absenceRouteKinds: 2,
   research: false,
@@ -128,6 +138,12 @@ export class AgentContext {
   activeObservation?: BrowserObservation;
   /** The last question to the user, so their answer can be read as a decision; `commitKey` marks a system confirmation. */
   pendingQuestion: { type: string; question: string; details?: string; commitKey?: string } | null;
+  /** The agent's own last question the user answered yes to ("Should I send it?"): that yes covers the action it named. */
+  approvedQuestion: string | null = null;
+  /** The confirmation the user answered with an instruction instead of a yes or no: it must be asked again before done. */
+  reconfirm: { question: string; answer: string; rewrites: number } | null = null;
+  /** The agent's own question the user just said yes to, until the action it asked about is done (checked once at done). */
+  yesPending: string | null = null;
   /** Why the task was stopped from outside without finishing (side panel or tab closed, no answer); it stays resumable. */
   interruption: string | null = null;
   /** The commit the user just approved; used by the next matching action only. */
@@ -174,6 +190,8 @@ export class AgentContext {
   guardRefused = false;
   /** The last executed actions as the loop detector reads them (element role and name, path template, sorted words). */
   recentActions: string[] = [];
+  /** The last click, selection or typing that was executed, by action and the control's name: what a finish can be checked against. */
+  lastAct: { name: string; label: string } | null = null;
   /** Executed actions in a row that changed nothing on the page. */
   stagnantActions = 0;
   /** The action that just failed and why, so an identical retry looks at the current page first. */
@@ -194,6 +212,10 @@ export class AgentContext {
   echoRejections = 0;
   /** The task's constraints as the latest plan listed them. */
   requirements: PlannerRequirement[] = [];
+  /** The task brief from the first plan, written once per task. */
+  brief: TaskBrief | null = null;
+  /** The latest plan's next steps. */
+  planOutline: string[] = [];
   /** Completions refused this task because a requirement was still pending; capped at two. */
   requirementRefusals = 0;
   /** Requirements a later plan moved from applied back to pending; each may be reopened once. */
@@ -232,6 +254,8 @@ export class AgentContext {
   routeNote?: string;
   /** The saved playbook for this task's domain (SiteSkills); undefined until read. */
   siteSkillNote?: string;
+  /** What the user told WebGenie about themselves in earlier chats (memory/global/personal.ts), read once per task. */
+  personalNote?: string;
   /** Search addresses of this site the task passed through, with the query removed; kept as part of its skill. */
   searchUrls = new Set<string>();
   /** What the navigator kept with save_findings, oldest first; both agents see the newest every step. */
@@ -283,6 +307,7 @@ export class AgentContext {
     this.waitingForHuman = false;
     this.humanQuestion = null;
     this.pendingQuestion = null;
+    this.approvedQuestion = null;
     this.typedValues.clear();
     this.lastDragKey = null;
     this.echoRejections = 0;
@@ -291,13 +316,14 @@ export class AgentContext {
     this.blockedState = null;
   }
 
-  async emitEvent(actor: Actors, state: ExecutionState, eventDetails: string, screenshot?: string) {
+  async emitEvent(actor: Actors, state: ExecutionState, eventDetails: string, screenshot?: string, extra?: { followUps?: string[] }) {
     const event = new AgentEvent(actor, state, {
       taskId: this.taskId,
       step: this.nSteps,
       maxSteps: this.options.maxSteps,
       // A password typed this task never reaches the side panel either, even inside an answer that repeats it.
       details: redactSecrets(eventDetails),
+      ...(extra?.followUps?.length ? { followUps: extra.followUps.map(redactSecrets) } : {}),
       usage: {
         inputTokens: this.messageManager.cumulativeInputTokens,
         outputTokens: this.messageManager.cumulativeOutputTokens,

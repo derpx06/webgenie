@@ -3,7 +3,7 @@ import { BasePrompt, forTools } from './base';
 import { HumanMessage, SystemMessage } from '@langchain/core/messages';
 import type { AgentContext } from '@src/background/agent/types';
 import { plannerSystemPromptTemplate } from './templates/planner';
-import { type AskLevel, askRules } from './templates/common';
+import { type AnswerDetail, type AskLevel, type Thoroughness, answerRules, askRules, exploreRules } from './templates/common';
 
 /** Only when the navigator can take screenshots (V2: unable to see a colour, the planner asked the user which swatch was green). */
 const PLANNER_VISION_RULES = `# Seeing the page
@@ -17,9 +17,21 @@ export class PlannerPrompt extends BasePrompt {
   private readonly systemPrompt: string;
 
   /** `tools`: the names of the navigator's registered actions; the prompt mentions no other tool. */
-  constructor(tools: ReadonlySet<string>, askLevel: AskLevel = 'balanced', research = false) {
+  constructor(
+    tools: ReadonlySet<string>,
+    askLevel: AskLevel = 'balanced',
+    research = false,
+    style: { answerDetail?: AnswerDetail; thoroughness?: Thoroughness } = {},
+  ) {
     super();
-    const prompt = forTools(plannerSystemPromptTemplate.replace('{{ask_planner}}', askRules[askLevel].planner), tools);
+    const prompt = forTools(
+      plannerSystemPromptTemplate
+        .replace('{{ask_planner}}', askRules[askLevel].planner)
+        // Research writes its own cited report; its rules below set the format.
+        .replace('{{answer_style}}', answerRules[research ? 'brief' : (style.answerDetail ?? 'detailed')])
+        .replace('{{explore_rules}}', research ? '' : exploreRules[style.thoroughness ?? 'thorough']),
+      tools,
+    );
     const withVision = tools.has('view_screenshot') ? `${prompt}\n\n${PLANNER_VISION_RULES}` : prompt;
     this.systemPrompt = research ? `${withVision}\n\n${PLANNER_RESEARCH_RULES}` : withVision;
   }

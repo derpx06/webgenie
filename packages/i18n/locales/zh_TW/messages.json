@@ -206,7 +206,7 @@
     "message": "處理語音輸入失敗"
   },
   "chat_stt_model_notFound": {
-    "message": "尚未設定語音轉文字模型，或所選擇的不是 Gemini 模型。請在設定中選擇 Gemini 模型。"
+    "message": "語音輸入需要能理解音訊的模型，例如 Gemini 或 Vertex AI。請在「設定 → 模型」中連接。"
   },
   "chat_stt_recognitionFailed": {
     "message": "語音辨識失敗"
@@ -218,7 +218,7 @@
     "message": "無法存取麥克風。"
   },
   "chat_stt_microphone_grantPermission": {
-    "message": "請授予麥克風權限。"
+    "message": "請在剛開啟的分頁中允許使用麥克風，然後再按一次麥克風。"
   },
   "chat_stt_microphone_notFound": {
     "message": "找不到麥克風。"
@@ -1399,9 +1399,6 @@
   "options_search_fallback": {
     "message": "若所選搜尋失敗（金鑰錯誤、額度用完或服務中斷），WebGenie 會改用內建搜尋，搜尋永遠不會中斷。"
   },
-  "options_search_permissionDenied": {
-    "message": "Chrome 未允許使用你的預設引擎搜尋，因此繼續使用內建搜尋。"
-  },
   "options_tabs_sites": {
     "message": "可使用的網站"
   },
@@ -1713,5 +1710,550 @@
   },
   "appearance_onPage_desc": {
     "message": "工作時在頁面上顯示柔和的邊框和狀態標籤。"
+  },
+  "models_roles_title": {
+    "message": "分工"
+  },
+  "models_roles_sub": {
+    "message": "為每項工作選擇模型。執行可用較快的模型；規劃用較強的模型效果最好。"
+  },
+  "models_role_planner": {
+    "message": "規劃者"
+  },
+  "models_role_navigator": {
+    "message": "執行者"
+  },
+  "models_role_fallback": {
+    "message": "備用"
+  },
+  "models_field_model": {
+    "message": "模型"
+  },
+  "models_field_none": {
+    "message": "未設定"
+  },
+  "models_field_temperature": {
+    "message": "溫度"
+  },
+  "models_field_topP": {
+    "message": "Top P"
+  },
+  "models_field_reasoning": {
+    "message": "思考"
+  },
+  "models_reason_minimal": {
+    "message": "最少"
+  },
+  "models_reason_low": {
+    "message": "低"
+  },
+  "models_reason_medium": {
+    "message": "中"
+  },
+  "models_reason_high": {
+    "message": "高"
+  },
+  "models_services_title": {
+    "message": "AI 服務"
+  },
+  "models_services_sub": {
+    "message": "你的金鑰只存在這個瀏覽器中，只會傳送給所屬的服務。"
+  },
+  "models_services_add": {
+    "message": "連接服務"
+  },
+  "models_services_empty": {
+    "message": "尚未連接任何服務"
+  },
+  "models_services_emptySub": {
+    "message": "連接一個服務即可開始。你需要該服務的 API 金鑰。"
+  },
+  "models_service_unsaved": {
+    "message": "未儲存"
+  },
+  "models_voice_title": {
+    "message": "語音輸入"
+  },
+  "models_voice_sub": {
+    "message": "用說的而不是打字輸入任務。"
+  },
+  "models_voice_model": {
+    "message": "模型"
+  },
+  "models_voice_off": {
+    "message": "自動（若代理模型支援音訊則使用它）"
+  },
+  "models_field_name": {
+    "message": "名稱"
+  },
+  "models_field_apiKey": {
+    "message": "API 金鑰"
+  },
+  "models_field_accessKeyId": {
+    "message": "存取金鑰 ID"
+  },
+  "models_field_secret": {
+    "message": "秘密存取金鑰"
+  },
+  "models_field_region": {
+    "message": "區域"
+  },
+  "models_field_session": {
+    "message": "工作階段權杖（選用）"
+  },
+  "models_field_endpoint": {
+    "message": "端點"
+  },
+  "models_field_apiVersion": {
+    "message": "API 版本"
+  },
+  "models_field_models": {
+    "message": "模型"
+  },
+  "models_field_modelsHint": {
+    "message": "儲存時會從服務更新"
+  },
+  "models_field_deployments": {
+    "message": "部署名稱"
+  },
+  "models_field_addModel": {
+    "message": "輸入模型 ID 後按 Enter"
+  },
+  "models_field_addDeployment": {
+    "message": "輸入部署名稱後按 Enter"
+  },
+  "models_field_remove": {
+    "message": "移除"
+  },
+  "models_field_getKey": {
+    "message": "取得金鑰"
+  },
+  "models_field_keyOptional": {
+    "message": "本機伺服器不需要"
+  },
+  "models_field_show": {
+    "message": "顯示"
+  },
+  "models_field_hide": {
+    "message": "隱藏"
+  },
+  "options_afterTask_title": {
+    "message": "任務結束時"
+  },
+  "options_afterTask_desc": {
+    "message": "WebGenie 如何處理它用過的分頁。任務開始前你已開啟的分頁一律不會被關閉。"
+  },
+  "options_afterTask_tidy": {
+    "message": "整理"
+  },
+  "options_afterTask_tidy_hint": {
+    "message": "關閉代理開啟的分頁，保留有結果的分頁，並取消群組。"
+  },
+  "options_afterTask_bookmark": {
+    "message": "儲存為書籤"
+  },
+  "options_afterTask_bookmark_hint": {
+    "message": "將頁面儲存到以任務命名的書籤資料夾，然後整理。"
+  },
+  "options_afterTask_ungroup": {
+    "message": "只取消群組"
+  },
+  "options_afterTask_ungroup_hint": {
+    "message": "保留所有分頁並移除群組。"
+  },
+  "options_afterTask_keep": {
+    "message": "保留群組"
+  },
+  "options_afterTask_keep_hint": {
+    "message": "將分頁留在灰色、已收合的群組中。"
+  },
+  "nav_newChat_confirmStop": {
+    "message": "要開始新對話嗎？這會停止正在執行的任務。"
+  },
+  "options_tabhint_models": {
+    "message": "由誰來做事"
+  },
+  "options_tabhint_general": {
+    "message": "詢問、分頁、搜尋"
+  },
+  "options_tabhint_appearance": {
+    "message": "外觀與風格"
+  },
+  "options_tabhint_firewall": {
+    "message": "可以前往哪裡"
+  },
+  "options_tabhint_advanced": {
+    "message": "微調與工具"
+  },
+  "options_tabhint_help": {
+    "message": "指南與解答"
+  },
+  "options_find_placeholder": {
+    "message": "尋找設定"
+  },
+  "options_find_none": {
+    "message": "沒有符合的設定。"
+  },
+  "options_ask_title": {
+    "message": "詢問"
+  },
+  "options_ask_sub": {
+    "message": "它能自行決定多少事"
+  },
+  "options_ask_choices": {
+    "message": "有多個選項都合適時"
+  },
+  "options_ask_choices_desc": {
+    "message": "無論你在這裡選擇什麼，下單、付款、建立新帳號和信用卡資料一律交由你決定。CAPTCHA、登入和只有你知道的事情也一樣。"
+  },
+  "options_ask_more": {
+    "message": "多問我"
+  },
+  "options_ask_more_hint": {
+    "message": "只要兩個選項在價格、尺寸等方面有差異，它就會詢問。"
+  },
+  "options_ask_balanced": {
+    "message": "平衡"
+  },
+  "options_ask_balanced_hint": {
+    "message": "可以立刻復原的事（購物車、篩選、排序）由它決定並告訴你選了什麼，其餘的會詢問你。"
+  },
+  "options_ask_less": {
+    "message": "少問我"
+  },
+  "options_ask_less_hint": {
+    "message": "它會自行選擇最接近的選項並告訴你選了什麼，而不是詢問你。"
+  },
+  "options_wait_title": {
+    "message": "等待你回覆的時間"
+  },
+  "options_wait_desc": {
+    "message": "它詢問你問題而你不在時，過了這段時間它會儲存任務並停止。之後再回覆就能接續進行。"
+  },
+  "options_wait_minutes": {
+    "message": "$MINUTES$ 分鐘",
+    "placeholders": {
+      "minutes": {
+        "content": "$1"
+      }
+    }
+  },
+  "options_wait_hint": {
+    "message": "它會等待 $MINUTES$ 分鐘，然後儲存任務，讓你稍後再回覆。",
+    "placeholders": {
+      "minutes": {
+        "content": "$1"
+      }
+    }
+  },
+  "options_length_title": {
+    "message": "持續多久"
+  },
+  "options_length_sub": {
+    "message": "一項任務可以做多少工作"
+  },
+  "options_length_choice": {
+    "message": "任務長度"
+  },
+  "options_length_desc": {
+    "message": "每個步驟是看一次頁面並決定下一步。上限越高，大型工作越能完成，但任務出錯時也會用掉更多 API 配額。"
+  },
+  "options_length_short": {
+    "message": "短"
+  },
+  "options_length_short_hint": {
+    "message": "最多 25 個步驟。適合快速查詢和單一表單。"
+  },
+  "options_length_normal": {
+    "message": "一般"
+  },
+  "options_length_normal_hint": {
+    "message": "最多 50 個步驟。足以應付大多數任務。"
+  },
+  "options_length_long": {
+    "message": "長"
+  },
+  "options_length_long_hint": {
+    "message": "最多 100 個步驟。適合橫跨多個頁面的工作，例如逐頁瀏覽整份清單。"
+  },
+  "options_length_custom": {
+    "message": "自訂（$STEPS$ 個步驟）",
+    "placeholders": {
+      "steps": {
+        "content": "$1"
+      }
+    }
+  },
+  "options_length_custom_hint": {
+    "message": "在「進階 → 微調」中設定。在這裡選擇長度即可回到預設值。"
+  },
+  "options_tabsec_title": {
+    "message": "你的分頁"
+  },
+  "options_tabsec_sub": {
+    "message": "它如何處理用到的分頁"
+  },
+  "options_grouping_title": {
+    "message": "將代理的分頁放進群組"
+  },
+  "options_grouping_desc": {
+    "message": "每項任務都有自己的彩色分頁群組，並以任務命名，讓你看出它正在使用哪些分頁。"
+  },
+  "options_parts_title": {
+    "message": "同時執行多個部分"
+  },
+  "options_parts_sub": {
+    "message": "適用於自動和平行模式"
+  },
+  "options_parts_choice": {
+    "message": "同時執行的部分"
+  },
+  "options_parts_desc": {
+    "message": "拆成多個部分的任務可以同時處理其中幾個，每個部分各用一個分頁。每個部分會同時使用你的 API 金鑰。"
+  },
+  "options_parts_one": {
+    "message": "一次一個部分：最慢，也最省 API 配額。"
+  },
+  "options_parts_many": {
+    "message": "同時最多 $COUNT$ 個部分，每個部分各用一個分頁。",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "options_fold_tune": {
+    "message": "微調"
+  },
+  "options_unit_steps": {
+    "message": "個步驟"
+  },
+  "options_tune_steps": {
+    "message": "確切步驟上限"
+  },
+  "options_tune_steps_desc": {
+    "message": "一項任務最多可執行的步驟數。「一般 → 持續多久」會替你設定這個值。"
+  },
+  "options_tune_actions": {
+    "message": "每個步驟的動作數"
+  },
+  "options_tune_actions_desc": {
+    "message": "它在頁面上可以做幾件事（輸入、點擊、捲動），然後再看一次頁面。"
+  },
+  "options_tune_retries": {
+    "message": "放棄前的重試次數"
+  },
+  "options_tune_retries_desc": {
+    "message": "連續失敗幾次後，它會停下來並告訴你。"
+  },
+  "options_tune_replan": {
+    "message": "重新規劃間隔"
+  },
+  "options_tune_replan_desc": {
+    "message": "它執行幾個步驟後，會退一步檢查自己的計畫。"
+  },
+  "options_tune_settle": {
+    "message": "動作後等待頁面"
+  },
+  "options_tune_settle_desc": {
+    "message": "點擊或輸入後，它等待頁面完成變化的最長時間。"
+  },
+  "options_tune_delay": {
+    "message": "動作之間的暫停"
+  },
+  "options_tune_delay_desc": {
+    "message": "動作之間的短暫暫停。網站反應較慢時可調高。"
+  },
+  "options_tune_slow": {
+    "message": "慢速頁面的額外等待"
+  },
+  "options_tune_slow_desc": {
+    "message": "讀取新頁面前，至少給它載入的時間。"
+  },
+  "options_tune_vision": {
+    "message": "需要時查看螢幕截圖"
+  },
+  "options_tune_vision_desc": {
+    "message": "當頁面文字不夠用（圖表、顏色、版面）或它卡住時使用。僅適用於能讀取圖片的模型。"
+  },
+  "options_tune_plannerVision": {
+    "message": "讓規劃者查看螢幕截圖"
+  },
+  "options_tune_plannerVision_desc": {
+    "message": "負責規劃的模型也會收到螢幕截圖。在視覺化頁面上更準確，但會用掉更多配額。"
+  },
+  "options_tune_highlights": {
+    "message": "在頁面上顯示編號方框"
+  },
+  "options_tune_highlights_desc": {
+    "message": "用編號方框標示它可以使用的元素。方便查看它讀到什麼；一般使用時請關閉。"
+  },
+  "options_tune_atDefaults": {
+    "message": "這裡的所有項目都是預設值。"
+  },
+  "options_tune_changed": {
+    "message": "這裡有些值與預設值不同。"
+  },
+  "options_tune_reset": {
+    "message": "重設為預設值"
+  },
+  "link_github": {
+    "message": "GitHub"
+  },
+  "link_report": {
+    "message": "回報問題"
+  },
+  "link_github_open": {
+    "message": "GitHub 上的 WebGenie"
+  },
+  "act_permission_ask": {
+    "message": "要做到這件事，我需要存取$WHAT$。要允許嗎？Chrome 會請你確認。",
+    "placeholders": {
+      "what": {
+        "content": "$1",
+        "example": "your browsing history"
+      }
+    }
+  },
+  "act_permission_allow": {
+    "message": "允許"
+  },
+  "act_permission_notNow": {
+    "message": "暫時不要"
+  },
+  "act_permission_allowed": {
+    "message": "已允許"
+  },
+  "act_permission_refused": {
+    "message": "未允許"
+  },
+  "perm_history": {
+    "message": "你的瀏覽記錄"
+  },
+  "perm_bookmarks": {
+    "message": "你的書籤"
+  },
+  "perm_readingList": {
+    "message": "你的閱讀清單"
+  },
+  "perm_browsingData": {
+    "message": "清除瀏覽資料"
+  },
+  "perm_management": {
+    "message": "你的擴充功能清單"
+  },
+  "perm_sessions": {
+    "message": "最近關閉的分頁"
+  },
+  "perm_system": {
+    "message": "你電腦的 CPU 和記憶體使用量"
+  },
+  "options_answers_title": {
+    "message": "回答與探索"
+  },
+  "options_answers_sub": {
+    "message": "回答前它會查找多少資料，以及回答有多完整。"
+  },
+  "options_detail_title": {
+    "message": "回答詳細程度"
+  },
+  "options_detail_desc": {
+    "message": "詳細回答會提供具體細節、比較時附上表格、注意事項以及使用的頁面。"
+  },
+  "options_detail_brief": {
+    "message": "簡短"
+  },
+  "options_detail_brief_hint": {
+    "message": "只有答案。"
+  },
+  "options_detail_standard": {
+    "message": "標準"
+  },
+  "options_detail_standard_hint": {
+    "message": "答案加上重點細節。"
+  },
+  "options_detail_detailed": {
+    "message": "詳細"
+  },
+  "options_detail_detailed_hint": {
+    "message": "具體細節、表格、注意事項和來源。"
+  },
+  "options_thorough_title": {
+    "message": "周全程度"
+  },
+  "options_thorough_desc": {
+    "message": "回答前它會查找多遠：更多候選項和第二個來源會花更多時間，但更可靠。"
+  },
+  "options_thorough_quick": {
+    "message": "快速"
+  },
+  "options_thorough_quick_hint": {
+    "message": "第一個好答案。"
+  },
+  "options_thorough_thorough": {
+    "message": "周全"
+  },
+  "options_thorough_thorough_hint": {
+    "message": "比較多個選項並查證第二個來源。"
+  },
+  "options_thorough_exhaustive": {
+    "message": "徹底"
+  },
+  "options_thorough_exhaustive_hint": {
+    "message": "大量選項和來源；需要較長時間。"
+  },
+  "options_personal_title": {
+    "message": "個人記憶"
+  },
+  "options_personal_sub": {
+    "message": "WebGenie 記得的關於你的事，只保存在這個瀏覽器中。"
+  },
+  "options_personal_toggle": {
+    "message": "記住我告訴它的事"
+  },
+  "options_personal_toggle_desc": {
+    "message": "從你提到自己的內容學習（你的城市、尺寸、偏好），絕不從網頁內容學習。密碼、驗證碼、信用卡、銀行帳戶和身分證號碼一律不會保存。"
+  },
+  "options_personal_empty": {
+    "message": "目前還沒有記住任何事。在對話中告訴 WebGenie 關於你的事，或在這裡新增。"
+  },
+  "options_personal_placeholder": {
+    "message": "新增內容，例如：我住在浦那"
+  },
+  "options_personal_add": {
+    "message": "新增"
+  },
+  "options_personal_clear": {
+    "message": "忘記關於我的一切"
+  },
+  "options_personal_delete": {
+    "message": "忘記：$FACT$",
+    "placeholders": {
+      "fact": {
+        "content": "$1"
+      }
+    }
+  },
+  "options_personal_refused": {
+    "message": "未儲存：$REASON$",
+    "placeholders": {
+      "reason": {
+        "content": "$1"
+      }
+    }
+  },
+  "answer_remembered": {
+    "message": "已記住：$FACT$",
+    "placeholders": {
+      "fact": {
+        "content": "$1"
+      }
+    }
+  },
+  "answer_rememberedUndo": {
+    "message": "復原"
+  },
+  "answer_followUps": {
+    "message": "建議的後續步驟"
   }
 }

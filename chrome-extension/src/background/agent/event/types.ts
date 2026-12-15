@@ -58,6 +58,8 @@ export interface EventData {
   maxSteps: number;
   /** details is the content of the event */
   details: string;
+  /** task.ok: suggested next requests, shown as buttons under the answer. */
+  followUps?: string[];
   /** usage is the token usage associated with the event */
   usage?: {
     inputTokens: number;

@@ -38,13 +38,19 @@ mislead them. The risk is not zero: watch what it does, and use a separate brows
 
 **Category:** Productivity  **Language:** English
 
+**Homepage URL:** https://github.com/derpx06/webgenie (the website in `website/` can replace it once it is hosted)
+
+**Support URL:** https://github.com/derpx06/webgenie/issues
+
 ## Privacy practices
 
 **Single purpose:** Carry out tasks the user describes in their browser, under their supervision, using an AI model the user
 configures.
 
 **Data collected (declare):** Website content (page text and structure, sent to the user's chosen AI provider); User activity
-(the task text and the user's answers, same destination). Nothing is sent to the developer.
+(the task text and the user's answers, same destination); Personal communications are not collected. Personal memory
+(facts the user stated about themselves) is stored on the device and sent only inside prompts to the user's provider.
+Nothing is sent to the developer.
 
 **Certifications:** data is not sold; not used for purposes unrelated to the single purpose; not used for creditworthiness or
 lending.
@@ -64,7 +70,9 @@ lending.
 | `offscreen` | Keeps the extension alive through a model call that runs longer than 30 seconds. |
 | `contextMenus` | The right-click shortcut that asks WebGenie about the current page. |
 | `sidePanel` | The panel the user talks to it in. |
-| Optional: `bookmarks`, `readingList`, `history`, `browsingData`, `sessions`, `management`, `system.cpu`, `system.memory` | Requested only when the user turns on the browser-data tools in Options, and handed back when they turn them off. |
+| `search` | Runs the agent's web searches through the user's own default search engine, as the user would search themselves. |
+| Optional: `bookmarks`, `readingList`, `history`, `browsingData`, `sessions`, `management`, `system.cpu`, `system.memory` | Requested only when a task first needs one: the agent asks in the panel and the user's click on Allow opens Chrome's prompt. Handed back when the user turns the browser-data tools off. |
+| Optional: `bookmarks` (also) | Requested when the user chooses "Save to bookmarks" for what happens to a task's tabs when it ends; used only to save that task's pages in a new folder. |
 
 **Remote code:** none. All code ships in the package; the extension makes no remote-code requests.
 

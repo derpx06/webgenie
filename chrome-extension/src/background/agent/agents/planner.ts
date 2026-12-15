@@ -24,7 +24,6 @@ export const planToolSchema: ActionSchema = {
 
 const PLAN_TOOLS = buildToolDefinitions([planToolSchema]);
 const PLAN_VALIDATORS = buildToolValidators([planToolSchema]);
-
 export type PlannerOutput = PlannerLLMOutput & {
   mode?: PlanningMode;
   next_step_contract?: NextStepContract | null;
@@ -50,7 +49,24 @@ export class PlannerAgent extends BaseAgent<PlannerOutput> {
         this.context.options.useVisionForPlanner || seeImage,
       );
 
+      // One tool set for the whole task: providers cache tools ahead of the system prompt, so swapping the plan tool once
+      // the brief existed invalidated the planner's whole prefix on every later call. A re-sent brief is ignored below.
       const { calls } = await this.invokeWithTools(plannerMessages, PLAN_TOOLS, PLAN_VALIDATORS);
+      // The user answered a confirmation with something to do first: until it is asked again, finishing is not the
+      // model's call. Its done becomes that work and the question, decided here (twice at most, so it cannot loop).
+      const pendingAsk = this.context.reconfirm;
+      const raw = calls[0].args as unknown as PlannerLLMOutput;
+      if (pendingAsk && raw.done && pendingAsk.rewrites < 2) {
+        pendingAsk.rewrites++;
+        calls[0].args = {
+          ...raw,
+          done: false,
+          final_answer: undefined,
+          final_phase: false,
+          macro_objective: 'FORM_FILL',
+          next_goal: `Do what the user asked in their answer ("${pendingAsk.answer.slice(0, 200)}") on the page, then ask them again with ask_human: "${pendingAsk.question.slice(0, 200)}"`,
+        } as unknown as typeof calls[0]['args'];
+      }
 
       const transcript = this.context.messageManager.getTranscript();
       const latestTask = transcript.map(entry => entry.type).lastIndexOf('task');
@@ -65,6 +81,19 @@ export class PlannerAgent extends BaseAgent<PlannerOutput> {
         this.context.lastMacroObjective = cleanedPlan.macro_objective;
       }
       this.context.currentContract = cleanedPlan.next_step_contract ?? null;
+      // The brief is the user's request as first understood, written once. Answers reach the planner as their own
+      // messages; letting a plan rewrite the brief after one narrowed it ("fill the form, stop before booking" once the
+      // user gave the missing phone number; live H6, 4 of 10 runs), so a re-sent brief is ignored.
+      const brief = (calls[0].args as unknown as PlannerLLMOutput).brief;
+      if (brief?.goal && !this.context.brief) {
+        this.context.brief = {
+          goal: String(brief.goal).slice(0, 400),
+          deliverable: String(brief.deliverable ?? '').slice(0, 400),
+          targets: (brief.targets ?? []).map(String).filter(Boolean).slice(0, 8),
+          constraints: (brief.constraints ?? []).map(String).filter(Boolean).slice(0, 8),
+        };
+      }
+      this.context.planOutline = cleanedPlan.done ? [] : ((calls[0].args as unknown as PlannerLLMOutput).plan_outline ?? []).map(String).filter(Boolean).slice(0, 4);
       if (cleanedPlan.requirements) {
         // What the page already shows applied stays applied, so the same filter is not planned and applied again.
         cleanedPlan.requirements = mergeRequirements(this.context, cleanedPlan.requirements);

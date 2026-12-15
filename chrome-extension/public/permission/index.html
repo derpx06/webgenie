@@ -1,88 +1,76 @@
 <!doctype html>
-<html>
+<html class="wg-root" lang="en">
   <head>
     <meta charset="UTF-8" />
-    <title>Microphone Permission</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>WebGenie · Microphone</title>
+    <link rel="stylesheet" href="../fonts/fonts.css" />
+    <link rel="stylesheet" href="../tokens.css" />
     <style>
+      html, body { height: 100%; margin: 0; }
       body {
-        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-        max-width: 400px;
-        margin: 50px auto;
-        padding: 20px;
-        text-align: center;
-        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-        min-height: 100vh;
-        display: flex;
-        flex-direction: column;
-        justify-content: center;
-        color: white;
+        display: grid;
+        place-items: center;
+        background: var(--wg-bg);
+        color: var(--wg-text);
+        font-family: var(--wg-font);
+        -webkit-font-smoothing: antialiased;
       }
-      .container {
-        background: rgba(255, 255, 255, 0.1);
-        backdrop-filter: blur(10px);
-        border-radius: 20px;
-        padding: 40px;
-        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
+      main {
+        width: min(380px, calc(100vw - 48px));
+        padding: 32px 28px 28px;
+        background: var(--wg-surface);
+        border: 1px solid var(--wg-border);
+        border-radius: var(--wg-r-2xl);
+        box-shadow: var(--wg-sh-3);
       }
-      h1 {
-        color: white;
+      .mark {
+        display: grid;
+        place-items: center;
+        width: 44px;
+        height: 44px;
+        border-radius: var(--wg-r-lg);
+        background: rgb(var(--wg-primary-rgb) / 0.12);
+        color: var(--wg-primary);
         margin-bottom: 20px;
       }
-      p {
-        margin-bottom: 30px;
-        line-height: 1.6;
-      }
+      h1 { margin: 0 0 8px; font-size: var(--wg-fs-xl); line-height: var(--wg-lh-xl); font-weight: var(--wg-w-semibold); letter-spacing: -0.01em; }
+      p { margin: 0; font-size: var(--wg-fs-base); line-height: var(--wg-lh-base); color: var(--wg-text-2); }
       button {
-        background: #19c2ff;
-        color: white;
-        border: none;
-        padding: 12px 30px;
-        border-radius: 25px;
-        font-size: 16px;
+        margin-top: 24px;
+        width: 100%;
+        height: 40px;
+        border: 0;
+        border-radius: var(--wg-r-md);
+        background: var(--wg-primary);
+        color: var(--wg-on-primary);
+        font: inherit;
+        font-size: var(--wg-fs-md);
+        font-weight: var(--wg-w-medium);
         cursor: pointer;
-        transition: all 0.3s;
+        transition: filter var(--wg-dur-1) var(--wg-ease);
       }
-      button:hover {
-        background: #0073dc;
-        transform: translateY(-2px);
-      }
-      button:disabled {
-        background: #cccccc;
-        cursor: not-allowed;
-        transform: none;
-      }
-      .success {
-        color: #4caf50;
-      }
-      .error {
-        color: #f44336;
-      }
-      .mic-icon {
-        font-size: 48px;
-        margin-bottom: 20px;
-        animation: pulse 2s infinite;
-      }
-      @keyframes pulse {
-        0% {
-          transform: scale(1);
-        }
-        50% {
-          transform: scale(1.1);
-        }
-        100% {
-          transform: scale(1);
-        }
-      }
+      button:hover { filter: brightness(1.06); }
+      button:focus-visible { outline: 2px solid var(--wg-primary-2); outline-offset: 2px; }
+      button:disabled { background: var(--wg-surface-3); color: var(--wg-text-3); cursor: default; filter: none; }
+      #status { margin-top: 14px; min-height: var(--wg-lh-base); font-size: var(--wg-fs-sm); color: var(--wg-text-3); }
+      #status.success { color: var(--wg-ok); }
+      #status.error { color: var(--wg-err); }
     </style>
   </head>
   <body>
-    <div class="container">
-      <div class="mic-icon">🎤</div>
-      <h1 id="title">Enable Voice Input</h1>
-      <p id="description">WebGenie needs microphone access to convert your speech to text.</p>
-      <button id="requestPermission">Grant Microphone Permission</button>
-      <p id="status"></p>
-    </div>
+    <main>
+      <div class="mark" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="9" y="3" width="6" height="11" rx="3" />
+          <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+        </svg>
+      </div>
+      <h1 id="title">Enable voice input</h1>
+      <p id="description">WebGenie needs microphone access to turn your speech into text.</p>
+      <button id="requestPermission">Allow microphone</button>
+      <p id="status" role="status"></p>
+    </main>
     <script src="permission.js"></script>
   </body>
 </html>

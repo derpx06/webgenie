@@ -4,7 +4,7 @@ import { type HumanMessage, SystemMessage } from '@langchain/core/messages';
 import type { AgentContext } from '@src/background/agent/types';
 import { createLogger } from '@src/background/log';
 import { navigatorSystemPromptTemplate } from './templates/navigator';
-import { type AskLevel, askRules } from './templates/common';
+import { type AnswerDetail, type AskLevel, answerRules, askRules } from './templates/common';
 
 const logger = createLogger('agent/prompts/navigator');
 
@@ -29,6 +29,7 @@ export class NavigatorPrompt extends BasePrompt {
     tools: ReadonlySet<string>,
     askLevel: AskLevel = 'balanced',
     research = false,
+    style: { answerDetail?: AnswerDetail } = {},
   ) {
     super();
 
@@ -39,6 +40,7 @@ export class NavigatorPrompt extends BasePrompt {
         .replace('{{ask_choose}}', askRules[askLevel].choose)
         .replace('{{ask_settle}}', askRules[askLevel].settle)
         .replace('{{ask_never}}', askRules[askLevel].never)
+        .replace('{{answer_style}}', answerRules[research ? 'brief' : (style.answerDetail ?? 'detailed')])
         .trim(),
       tools,
     );

@@ -23,7 +23,7 @@ import BrowserContext from './browser/context';
 import { ChromeBrowserAdapter } from './adapters/ChromeBrowserAdapter';
 import { IndexedDBStorageProvider } from './adapters/IndexedDBStorageProvider';
 import { Executor } from './agent/executor';
-import { clearAll as clearAllMemory } from './agent/memory';
+import { clearAll as clearAllMemory, PersonalMemory } from './agent/memory';
 import { TaskCheckpointStore, isCheckpointResumable, type TaskCheckpoint } from './agent/contracts';
 import {
   DEFAULT_RUN_BUDGET_TOKENS,
@@ -335,6 +335,13 @@ function runEvent(taskId: string, state: ExecutionState, details: string) {
   return { actor: Actors.SYSTEM, state, data: { taskId, step: 0, maxSteps: 0, details }, timestamp: Date.now(), type: EventType.EXECUTION };
 }
 
+/** A run's last event: to the panel, and to the tab orchestrator, which finishes the run's tabs as Settings say. */
+function endRun(runId: string, state: ExecutionState, details: string): void {
+  const event = runEvent(runId, state, details);
+  currentPort?.postMessage(event);
+  void tabOrchestrator.onAgentEvent(event as AgentEvent).catch(() => {});
+}
+
 function showNextQuestion(): void {
   if (askingPart) return;
   const next = askQueue.shift();
@@ -483,14 +490,14 @@ async function splitTask(task: string, runId: string, tabId: number, explicit: b
   if (!signal.aborted) await driveRun(orchestrator, async () => (outcome = await orchestrator.run(dag)));
   const result = outcome as RunOutcome | null;
   if (!result || result.status === 'stopped' || signal.aborted) {
-    currentPort?.postMessage(runEvent(runId, ExecutionState.TASK_CANCEL, t('exec_task_cancel')));
+    endRun(runId, ExecutionState.TASK_CANCEL, t('exec_task_cancel'));
     return true;
   }
   if (result.needsSingleAgent) {
     currentPort?.postMessage({ type: 'swarm_note', runId, note: t('swarm_checkingWithOne') });
     return false;
   }
-  currentPort?.postMessage(runEvent(runId, ExecutionState.TASK_OK, result.answer));
+  endRun(runId, ExecutionState.TASK_OK, result.answer);
   return true;
 }
 
@@ -544,7 +551,7 @@ async function research(task: string, runId: string, tabId: number, questions: s
   if (!signal.aborted) await driveRun(orchestrator, async () => (outcome = await orchestrator.run(dag)));
   const result = outcome as RunOutcome | null;
   if (!result || result.status === 'stopped' || signal.aborted) {
-    currentPort?.postMessage(runEvent(runId, ExecutionState.TASK_CANCEL, t('exec_task_cancel')));
+    endRun(runId, ExecutionState.TASK_CANCEL, t('exec_task_cancel'));
     return;
   }
   // A question is unanswered only when its worker found nothing: one that ran out of steps after saving facts was answered.
@@ -553,7 +560,7 @@ async function research(task: string, runId: string, tabId: number, questions: s
   const facts = (result.facts ?? []).map(parseFact).filter((fact): fact is SourcedFact => fact !== null);
   const answers = dag.nodes.filter(node => result.nodes[node.id]?.answer).map(node => ({ question: node.goal, answer: result.nodes[node.id].answer ?? '' }));
   if (facts.length === 0) {
-    currentPort?.postMessage(runEvent(runId, ExecutionState.TASK_FAIL, t('research_noSources')));
+    endRun(runId, ExecutionState.TASK_FAIL, t('research_noSources'));
     return;
   }
   const sources = [...new Set(facts.map(fact => fact.url))];
@@ -565,14 +572,14 @@ async function research(task: string, runId: string, tabId: number, questions: s
     report = facts.map(fact => `- ${fact.text} [${sources.indexOf(fact.url) + 1}]`).join('\n');
   }
   if (signal.aborted) {
-    currentPort?.postMessage(runEvent(runId, ExecutionState.TASK_CANCEL, t('exec_task_cancel')));
+    endRun(runId, ExecutionState.TASK_CANCEL, t('exec_task_cancel'));
     return;
   }
   // A report built from some of the questions says which ones it could not answer.
   if (unanswered.length > 0) report = `${report.trim()}\n\n${t('research_unanswered')}\n${unanswered.map(q => `- ${q}`).join('\n')}`;
   const checked = checkCitations(report, sources);
   record({ level: 'info', kind: 'span', component: 'Research', msg: 'report', data: { runId, questions: dag.nodes.length, facts: facts.length, sources: sources.length, cited: checked.cited.length, removedCitations: checked.removed } });
-  currentPort?.postMessage(runEvent(runId, ExecutionState.TASK_OK, checked.report));
+  endRun(runId, ExecutionState.TASK_OK, checked.report);
 }
 
 /** A new task as one agent in the user's tab: the ordinary path, and the fallback whenever a split does not happen. */
@@ -638,6 +645,20 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (!sender.url?.startsWith(chrome.runtime.getURL(''))) return false;
     clearAllMemory()
       .then(removed => sendResponse({ ok: true, removed }))
+      .catch(error => sendResponse({ ok: false, error: error instanceof Error ? error.message : String(error) }));
+    return true;
+  }
+
+  // Personal memory in the options page: add a fact the user typed (secrets still refused), delete one, or all.
+  if (message?.type === 'personal_memory') {
+    if (!sender.url?.startsWith(chrome.runtime.getURL(''))) return false;
+    (async () => {
+      if (message.action === 'add') return { ok: true, refused: await PersonalMemory.addFromSettings(String(message.text ?? '')) };
+      if (message.action === 'remove') await PersonalMemory.remove(String(message.id));
+      if (message.action === 'clear') await PersonalMemory.clear();
+      return { ok: true };
+    })()
+      .then(sendResponse)
       .catch(error => sendResponse({ ok: false, error: error instanceof Error ? error.message : String(error) }));
     return true;
   }
@@ -1304,7 +1325,8 @@ async function setupExecutor(taskId: string, task: string, browserContext: Brows
     fallbackLLM,
     fallbackToolMode: fallbackLLM ? toolModeOf(fallbackModel) : undefined,
     agentOptions: {
-      maxSteps: tune?.maxSteps ?? generalSettings.maxSteps,
+      // Exhaustive gets the Long allowance unless the user set a longer one.
+      maxSteps: tune?.maxSteps ?? (generalSettings.thoroughness === 'exhaustive' ? Math.max(100, generalSettings.maxSteps) : generalSettings.maxSteps),
       maxFailures: generalSettings.maxFailures,
       maxActionsPerStep: generalSettings.maxActionsPerStep,
       // Screenshots go only to models that read images, and only on steps that need one (prompts/base.ts).
@@ -1315,6 +1337,10 @@ async function setupExecutor(taskId: string, task: string, browserContext: Brows
       planningInterval: generalSettings.planningInterval,
       enableBrowserDataTools: generalSettings.enableBrowserDataTools,
       askLevel: generalSettings.askLevel ?? 'balanced',
+      answerDetail: generalSettings.answerDetail ?? 'detailed',
+      thoroughness: generalSettings.thoroughness ?? 'thorough',
+      // Only an ordinary task learns about the user: a worker's brief carries text other workers read off pages.
+      personalMemory: !tune && (generalSettings.personalMemory ?? true),
       enableAdvancedTools: generalSettings.enableAdvancedTools,
       acceptEvidencedDone: generalSettings.acceptEvidencedDone,
       logDOMSnapshot: advancedSettings.enableDeveloperOptions && advancedSettings.logDOMSnapshot,

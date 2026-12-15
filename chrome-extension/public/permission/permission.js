@@ -1,3 +1,6 @@
+// Follow the system light/dark setting, like the panel's default.
+document.documentElement.dataset.scheme = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+
 document.addEventListener('DOMContentLoaded', () => {
   // Set up i18n text content
   document.getElementById('title').textContent = chrome.i18n.getMessage('permissions_microphone_title');
@@ -42,7 +45,7 @@ document.addEventListener('DOMContentLoaded', () => {
         errorMessage += error.message;
       }
 
-      statusText.textContent = '❌ ' + errorMessage;
+      statusText.textContent = errorMessage;
       statusText.className = 'error';
     }
   });

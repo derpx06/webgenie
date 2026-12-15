@@ -75,7 +75,8 @@ export class NavigationHandler extends BaseHandler {
 
     // A search service the user added a key for, or Chrome's own search with their default engine, when they chose one.
     // Any failure falls back to the engines below, so search keeps working with no key at all.
-    const viaChoice = await this.searchByChoice(input.query);
+    // An engine the model asked for by name is that engine; the user's choice applies when it names none.
+    const viaChoice = input.engine ? null : await this.searchByChoice(input.query);
     if (viaChoice) return viaChoice;
 
     const q = encodeURIComponent(input.query);
@@ -146,7 +147,7 @@ export class NavigationHandler extends BaseHandler {
         }
         const msg = `Searched ${label} for: ${query} (${results.length} results)`;
         this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_OK, msg);
-        return new ActionResult({ extractedContent: wrapUntrustedContent(renderResults(label, query, results)), includeInMemory: true });
+        return new ActionResult({ extractedContent: wrapUntrustedContent(renderResults(label, query, results)), includeInMemory: true, executed: true, executionStatus: 'executed', validated: 'passed' });
       } catch (error) {
         // The key is wrong, the quota is spent or the service is down: the built-in engines still search.
         this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_START, `${label} could not search (${error instanceof Error ? error.message : String(error)}); using the built-in search`);
@@ -157,12 +158,24 @@ export class NavigationHandler extends BaseHandler {
       const tabId = this.context.browserContext.getCurrentTabId();
       const search = (globalThis as { chrome?: { search?: { query?: (info: { text: string; tabId?: number }) => Promise<void> } } }).chrome?.search;
       // Without the permission (the user never granted it) or a tab, the built-in engines search instead.
-      if (!search?.query || tabId === null) return null;
+      // A bot check from it is remembered like any engine's, so the next searches go straight to the fallback.
+      if (!search?.query || tabId === null || (blockedEngines.get('browser') ?? 0) > Date.now()) return null;
       try {
+        const before = await this.context.browserContext.getCurrentPage().then(page => page.url(), () => '');
         await search.query({ text: query, tabId });
+        // The search is a navigation Chrome starts on its own: wait until the tab has left the page it was on.
+        let moved = false;
+        for (let waited = 0; waited < 8000 && !moved; waited += 250) {
+          await new Promise(resolve => setTimeout(resolve, 250));
+          moved = (await this.context.browserContext.getCurrentPage().then(page => page.url(), () => before)) !== before;
+        }
+        if (!moved) return null;
         await this.context.browserContext.waitForPageAndFramesLoad();
         const state = await this.context.browserContext.getState().catch(() => null);
-        if (state && challengeOnPage(state)) return null;
+        if (!state || challengeOnPage(state)) {
+          blockedEngines.set('browser', Date.now() + ENGINE_BLOCK_MS);
+          return null;
+        }
         const msg = `Web search opened for: ${query} (your browser's default search engine)`;
         this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_OK, msg);
         return new ActionResult({ extractedContent: msg, includeInMemory: true });

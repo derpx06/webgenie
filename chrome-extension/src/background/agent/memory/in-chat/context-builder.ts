@@ -51,7 +51,7 @@ function isComplete(turn: ToolTurn): boolean {
 function readTranscript(entries: TranscriptEntry[]): TranscriptItem[] {
   const items: TranscriptItem[] = [];
   for (const { message, type } of entries) {
-    if (type === 'task' || type === 'human_answer') {
+    if (type === 'task' || type === 'human_answer' || type === 'system_note') {
       items.push({ kind: 'user', message });
     } else if (type === 'turn_ai' && message instanceof AIMessage) {
       items.push({ kind: 'turn', ai: message, results: [] });

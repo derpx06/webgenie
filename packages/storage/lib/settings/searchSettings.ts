@@ -3,8 +3,9 @@ import { createStorage } from '../base/base';
 import type { BaseStorage } from '../base/types';
 
 /**
- * Where search_web searches. `built-in` opens search engines in the agent's tab, moving past a bot check to the next
- * engine (the default: no key, no extra permission). `browser` asks Chrome to search with the user's own default engine.
+ * Where search_web searches. `browser` (the default) asks Chrome to search with the user's own default engine, as they
+ * would themselves. `built-in` opens search engines in the agent's tab, DuckDuckGo first, moving past a bot check to the
+ * next; it is also the fallback whenever the user's engine shows a bot check or cannot search.
  * The rest are search services the user has a key for; they return results as data (no results page, no captcha), and
  * the query goes to that company. Any failure of a service falls back to `built-in`.
  */
@@ -16,7 +17,7 @@ export interface SearchSettingsConfig {
 }
 
 export const DEFAULT_SEARCH_SETTINGS: SearchSettingsConfig = {
-  provider: 'built-in',
+  provider: 'browser',
   keys: { brave: '', tavily: '', exa: '' },
 };
 

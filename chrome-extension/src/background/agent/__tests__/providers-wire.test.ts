@@ -4,7 +4,8 @@ vi.mock('webextension-polyfill', () => ({}));
 vi.mock('@extension/i18n', () => ({ t: (key: string) => key }));
 
 import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
-import { HumanMessage } from '@langchain/core/messages';
+import { AIMessage, HumanMessage, SystemMessage, ToolMessage } from '@langchain/core/messages';
+import { markCachePrefix, readUsage } from '../agents/base';
 import { getLlmCapabilities, ProviderTypeEnum } from '@extension/storage';
 import { createRequire } from 'node:module';
 import type { createChatModel as CreateChatModel } from '../helper';
@@ -21,7 +22,8 @@ beforeAll(async () => {
   await import(fromGroq.resolve('groq-sdk/shims/web'));
   await import(fromCerebras.resolve('@cerebras/cerebras_cloud_sdk/shims/web'));
   ({ createChatModel } = await import('../helper'));
-});
+  // Loading every provider SDK (the AWS one inlined) takes past the 10 s hook default when the whole suite runs at once.
+}, 60_000);
 
 /**
  * The providers with their own wire format (not the OpenAI one covered in providers.test.ts, plus Bedrock's signed Converse API): each must call its own
@@ -185,5 +187,100 @@ describe('Claude 5 and later get only the request fields they accept', () => {
     expect(inference).not.toHaveProperty('topP');
     expect(body.additionalModelRequestFields).toEqual({ output_config: { effort: 'high' } });
     expect(body.toolConfig as Record<string, unknown>).not.toHaveProperty('toolChoice');
+  });
+});
+
+describe('cache markers reach each provider where its prefix ends, never on the page message', () => {
+  const originalWire = wire;
+  afterEach(() => {
+    wire = originalWire;
+  });
+
+  const conversation = () => [
+    new SystemMessage('system prompt'),
+    new HumanMessage('the task'),
+    new AIMessage({ content: '', tool_calls: [{ id: 'c0', name: 'click_element', args: { index: 1 }, type: 'tool_call' }] }),
+    new ToolMessage({ content: 'Clicked', tool_call_id: 'c0' }),
+    new HumanMessage('the page, different on every call'),
+  ];
+
+  const send = async (type: ProviderTypeEnum, model: string, reply: unknown, config: Record<string, unknown> = {}) => {
+    const sent: Record<string, unknown>[] = [];
+    wire = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const raw = input instanceof Request ? await input.clone().text() : String(init?.body ?? '{}');
+      sent.push(JSON.parse(raw));
+      return new Response(JSON.stringify(reply), { status: 200, headers: { 'content-type': 'application/json' } });
+    }) as typeof fetch;
+    const chat = createChatModel({ apiKey: 'test-key', type, name: type, ...config }, { provider: type, modelName: model }) as unknown as {
+      bindTools: (t: unknown[]) => { invoke: (m: unknown[]) => Promise<AIMessage> };
+    };
+    const kind = getLlmCapabilities(type, model).promptCache;
+    const message = await chat.bindTools([tool]).invoke(markCachePrefix(conversation(), kind));
+    return { body: sent[sent.length - 1], message };
+  };
+  const json = (value: unknown) => JSON.stringify(value);
+
+  it('Anthropic: cache_control on the system prompt and the task, none on the page and none at the top level', async () => {
+    const reply = { ...anthropic, usage: { input_tokens: 300, output_tokens: 2, cache_read_input_tokens: 9000, cache_creation_input_tokens: 700 } };
+    const { body, message } = await send(ProviderTypeEnum.Anthropic, 'claude-sonnet-4-5', reply);
+    expect(body).not.toHaveProperty('cache_control');
+    expect(json(body.system)).toContain('"cache_control":{"type":"ephemeral"}');
+    const turns = body.messages as Array<{ content: unknown }>;
+    expect(json(turns[0].content)).toContain('cache_control');
+    expect(json(turns[turns.length - 1].content)).not.toContain('cache_control');
+    // Input counts the cached part too, as on every other provider.
+    expect(readUsage(message)).toMatchObject({ inputTokens: 10_000, cacheReadTokens: 9000 });
+  });
+
+  it('Bedrock (Claude): a cachePoint after the system prompt and the task, none on the page', async () => {
+    const reply = { ...bedrock, usage: { inputTokens: 300, outputTokens: 2, totalTokens: 302, cacheReadInputTokens: 9000, cacheWriteInputTokens: 700 } };
+    const { body, message } = await send(ProviderTypeEnum.Bedrock, 'global.anthropic.claude-sonnet-5-5', reply, { region: 'us-east-1', bedrockSecretKey: 's' });
+    expect(json(body.system)).toContain('"cachePoint":{"type":"default"}');
+    const turns = body.messages as Array<{ content: unknown }>;
+    expect(json(turns[0].content)).toContain('cachePoint');
+    expect(json(turns[turns.length - 1].content)).not.toContain('cachePoint');
+    expect(readUsage(message)).toMatchObject({ inputTokens: 10_000, cacheReadTokens: 9000 });
+  });
+
+  it('providers that cache on the prefix alone get no marker', async () => {
+    const { body } = await send(ProviderTypeEnum.Gemini, 'gemini-2.5-flash', google);
+    expect(json(body)).not.toMatch(/cache_control|cachePoint/);
+  });
+});
+
+describe('Gemini API accepts only user and model roles', () => {
+  it('sends a tool result as role user, never function', async () => {
+    let sent = '';
+    const originalWire = wire;
+    wire = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      sent = String(init?.body ?? '');
+      return new Response(JSON.stringify(google), { status: 200, headers: { 'content-type': 'application/json' } });
+    }) as typeof fetch;
+    try {
+      const model = createChatModel({ apiKey: 'test-key', type: ProviderTypeEnum.Gemini, name: 'g' }, { provider: ProviderTypeEnum.Gemini, modelName: 'gemini-3.5-flash-lite' }) as BaseChatModel;
+      await (model as unknown as { bindTools: (t: unknown[]) => { invoke: (m: unknown[]) => Promise<unknown> } })
+        .bindTools([tool])
+        .invoke([
+          new HumanMessage('click the button'),
+          new AIMessage({ content: '', tool_calls: [{ id: 'c1', name: 'click_element', args: { index: 3 } }] }),
+          new ToolMessage({ content: 'clicked', tool_call_id: 'c1', name: 'click_element' }),
+        ]);
+    } finally {
+      wire = originalWire;
+    }
+    expect(sent).toContain('functionResponse');
+    expect(sent).not.toContain('"role":"function"');
+  });
+});
+
+describe('cached tokens are read the same way for every provider', () => {
+  const reply = (usage: Record<string, unknown>, raw: Record<string, unknown> = {}) =>
+    new AIMessage({ content: '', usage_metadata: usage as never, response_metadata: { usage: raw } });
+
+  it('takes DeepSeek, Groq and xAI cache hits from the raw usage when LangChain did not map them', () => {
+    expect(readUsage(reply({ input_tokens: 1000, output_tokens: 5 }, { prompt_cache_hit_tokens: 800 }))?.cacheReadTokens).toBe(800);
+    expect(readUsage(reply({ input_tokens: 1000, output_tokens: 5 }, { prompt_tokens_details: { cached_tokens: 640 } }))?.cacheReadTokens).toBe(640);
+    // OpenAI and Gemini already include the cached part in input and map it: left as they are.
+    expect(readUsage(reply({ input_tokens: 1000, output_tokens: 5, input_token_details: { cache_read: 600 } }))).toMatchObject({ inputTokens: 1000, cacheReadTokens: 600 });
   });
 });

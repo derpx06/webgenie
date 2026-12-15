@@ -365,13 +365,18 @@ function isInexact(item: PlannerRequirement): boolean {
   if (URL_EVIDENCE.test(evidence)) return false;
   if (SUPERLATIVE.test(item.requirement)) return !SORT_EVIDENCE.test(evidence);
   const bounds = [...numbersIn(item.requirement)];
-  if (bounds.length === 0 || !RANGE.test(item.requirement)) return false;
+  if (bounds.length === 0) return false;
   const named = numbersIn(evidence);
-  return !bounds.every(bound => named.has(bound));
+  if (RANGE.test(item.requirement)) return !bounds.every(bound => named.has(bound));
+  // A ZIP code, a year or a price the task names is applied only where the evidence carries it: "zip 75228" evidenced
+  // by "Dallas, Texas entered in city and state controls" searched a city instead (live Online-Mind2Web). Numbers under
+  // three digits ("3 nights", "2 adults") are left alone: their evidence is often a date or a word.
+  const exact = [...numbersIn(item.requirement.replace(/\([^)]*\)/g, ' '))].filter(number => number.replace(/\D/g, '').length >= 3);
+  return exact.some(number => !named.has(number));
 }
 
 /** One thing wrong with an applied requirement's evidence, in the order `requirementProblem` reports them. */
-export type RequirementProblem = 'stale' | 'search-only' | 'inexact' | 'unevidenced';
+export type RequirementProblem = 'stale' | 'search-only' | 'inexact' | 'unevidenced' | 'unquoted';
 
 /**
  * A requirement that is reading or working something out, not a constraint the page applies: nothing on the page shows
@@ -381,11 +386,32 @@ export type RequirementProblem = 'stale' | 'search-only' | 'inexact' | 'uneviden
 const READ_OR_DERIVE = /^(list|find|count|tell|compare|note|get|read|record|calculate|compute|work out|identify|report|name|give|determine|check|collect|gather|extract|look up|sum|total|add up|rank|pick|choose|decide|answer)\b/i;
 
 /** What one applied requirement is a problem for, on a page already read; null when it is not. */
+/**
+ * Evidence that reports the agent narrowing the results itself, with nothing quoted from the page: "Filtered Tuesday
+ * classes (Tu and Tu, Th) from matching results" stood for a day filter the site offered and nobody set (live
+ * Online-Mind2Web, a course search). A description of a control ("the Blue swatch is selected") is not this.
+ */
+const SELF_FILTERED =
+  /\b(?:filtered|sorted|picked|narrowed|checked|scanned|went through|selected)\b[^.]{0,80}\b(?:from|among|in|out of)\s+(?:the\s+)?(?:matching\s+|search\s+|listed\s+|returned\s+)?(?:results|list|listings|entries|courses|items)\b|\bmanually\b|\bby (?:reading|reviewing|scanning|checking)\b/i;
+
+/**
+ * Evidence that opens by reporting the agent's own act ("Verified Tuesday schedules from course details", live, the
+ * same task on the next run) says what was done, not what the page shows. Page text that starts this way is quoted.
+ */
+const AGENT_REPORT =
+  /^\s*(?:i\s+|we\s+)?(?:have\s+)?(?:verified|confirmed|checked|filtered|reviewed|scanned|inspected|examined|identified|looked|went|narrowed|picked|matched|compared|determined|ensured|observed|noted|found|made sure)\b/i;
+
+function isSelfFiltered(item: PlannerRequirement): boolean {
+  if (item.status !== 'applied' || !item.evidence || READ_OR_DERIVE.test(item.requirement.trim())) return false;
+  return evidenceValues(item.evidence).length === 0 && (SELF_FILTERED.test(item.evidence) || AGENT_REPORT.test(item.evidence));
+}
+
 function problemOn(page: string | null, item: PlannerRequirement): RequirementProblem | null {
   if (item.status === 'applied' && !item.evidence?.trim()) return READ_OR_DERIVE.test(item.requirement.trim()) ? null : 'unevidenced';
   if (page !== null && isStale(page, item)) return 'stale';
   if (isSearchOnly(item)) return 'search-only';
   if (isInexact(item)) return 'inexact';
+  if (isSelfFiltered(item)) return 'unquoted';
   // Gate 1's `unconfirmed` goes here, last: a requirement with any of the problems above reports that one instead.
   return null;
 }
@@ -564,4 +590,69 @@ export function successContradictedByPage(context: AgentContext, answer: string)
   const state = context.promptState;
   if (!state || state.unreadable) return null;
   return FAILURE_RESULT.exec(visibleText(state))?.[0] ?? null;
+}
+
+
+const MONEY = /(?:[$€£¥₹]|\b(?:usd|eur|gbp|inr)\s?)\s?(\d[\d,]*(?:\.\d+)?)/gi;
+const money = (text: string): number[] => [...text.matchAll(MONEY)].map(match => Number(match[1].replace(/,/g, ''))).filter(Number.isFinite);
+
+/**
+ * The price bounds a task states: "between $15 and $20", "$15-$20", "under $50", "at least $30". Null when it states
+ * none; a bound that is missing is infinite.
+ */
+function priceBounds(task: string): { min: number; max: number } | null {
+  const range = /(?:between\s+)?(?:[$€£¥₹]|\b(?:usd|eur|gbp|inr)\s?)\s?(\d[\d,]*(?:\.\d+)?)\s*(?:and|to|-|–|—)\s*(?:[$€£¥₹]\s?)?(\d[\d,]*(?:\.\d+)?)/i.exec(task);
+  if (range) {
+    const [a, b] = [Number(range[1].replace(/,/g, '')), Number(range[2].replace(/,/g, ''))];
+    return { min: Math.min(a, b), max: Math.max(a, b) };
+  }
+  const below = /\b(?:under|below|less than|up to|at most|no more than|max(?:imum)?(?: of)?)\s+(?:[$€£¥₹]|\b(?:usd|eur|gbp|inr)\s?)\s?(\d[\d,]*(?:\.\d+)?)/i.exec(task);
+  if (below) return { min: -Infinity, max: Number(below[1].replace(/,/g, '')) };
+  const above = /\b(?:over|above|more than|at least|from|min(?:imum)?(?: of)?)\s+(?:[$€£¥₹]|\b(?:usd|eur|gbp|inr)\s?)\s?(\d[\d,]*(?:\.\d+)?)/i.exec(task);
+  if (above) return { min: Number(above[1].replace(/,/g, '')), max: Infinity };
+  return null;
+}
+
+/**
+ * Whether every price the answer names lies outside the price range the task states: an answer that picked a $9.99
+ * wine for "$15 to $20" and added it to the cart (live Online-Mind2Web). An answer with no price, or with one price
+ * inside the range, is left alone: other amounts (shipping, a total for several bottles) are not the item's.
+ */
+export function pricesOutsideTaskRange(task: string, answer: string): boolean {
+  const bounds = priceBounds(task);
+  const prices = money(answer);
+  if (!bounds || prices.length === 0) return false;
+  return prices.every(price => price < bounds.min || price > bounds.max);
+}
+
+/** A page that refuses the browser, not one that has nothing to show. */
+const BLOCKED_PAGE = /\b(403 forbidden|error 403|access denied|you (?:do ?n[o']?t|don't) have permission to access|request (?:was )?blocked|verify you are (?:a )?human|are you a robot|unusual traffic from your|enable javascript and cookies to continue|pardon our interruption)\b/i;
+/** An answer that says so, in its own words. */
+const SAYS_BLOCKED = /\b(block(?:ed)?|forbidden|denied|403|captcha|robot|refus(?:ed|es)|not (?:allow|accessible)|inaccessible|unable to (?:access|reach|open)|could ?n[o']?t (?:access|reach|open))\b/i;
+
+/** Whether the page the task ends on is a block page and the answer does not say the site blocked it. */
+export function endsOnBlockedPage(context: AgentContext, answer: string): boolean {
+  const state = context.promptState;
+  if (!state || state.unreadable || SAYS_BLOCKED.test(answer)) return false;
+  return BLOCKED_PAGE.test(visibleText(state));
+}
+
+/** The name of a control that only opens a panel of choices: nothing is applied by pressing it. */
+const PANEL_OPENER = /^\W*(?:show |open |all |more |advanced |hide )?(?:filters?(?: results)?|sort(?: by| results)?|refine(?: results| search)?|advanced(?: search| filters?)?|options|narrow(?: results| by)?)\W*$/i;
+
+/**
+ * Whether the last thing the agent did was open a filter, sort or refine panel: the task ends with the choices
+ * inside it never made (live Online-Mind2Web: "Filter Results" opened, size 4 never ticked, task finished).
+ */
+export function endsOnOpenedPanel(context: AgentContext): boolean {
+  const act = context.lastAct;
+  return !!act && act.name === 'click_element' && PANEL_OPENER.test(act.label.replace(/\s+/g, ' ').trim());
+}
+
+/**
+ * Whether the last thing the agent did was pick a value in a dropdown: the page has not been asked to use it yet (a
+ * "50 miles" radius chosen, the Search button never pressed; live Online-Mind2Web, a vet search).
+ */
+export function endsOnUnsubmittedChoice(context: AgentContext): boolean {
+  return context.lastAct?.name === 'select_dropdown_option';
 }

@@ -356,3 +356,6 @@ export function wrapAttachments(rawAttachmentsInner: string, filterFirst = true,
   const innerContent = trusted ? filteredAttachments : wrapUntrustedContent(filteredAttachments, false);
   return `${ATTACHED_FILES_TAG_START}\n${innerContent}\n${ATTACHED_FILES_TAG_END}`;
 }
+
+/** Ends the note on an action the agent took itself, so its own words are not read as the page's response (C7, C13). */
+export const OWN_ACTION_NOTE = "; the page's response is in the browser state, not in this note.";

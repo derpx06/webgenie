@@ -3,7 +3,7 @@ import * as schemaModule from '../../actions/schemas';
 import { forTools } from '../base';
 import { NavigatorPrompt } from '../navigator';
 import { PlannerPrompt } from '../planner';
-import { askRules } from '../templates/common';
+import { answerRules, askRules, exploreRules } from '../templates/common';
 import { plannerSystemPromptTemplate } from '../templates/planner';
 
 const allTools = new Set(
@@ -47,7 +47,11 @@ describe('prompts for the registered tools', () => {
     }
     for (const prompt of prompts(without('view_screenshot'))) expect(prompt).not.toContain('view_screenshot');
     expect(prompts(without('view_screenshot'))[0]).toBe(
-      plannerSystemPromptTemplate.replace('{{ask_planner}}', askRules.balanced.planner).replace(/ \[\[without search_web\]\][^.]*\./, ''),
+      plannerSystemPromptTemplate
+        .replace('{{ask_planner}}', askRules.balanced.planner)
+        .replace('{{answer_style}}', answerRules.detailed)
+        .replace('{{explore_rules}}', exploreRules.thorough)
+        .replace(/ \[\[without search_web\]\][^.]*\./, ''),
     );
   });
 

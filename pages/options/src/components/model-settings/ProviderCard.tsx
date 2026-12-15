@@ -1,3 +1,4 @@
+import { t } from '@extension/i18n';
 import React, { useState } from 'react';
 import { FiEyeOff, FiEye, FiX, FiChevronDown, FiChevronUp } from 'react-icons/fi';
 import { ProviderTypeEnum, type ProviderConfig, llmProviderModelNames } from '@extension/storage';
@@ -15,6 +16,7 @@ interface ProviderCardProps {
   handleSave: (provider: string) => void;
   handleNameChange: (provider: string, name: string) => void;
   handleApiKeyChange: (provider: string, apiKey: string, baseUrl?: string) => void;
+  handleAzureApiVersionChange: (provider: string, version: string) => void;
   handleRegionChange: (provider: string, region: string) => void;
   handleSecretKeyChange: (provider: string, secretKey: string) => void;
   handleSessionTokenChange: (provider: string, sessionToken: string) => void;
@@ -23,6 +25,80 @@ interface ProviderCardProps {
   addModel: (provider: string, model: string) => void;
   handleModelsChange: (provider: string, value: string) => void;
 }
+
+/** Where each service hands out keys, for the link beside the key field. */
+const KEY_PAGES: Partial<Record<string, string>> = {
+  [ProviderTypeEnum.OpenAI]: 'https://platform.openai.com/api-keys',
+  [ProviderTypeEnum.Anthropic]: 'https://console.anthropic.com/settings/keys',
+  [ProviderTypeEnum.Gemini]: 'https://aistudio.google.com/apikey',
+  [ProviderTypeEnum.DeepSeek]: 'https://platform.deepseek.com/api_keys',
+  [ProviderTypeEnum.Grok]: 'https://console.x.ai',
+  [ProviderTypeEnum.Groq]: 'https://console.groq.com/keys',
+  [ProviderTypeEnum.Cerebras]: 'https://cloud.cerebras.ai',
+  [ProviderTypeEnum.OpenRouter]: 'https://openrouter.ai/keys',
+  [ProviderTypeEnum.Llama]: 'https://llama.developer.meta.com',
+};
+
+/** Services that need an endpoint, with an example of one. */
+const ENDPOINTS: Partial<Record<string, string>> = {
+  [ProviderTypeEnum.CustomOpenAI]: 'https://api.example.com/v1',
+  [ProviderTypeEnum.Ollama]: 'http://localhost:11434',
+  [ProviderTypeEnum.AzureOpenAI]: 'https://YOUR-RESOURCE.openai.azure.com',
+  [ProviderTypeEnum.OpenRouter]: 'https://openrouter.ai/api/v1',
+  [ProviderTypeEnum.VertexAI]: 'https://aiplatform.googleapis.com/v1/projects/YOUR_PROJECT_ID/locations/global',
+  [ProviderTypeEnum.Llama]: 'https://api.llama.com/compat/v1',
+};
+
+const Field = ({ label, hint, children }: { label: string; hint?: React.ReactNode; children: React.ReactNode }) => (
+  <label className="block">
+    <span
+      className="mb-1.5 flex items-baseline justify-between gap-3 text-[12px] font-medium"
+      style={{ color: 'var(--wg-text-3)' }}>
+      {label}
+      {hint && <span className="text-[12px] font-normal">{hint}</span>}
+    </span>
+    {children}
+  </label>
+);
+
+/** A secret field with a show/hide button. Module level, so typing does not remount it and drop focus. */
+const Secret = ({
+  id,
+  value,
+  visible,
+  onToggle,
+  onChange,
+  inputClass,
+  placeholder = '',
+}: {
+  id?: string;
+  value: string;
+  visible: boolean;
+  onToggle: () => void;
+  onChange: (v: string) => void;
+  inputClass: string;
+  placeholder?: string;
+}) => (
+  <span className="relative block">
+    <input
+      type={visible ? 'text' : 'password'}
+      id={id}
+      className={`${inputClass} pr-10 font-mono text-[12.5px]`}
+      placeholder={placeholder}
+      value={value}
+      onChange={e => onChange(e.target.value)}
+      autoComplete="off"
+      spellCheck={false}
+    />
+    <button
+      type="button"
+      aria-label={visible ? t('models_field_hide') : t('models_field_show')}
+      onClick={onToggle}
+      className="absolute right-2 top-1/2 flex size-7 -translate-y-1/2 items-center justify-center rounded opacity-50 hover:opacity-100">
+      {visible ? <FiEyeOff size={14} /> : <FiEye size={14} />}
+    </button>
+  </span>
+);
 
 export const ProviderCard: React.FC<ProviderCardProps> = ({
   providerId,
@@ -37,6 +113,7 @@ export const ProviderCard: React.FC<ProviderCardProps> = ({
   handleSave,
   handleNameChange,
   handleApiKeyChange,
+  handleAzureApiVersionChange,
   handleRegionChange,
   handleSecretKeyChange,
   handleSessionTokenChange,
@@ -47,10 +124,18 @@ export const ProviderCard: React.FC<ProviderCardProps> = ({
 }) => {
   const isDark = isDarkMode;
   const buttonProps = getButtonProps(providerId);
-  const [isExpanded, setIsExpanded] = useState(false);
+  const type = (providerConfig.type ?? providerId) as ProviderTypeEnum;
+  const input = `w-full rounded-lg border px-3 py-2.5 text-[13.5px] outline-none transition-colors focus:border-indigo-500/60 focus:ring-2 focus:ring-indigo-500/20 ${isDark ? 'border-white/10 bg-black/20 text-white placeholder:text-white/30' : 'border-slate-200 bg-white text-slate-900 placeholder:text-slate-400'}`;
+  const models =
+    type === ProviderTypeEnum.AzureOpenAI
+      ? providerConfig.azureDeploymentNames || []
+      : providerConfig.modelNames || llmProviderModelNames[providerId as keyof typeof llmProviderModelNames] || [];
+  // A service just added opens with its key field showing; saved ones stay folded.
+  const [isExpanded, setIsExpanded] = useState(!isInStorage);
 
   return (
-    <div className={`transition-all duration-300 ${isExpanded ? 'bg-white/[0.01]' : 'hover:bg-white/[0.005]'}`}>
+    <div
+      className={`rounded-xl border transition-colors duration-200 ${isExpanded ? 'md:col-span-2' : ''} ${isDark ? 'border-white/5 bg-black/20 hover:border-white/10' : 'border-slate-200 bg-slate-50 hover:border-slate-300'}`}>
       {/* Header section (always visible) */}
       <div
         role="button"
@@ -64,40 +149,40 @@ export const ProviderCard: React.FC<ProviderCardProps> = ({
             setIsExpanded(!isExpanded);
           }
         }}
-        className="flex cursor-pointer select-none items-center justify-between p-6"
-      >
-        <div className="flex items-center gap-3">
-          <div className={`rounded-full px-2 py-0.5 text-[11px] font-semibold tracking-tighter ${isInStorage
-            ? (isDark ? 'bg-emerald-500/10 text-emerald-400' : 'bg-emerald-100 text-emerald-700')
-            : (isDark ? 'bg-amber-500/10 text-amber-400' : 'bg-amber-100 text-amber-700')
-            }`}>
-            {isInStorage ? 'Live Node' : 'Draft'}
-          </div>
-          <h3 className={`font-sans text-sm font-bold tracking-normal ${isDark ? 'text-white' : 'text-slate-900'}`}>
+        className="flex cursor-pointer select-none items-center justify-between gap-3 px-4 py-3">
+        <div className="flex min-w-0 items-center gap-3">
+          {!isInStorage && (
+            <div
+              className={`shrink-0 rounded-full px-2 py-0.5 text-[11.5px] font-medium ${isDark ? 'bg-amber-500/10 text-amber-400' : 'bg-amber-100 text-amber-700'}`}>
+              {t('models_service_unsaved')}
+            </div>
+          )}
+          <h3
+            className={`truncate font-sans text-sm font-semibold tracking-normal ${isDark ? 'text-white' : 'text-slate-900'}`}>
             {providerConfig.name || providerId}
           </h3>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex shrink-0 items-center gap-1.5">
           <button
-            className={`flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-[11.5px] font-semibold transition-all duration-300 active:scale-95 disabled:opacity-30 ${buttonProps.variant === 'danger'
-              ? 'border border-red-500/20 bg-transparent text-red-400 hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-500'
-              : 'bg-violet-600 text-white shadow-md shadow-violet-600/20 hover:bg-violet-600/90'
-              }`}
+            className={`flex items-center justify-center gap-2 rounded-lg px-3 py-1.5 text-[12px] font-semibold transition-all duration-300 active:scale-95 disabled:opacity-30 ${
+              buttonProps.variant === 'danger'
+                ? 'bg-transparent text-red-400/80 hover:bg-red-500/10 hover:text-red-500'
+                : 'bg-indigo-500 text-slate-950 hover:bg-indigo-400'
+            }`}
             disabled={buttonProps.disabled}
             onClick={event => {
               event.stopPropagation();
               isInStorage && !isModified ? handleDelete(providerId) : handleSave(providerId);
-            }}
-          >
+            }}>
             {buttonProps.children}
           </button>
-          <button 
+          <button
             onClick={event => {
               event.stopPropagation();
               setIsExpanded(!isExpanded);
             }}
-            className={`flex size-8 items-center justify-center rounded-lg text-slate-400 transition-all hover:bg-white/5 hover:text-white`}
-          >
+            aria-label={isExpanded ? 'Collapse' : 'Expand'}
+            className={`flex size-8 items-center justify-center rounded-lg text-slate-400 transition-colors ${isDark ? 'hover:bg-white/5 hover:text-white' : 'hover:bg-slate-200 hover:text-slate-900'}`}>
             {isExpanded ? <FiChevronUp size={16} /> : <FiChevronDown size={16} />}
           </button>
         </div>
@@ -105,140 +190,127 @@ export const ProviderCard: React.FC<ProviderCardProps> = ({
 
       {/* Expanded content */}
       {isExpanded && (
-        <div className="animate-in fade-in slide-in-from-top-1 space-y-4 border-t border-white/5 px-6 pb-6 pt-2 duration-200">
-          {providerConfig.type === ProviderTypeEnum.CustomOpenAI && (
-            <div className="space-y-1.5">
-              <div className="text-[11px] font-semibold opacity-40">Identity</div>
+        <div className="grid grid-cols-1 gap-4 border-t p-4 md:grid-cols-2" style={{ borderColor: 'var(--wg-border)' }}>
+          {type === ProviderTypeEnum.CustomOpenAI && (
+            <Field label={t('models_field_name')}>
               <input
                 type="text"
                 id={`${providerId}-name`}
-                className={`w-full rounded-xl border px-4 py-3 text-xs font-bold outline-none transition-all focus:ring-1 focus:ring-indigo-500 ${isDark ? 'border-white/10 bg-white/5 text-white' : 'border-slate-200 bg-slate-50 text-slate-900'}`}
-                placeholder="Provider Label"
+                className={input}
+                placeholder="My server"
                 value={providerConfig.name || ''}
                 onChange={e => handleNameChange(providerId, e.target.value)}
               />
-            </div>
+            </Field>
           )}
 
-          <div className="space-y-1.5">
-            <div className="text-[11px] font-semibold opacity-40">
-              {providerConfig.type === ProviderTypeEnum.Bedrock ? 'Access Key ID' : 'Access Key'}
-            </div>
-            <div className="group relative">
-              <input
-                type={visibleApiKeys[providerId] ? 'text' : 'password'}
-                id={`${providerId}-api-key`}
-                className={`w-full rounded-xl border px-4 py-3 font-mono text-xs font-bold outline-none transition-all focus:ring-1 focus:ring-indigo-500 ${isDark ? 'border-white/10 bg-white/5 text-white' : 'border-slate-200 bg-slate-50 text-slate-900'}`}
-                placeholder="••••••••••••••••"
-                value={providerConfig.apiKey || ''}
-                onChange={e => handleApiKeyChange(providerId, e.target.value, providerConfig.baseUrl)}
-              />
-              <button
-                className="absolute right-3 top-1/2 -translate-y-1/2 opacity-30 transition-opacity hover:opacity-100"
-                onClick={() => toggleApiKeyVisibility(providerId)}
-              >
-                {visibleApiKeys[providerId] ? <FiEyeOff size={14} /> : <FiEye size={14} />}
-              </button>
-            </div>
-          </div>
+          <Field
+            label={type === ProviderTypeEnum.Bedrock ? t('models_field_accessKeyId') : t('models_field_apiKey')}
+            hint={
+              KEY_PAGES[type] ? (
+                <a
+                  href={KEY_PAGES[type]}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="underline-offset-2 hover:underline"
+                  style={{ color: 'var(--wg-primary-ink)' }}>
+                  {t('models_field_getKey')}
+                </a>
+              ) : undefined
+            }>
+            <Secret
+              inputClass={input}
+              id={`${providerId}-api-key`}
+              value={providerConfig.apiKey || ''}
+              visible={!!visibleApiKeys[providerId]}
+              onToggle={() => toggleApiKeyVisibility(providerId)}
+              onChange={v => handleApiKeyChange(providerId, v, providerConfig.baseUrl)}
+              placeholder={type === ProviderTypeEnum.Ollama ? t('models_field_keyOptional') : ''}
+            />
+          </Field>
 
-          {providerConfig.type === ProviderTypeEnum.Bedrock && (
-            <div className="space-y-1.5">
-              <div className="text-[11px] font-semibold opacity-40">AWS Region</div>
-              <input
-                type="text"
-                className={`w-full rounded-xl border px-4 py-3 font-mono text-xs font-bold outline-none transition-all focus:ring-1 focus:ring-indigo-500 ${isDark ? 'border-white/10 bg-white/5 text-white' : 'border-slate-200 bg-slate-50 text-slate-900'}`}
-                placeholder="us-east-1"
-                value={providerConfig.region || ''}
-                onChange={e => handleRegionChange(providerId, e.target.value)}
-              />
-            </div>
-          )}
-
-          {providerConfig.type === ProviderTypeEnum.Bedrock && (
-            <div className="space-y-1.5">
-              <div className="text-[11px] font-semibold opacity-40">Secret Access Key</div>
-              <div className="group relative">
-                <input
-                  type={visibleApiKeys[`${providerId}-secret`] ? 'text' : 'password'}
-                  className={`w-full rounded-xl border px-4 py-3 font-mono text-xs font-bold outline-none transition-all focus:ring-1 focus:ring-indigo-500 ${isDark ? 'border-white/10 bg-white/5 text-white' : 'border-slate-200 bg-slate-50 text-slate-900'}`}
-                  placeholder="••••••••••••••••"
+          {type === ProviderTypeEnum.Bedrock && (
+            <>
+              <Field label={t('models_field_secret')}>
+                <Secret
+                  inputClass={input}
                   value={providerConfig.bedrockSecretKey || ''}
-                  onChange={e => handleSecretKeyChange(providerId, e.target.value)}
+                  visible={!!visibleApiKeys[`${providerId}-secret`]}
+                  onToggle={() => toggleApiKeyVisibility(`${providerId}-secret`)}
+                  onChange={v => handleSecretKeyChange(providerId, v)}
                 />
-                <button
-                  className="absolute right-3 top-1/2 -translate-y-1/2 opacity-30 transition-opacity hover:opacity-100"
-                  onClick={() => toggleApiKeyVisibility(`${providerId}-secret`)}
-                >
-                  {visibleApiKeys[`${providerId}-secret`] ? <FiEyeOff size={14} /> : <FiEye size={14} />}
-                </button>
-              </div>
-            </div>
-          )}
-
-          {providerConfig.type === ProviderTypeEnum.Bedrock && (
-            <div className="space-y-1.5">
-              <div className="text-[11px] font-semibold opacity-40">Session Token (Optional)</div>
-              <div className="group relative">
-                <input
-                  type={visibleApiKeys[`${providerId}-session`] ? 'text' : 'password'}
-                  className={`w-full rounded-xl border px-4 py-3 font-mono text-xs font-bold outline-none transition-all focus:ring-1 focus:ring-indigo-500 ${isDark ? 'border-white/10 bg-white/5 text-white' : 'border-slate-200 bg-slate-50 text-slate-900'}`}
-                  placeholder="For temporary STS credentials only"
-                  value={providerConfig.bedrockSessionToken || ''}
-                  onChange={e => handleSessionTokenChange(providerId, e.target.value)}
-                />
-                <button
-                  className="absolute right-3 top-1/2 -translate-y-1/2 opacity-30 transition-opacity hover:opacity-100"
-                  onClick={() => toggleApiKeyVisibility(`${providerId}-session`)}
-                >
-                  {visibleApiKeys[`${providerId}-session`] ? <FiEyeOff size={14} /> : <FiEye size={14} />}
-                </button>
-              </div>
-              <div className="mt-1 text-[11.5px] text-slate-400 opacity-60">
-                For temporary STS credentials only.
-              </div>
-            </div>
-          )}
-
-          {(providerConfig.type === ProviderTypeEnum.CustomOpenAI ||
-            providerConfig.type === ProviderTypeEnum.Ollama ||
-            providerConfig.type === ProviderTypeEnum.AzureOpenAI ||
-            providerConfig.type === ProviderTypeEnum.OpenRouter ||
-            providerConfig.type === ProviderTypeEnum.Gemini ||
-            providerConfig.type === ProviderTypeEnum.VertexAI ||
-            providerConfig.type === ProviderTypeEnum.Llama) && (
-              <div className="space-y-1.5">
-                <div className="text-[11px] font-semibold opacity-40">Base Endpoint</div>
+              </Field>
+              <Field label={t('models_field_region')}>
                 <input
                   type="text"
-                  className={`w-full rounded-xl border px-4 py-3 font-mono text-xs font-bold outline-none transition-all focus:ring-1 focus:ring-indigo-500 ${isDark ? 'border-white/10 bg-white/5 text-white' : 'border-slate-200 bg-slate-50 text-slate-900'}`}
-                  placeholder={
-                    providerConfig.type === ProviderTypeEnum.Gemini || providerConfig.type === ProviderTypeEnum.VertexAI
-                      ? "https://us-central1-aiplatform.googleapis.com/v1/projects/YOUR_PROJECT_ID/locations/us-central1"
-                      : "https://api.example.com/v1"
-                  }
-                  value={providerConfig.baseUrl || ''}
-                  onChange={e => handleApiKeyChange(providerId, providerConfig.apiKey || '', e.target.value)}
+                  className={input}
+                  placeholder="us-east-1"
+                  value={providerConfig.region || ''}
+                  onChange={e => handleRegionChange(providerId, e.target.value)}
                 />
-              </div>
-            )}
+              </Field>
+              <Field label={t('models_field_session')}>
+                <Secret
+                  inputClass={input}
+                  value={providerConfig.bedrockSessionToken || ''}
+                  visible={!!visibleApiKeys[`${providerId}-session`]}
+                  onToggle={() => toggleApiKeyVisibility(`${providerId}-session`)}
+                  onChange={v => handleSessionTokenChange(providerId, v)}
+                />
+              </Field>
+            </>
+          )}
 
-          {providerConfig.type !== ProviderTypeEnum.AzureOpenAI && (
-            <div className="mt-6 space-y-3">
-              <div className="text-[11px] font-semibold opacity-40">Intelligence Matrix</div>
-              <div className={`flex min-h-[40px] flex-wrap gap-1.5 rounded-xl border p-4 ${isDark ? 'border-white/5 bg-black/20' : 'border-slate-100 bg-slate-50'}`}>
-                {(providerConfig.modelNames || llmProviderModelNames[providerId as keyof typeof llmProviderModelNames] || []).map(model => (
-                  <div key={model} className="group/tag flex items-center gap-1.5 rounded-lg border border-indigo-500/20 bg-indigo-500/10 px-2.5 py-1 text-[11.5px] font-semibold tracking-tight text-indigo-400">
+          {ENDPOINTS[type] !== undefined && (
+            <Field label={t('models_field_endpoint')}>
+              <input
+                type="text"
+                className={`${input} font-mono text-[12.5px]`}
+                placeholder={ENDPOINTS[type]}
+                value={providerConfig.baseUrl || ''}
+                onChange={e => handleApiKeyChange(providerId, providerConfig.apiKey || '', e.target.value)}
+              />
+            </Field>
+          )}
+
+          {type === ProviderTypeEnum.AzureOpenAI && (
+            <Field label={t('models_field_apiVersion')}>
+              <input
+                type="text"
+                className={`${input} font-mono text-[12.5px]`}
+                placeholder="2025-04-01-preview"
+                value={providerConfig.azureApiVersion || ''}
+                onChange={e => handleAzureApiVersionChange(providerId, e.target.value)}
+              />
+            </Field>
+          )}
+
+          <div className="md:col-span-2">
+            <Field
+              label={type === ProviderTypeEnum.AzureOpenAI ? t('models_field_deployments') : t('models_field_models')}
+              hint={type === ProviderTypeEnum.AzureOpenAI ? undefined : t('models_field_modelsHint')}>
+              <div
+                className={`flex min-h-[44px] flex-wrap items-center gap-1.5 rounded-lg border p-2 focus-within:border-indigo-500/60 focus-within:ring-2 focus-within:ring-indigo-500/20 ${isDark ? 'border-white/10 bg-black/20' : 'border-slate-200 bg-white'}`}>
+                {models.map(model => (
+                  <span
+                    key={model}
+                    className={`flex items-center gap-1 rounded-md py-1 pl-2.5 pr-1 font-mono text-[12px] ${isDark ? 'bg-white/[0.06] text-slate-200' : 'bg-slate-100 text-slate-800'}`}>
                     {model}
-                    <button onClick={() => removeModel(providerId, model)} className="opacity-0 transition-opacity group-hover/tag:opacity-100">
-                      <FiX size={8} />
+                    <button
+                      type="button"
+                      aria-label={`${t('models_field_remove')} ${model}`}
+                      onClick={() => removeModel(providerId, model)}
+                      className="flex size-5 items-center justify-center rounded opacity-50 hover:bg-red-500/15 hover:text-red-500 hover:opacity-100">
+                      <FiX size={12} />
                     </button>
-                  </div>
+                  </span>
                 ))}
                 <input
                   type="text"
-                  className={`ml-1 border-none bg-transparent text-[11.5px] font-bold outline-none ${isDark ? 'text-white placeholder:text-white/20' : 'text-slate-900 placeholder:text-slate-400'}`}
-                  placeholder="Add ID..."
+                  className={`min-w-48 flex-1 bg-transparent px-1.5 text-[13px] outline-none ${isDark ? 'text-white placeholder:text-white/30' : 'text-slate-900 placeholder:text-slate-400'}`}
+                  placeholder={
+                    type === ProviderTypeEnum.AzureOpenAI ? t('models_field_addDeployment') : t('models_field_addModel')
+                  }
                   value={newModelInputs[providerId] || ''}
                   onChange={e => handleModelsChange(providerId, e.target.value)}
                   onKeyDown={e => {
@@ -249,8 +321,8 @@ export const ProviderCard: React.FC<ProviderCardProps> = ({
                   }}
                 />
               </div>
-            </div>
-          )}
+            </Field>
+          </div>
         </div>
       )}
     </div>

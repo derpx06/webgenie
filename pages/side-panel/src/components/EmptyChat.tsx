@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { t } from '@extension/i18n';
+import { REPO_URL } from '@extension/shared';
 import type { ChatSessionMetadata } from '@extension/storage';
 import { IconForm, IconModeResearch, IconPrice, IconSummary } from './icons';
 import { relativeTime } from './time';
@@ -117,6 +118,10 @@ const EmptyChat = ({ onSelectPrompt, recentSessions = [], onSelectSession, onDeb
               </ul>
             </section>
           )}
+
+          <a className="wg-meta wg-foot-link self-center" href={REPO_URL} target="_blank" rel="noopener noreferrer">
+            {t('link_github_open')}
+          </a>
 
           {onDebugExtractDom && (
             <button type="button" className="wg-btn wg-btn-quiet self-start" onClick={onDebugExtractDom} disabled={isDebugExtractingDom}>

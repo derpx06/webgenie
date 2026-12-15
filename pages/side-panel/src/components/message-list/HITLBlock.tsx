@@ -32,6 +32,8 @@ export const HITLBlock: React.FC<HITLBlockProps> = ({ messages, onOptionSelect, 
   let type = 'question';
   // Set by the background only for low-risk confirmations, per site: never for orders, payments or accounts.
   let rememberKey = '';
+  // A tool needs an optional Chrome permission: the first option requests it from this click.
+  let permissions: string[] = [];
 
   try {
     const data = JSON.parse(lastMsg.content);
@@ -41,6 +43,7 @@ export const HITLBlock: React.FC<HITLBlockProps> = ({ messages, onOptionSelect, 
       fields = data.fields || [];
       type = data.type || 'question';
       rememberKey = data.rememberKey || '';
+      permissions = Array.isArray(data.permissions) ? data.permissions : [];
     }
   } catch {
     // Not valid JSON: the whole content is the question.
@@ -59,7 +62,15 @@ export const HITLBlock: React.FC<HITLBlockProps> = ({ messages, onOptionSelect, 
       ?.focus({ preventScroll: true });
   }, [answered, lastMsg.timestamp]);
 
-  const handleSelect = (opt: string) => {
+  const handleSelect = async (opt: string) => {
+    // Allow: Chrome's own prompt confirms; the agent is told whether access was granted, and retries the tool if so.
+    if (type === 'permission') {
+      const granted =
+        opt === options[0] &&
+        (await chrome.permissions.request({ permissions: permissions as chrome.runtime.ManifestPermissions[] }).catch(() => false));
+      onOptionSelect?.(granted ? t('act_permission_allowed') : t('act_permission_refused'));
+      return;
+    }
     if (dontAskAgain && rememberKey && !/^\s*no\b/i.test(opt)) {
       chrome.storage.local.set({ [rememberKey]: true });
     }
@@ -151,7 +162,7 @@ export const HITLBlock: React.FC<HITLBlockProps> = ({ messages, onOptionSelect, 
                 type="button"
                 // The first option is the agent's suggested answer, so it carries the primary weight.
                 className={`wg-opt ${i === 0 ? 'wg-opt-suggested' : ''}`}
-                onClick={() => handleSelect(opt)}>
+                onClick={() => void handleSelect(opt)}>
                 <span className="min-w-0 flex-1">{opt}</span>
               </button>
             ))}

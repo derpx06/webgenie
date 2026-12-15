@@ -3,168 +3,89 @@ import { type Message, Actors } from '@extension/storage';
 import { t } from '@extension/i18n';
 
 interface UseSpeechRecognitionProps {
-    appendMessage: (message: Message) => void;
-    setIsProcessingSpeech: (processing: boolean) => void;
-    setInputTextRef: React.MutableRefObject<((text: string) => void) | null>;
+  appendMessage: (message: Message) => void;
+  setIsProcessingSpeech: (processing: boolean) => void;
+  /** Opens the port to the background if it is not open. */
+  setupConnection: () => void;
+  sendMessage: (message: Record<string, unknown>) => void;
 }
 
-// Type definitions for the Web Speech API since they aren't in default TS types
-interface SpeechRecognitionEvent extends Event {
-    results: SpeechRecognitionResultList;
-    resultIndex: number;
-}
+/** A spoken task longer than this is cut off and sent as it is. */
+const MAX_RECORDING_MS = 60_000;
 
-interface SpeechRecognitionResultList {
-    readonly length: number;
-    item(index: number): SpeechRecognitionResult;
-    [index: number]: SpeechRecognitionResult;
-}
+const blobToDataUrl = (blob: Blob) =>
+  new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
 
-interface SpeechRecognitionResult {
-    readonly length: number;
-    item(index: number): SpeechRecognitionAlternative;
-    [index: number]: SpeechRecognitionAlternative;
-    isFinal: boolean;
-}
+/**
+ * Voice input: records the microphone and sends the audio to the background, which transcribes it with the voice model
+ * (or the agent's model when it takes audio). The text arrives as `speech_to_text_result` and fills the input box.
+ * A side panel cannot show Chrome's microphone prompt, so the first use opens the extension's permission page.
+ */
+export const useSpeechRecognition = ({ appendMessage, setIsProcessingSpeech, setupConnection, sendMessage }: UseSpeechRecognitionProps) => {
+  const [isRecording, setIsRecording] = useState(false);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-interface SpeechRecognitionAlternative {
-    transcript: string;
-    confidence: number;
-}
+  const say = useCallback((content: string) => appendMessage({ actor: Actors.SYSTEM, content, timestamp: Date.now() }), [appendMessage]);
 
-interface SpeechRecognitionErrorEvent extends Event {
-    error: string;
-}
+  const stop = useCallback(() => {
+    if (timerRef.current) clearTimeout(timerRef.current);
+    if (recorderRef.current?.state === 'recording') recorderRef.current.stop();
+  }, []);
 
-interface SpeechRecognition extends EventTarget {
-    continuous: boolean;
-    interimResults: boolean;
-    lang: string;
-    onstart: (event: Event) => void;
-    onresult: (event: SpeechRecognitionEvent) => void;
-    onerror: (event: SpeechRecognitionErrorEvent) => void;
-    onend: (event: Event) => void;
-    start(): void;
-    stop(): void;
-    abort(): void;
-}
+  const handleMicClick = useCallback(async () => {
+    if (isRecording) return stop();
 
-declare global {
-    interface Window {
-        webkitSpeechRecognition: {
-            new(): SpeechRecognition;
-        };
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') return say(t('chat_stt_notSupported'));
+
+    const permission = await navigator.permissions.query({ name: 'microphone' as PermissionName }).catch(() => null);
+    if (permission?.state === 'denied') return say(t('chat_stt_microphone_permissionDenied'));
+    if (permission?.state !== 'granted') {
+      void chrome.tabs.create({ url: chrome.runtime.getURL('permission/index.html') });
+      return say(t('chat_stt_microphone_grantPermission'));
     }
-}
 
-export const useSpeechRecognition = ({
-    appendMessage,
-    setIsProcessingSpeech,
-    setInputTextRef,
-}: UseSpeechRecognitionProps) => {
-    const [isRecording, setIsRecording] = useState(false);
-    const recognitionRef = useRef<SpeechRecognition | null>(null);
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (error) {
+      const name = (error as DOMException)?.name;
+      return say(name === 'NotFoundError' ? t('chat_stt_microphone_notFound') : name === 'NotAllowedError' ? t('chat_stt_microphone_permissionDenied') : t('chat_stt_microphone_accessFailed'));
+    }
 
-    const handleMicClick = useCallback(async () => {
-        if (isRecording) {
-            recognitionRef.current?.stop();
-            setIsRecording(false);
-            return;
-        }
+    const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' : '';
+    const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+    const chunks: Blob[] = [];
+    recorder.ondataavailable = event => event.data.size > 0 && chunks.push(event.data);
+    recorder.onstop = async () => {
+      stream.getTracks().forEach(track => track.stop());
+      recorderRef.current = null;
+      setIsRecording(false);
+      if (chunks.length === 0) return;
+      setIsProcessingSpeech(true);
+      try {
+        // The data URL carries the MIME type the background passes on to the model.
+        const audio = await blobToDataUrl(new Blob(chunks, { type: recorder.mimeType || 'audio/webm' }));
+        setupConnection();
+        sendMessage({ type: 'speech_to_text', audio });
+      } catch {
+        setIsProcessingSpeech(false);
+        say(t('chat_stt_recognitionFailed'));
+      }
+    };
 
-        if (!('webkitSpeechRecognition' in window)) {
-            appendMessage({
-                actor: Actors.SYSTEM,
-                content: t('chat_stt_notSupported', 'Speech recognition is not supported in this browser.'),
-                timestamp: Date.now(),
-            });
-            return;
-        }
+    recorderRef.current = recorder;
+    recorder.start();
+    setIsRecording(true);
+    timerRef.current = setTimeout(stop, MAX_RECORDING_MS);
+  }, [isRecording, say, stop, setIsProcessingSpeech, setupConnection, sendMessage]);
 
-        try {
-            // Check permission status first
-            const permissionStatus = await navigator.permissions.query({ name: 'microphone' as PermissionName });
+  useEffect(() => stop, [stop]);
 
-            if (permissionStatus.state === 'denied') {
-                appendMessage({
-                    actor: Actors.SYSTEM,
-                    content: t('chat_stt_microphone_permissionDenied'),
-                    timestamp: Date.now(),
-                });
-                return;
-            }
-
-            // Logic to open permission page is omitted for brevity as it's already in the UI Flow
-            // if needed, the SidePanel/useAudioRecorder logic for permission popup could be ported here.
-
-            const recognition = new window.webkitSpeechRecognition();
-            recognition.continuous = true;
-            recognition.interimResults = true;
-            recognition.lang = document.documentElement.lang || 'en-US';
-
-            recognition.onstart = () => {
-                setIsRecording(true);
-                setIsProcessingSpeech(false);
-                console.log('Speech recognition started');
-            };
-
-            recognition.onresult = (event: SpeechRecognitionEvent) => {
-                let finalTranscript = '';
-                let interimTranscript = '';
-
-                for (let i = event.resultIndex; i < event.results.length; ++i) {
-                    if (event.results[i].isFinal) {
-                        finalTranscript += event.results[i][0].transcript;
-                    } else {
-                        interimTranscript += event.results[i][0].transcript;
-                    }
-                }
-
-                const fullResult = finalTranscript || interimTranscript;
-                if (fullResult && setInputTextRef.current) {
-                    setInputTextRef.current(fullResult);
-                }
-            };
-
-            recognition.onerror = (event: SpeechRecognitionErrorEvent) => {
-                console.error('Speech recognition error:', event.error);
-                if (event.error === 'not-allowed') {
-                    appendMessage({
-                        actor: Actors.SYSTEM,
-                        content: t('chat_stt_microphone_permissionDenied'),
-                        timestamp: Date.now(),
-                    });
-                } else if (event.error !== 'no-speech') {
-                    appendMessage({
-                        actor: Actors.SYSTEM,
-                        content: t('chat_stt_processingFailed', `Speech recognition error: ${event.error}`),
-                        timestamp: Date.now(),
-                    });
-                }
-                setIsRecording(false);
-                setIsProcessingSpeech(false);
-            };
-
-            recognition.onend = () => {
-                setIsRecording(false);
-                setIsProcessingSpeech(false);
-                console.log('Speech recognition ended');
-            };
-
-            recognitionRef.current = recognition;
-            recognition.start();
-        } catch (error) {
-            console.error('Error starting speech recognition:', error);
-            setIsRecording(false);
-            setIsProcessingSpeech(false);
-        }
-    }, [isRecording, appendMessage, setIsProcessingSpeech, setInputTextRef]);
-
-    useEffect(() => {
-        return () => {
-            recognitionRef.current?.stop();
-        };
-    }, []);
-
-    return { isRecording, handleMicClick };
+  return { isRecording, handleMicClick };
 };

@@ -5,7 +5,11 @@
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
-    "url": "https://github.com/WebSurfer/WebSurfer.git"
+    "url": "https://github.com/derpx06/webgenie.git"
+  },
+  "homepage": "https://github.com/derpx06/webgenie#readme",
+  "bugs": {
+    "url": "https://github.com/derpx06/webgenie/issues"
   },
   "type": "module",
   "scripts": {
@@ -25,7 +29,9 @@
     "prepare": "husky",
     "update-version": "bash update_version.sh",
     "seed:vertex": "node chrome-extension/scripts/seed-vertex.mjs",
-    "build:vertex": "pnpm build && pnpm seed:vertex"
+    "build:vertex": "pnpm build && pnpm seed:vertex",
+    "site": "node website/build.mjs",
+    "site:serve": "node website/build.mjs && python3 -m http.server -d website/out 4321"
   },
   "dependencies": {
     "@langchain/aws": "^0.1.15",
@@ -54,6 +60,8 @@
     "eslint-plugin-react-hooks": "4.6.2",
     "husky": "^9.1.7",
     "lint-staged": "^15.5.2",
+    "micromark": "4.0.2",
+    "micromark-extension-gfm": "3.0.0",
     "postcss": "^8.5.14",
     "prettier": "^3.8.3",
     "rimraf": "^6.1.3",

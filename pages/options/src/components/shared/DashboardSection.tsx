@@ -11,6 +11,10 @@ interface DashboardSectionProps {
   headerClassName?: string;
   contentClassName?: string;
   isOverflowVisible?: boolean;
+  /** A control at the right of the header, such as an add button. */
+  action?: React.ReactNode;
+  /** Anchor for Find a setting and deep links. */
+  id?: string;
 }
 
 export const DashboardSection: React.FC<DashboardSectionProps> = ({
@@ -24,6 +28,8 @@ export const DashboardSection: React.FC<DashboardSectionProps> = ({
   headerClassName = '',
   contentClassName = '',
   isOverflowVisible = false,
+  action,
+  id,
 }) => {
   const themeStyles = {
     indigo: {
@@ -66,12 +72,12 @@ export const DashboardSection: React.FC<DashboardSectionProps> = ({
   const style = themeStyles[colorTheme];
 
   return (
-    <section className={`group ${isOverflowVisible ? 'overflow-visible' : 'overflow-hidden'} rounded-2xl border transition-all duration-300 ${style.border} ${style.bg} ${isDarkMode ? 'shadow-lg shadow-black/20' : 'shadow-sm shadow-slate-200/50'} ${className}`}>
+    <section id={id} className={`group ${isOverflowVisible ? 'overflow-visible' : 'overflow-hidden'} rounded-2xl border transition-all duration-300 ${style.border} ${style.bg} ${isDarkMode ? 'shadow-lg shadow-black/20' : 'shadow-sm shadow-slate-200/50'} ${className}`}>
       <div className={`flex items-center gap-4 border-b px-5 py-3 transition-colors duration-300 ${isDarkMode ? 'border-white/5 bg-white/[0.02]' : 'border-slate-100 bg-slate-50/30'} ${headerClassName}`}>
         <div className={`flex size-9 items-center justify-center rounded-lg transition-all duration-300 ${style.iconBg} ${style.iconText}`}>
           {React.cloneElement(icon as React.ReactElement, { size: 18 })}
         </div>
-        <div>
+        <div className="min-w-0 flex-1">
           <h2 className={`font-outfit text-lg font-bold tracking-tight ${isDarkMode ? 'text-slate-100' : 'text-slate-900'}`}>
             {title}
           </h2>
@@ -79,6 +85,7 @@ export const DashboardSection: React.FC<DashboardSectionProps> = ({
             {subtitle}
           </p>
         </div>
+        {action}
       </div>
       <div className={contentClassName}>
         {children}

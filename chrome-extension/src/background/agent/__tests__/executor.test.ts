@@ -9,6 +9,7 @@ import { askHuman, call, click, createHarness, FakeChatModel, done, plan, planDo
 import type { LLMRequest, ToolCall } from './fakes';
 import { DEFAULT_GENERAL_SETTINGS } from '@extension/storage';
 import { stalledOn } from '../executor';
+import { LLM_RETRY_DELAYS } from '../agents/base';
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -82,6 +83,46 @@ describe('Executor loop', () => {
 
     expect(h.last()).toMatchObject({ state: ExecutionState.TASK_OK, data: { details: 'You chose blue' } });
     expect(textOf(h.llm.requestsFor('planner')[1].messages)).toContain('Answer from the user: blue');
+  });
+
+  it('treats an instruction in answer to "send it?" as work, and must ask again before finishing', async () => {
+    const h = createHarness({
+      task: 'Write an email to team@example.com and confirm with me before sending',
+      planner: [
+        plan({ macro_objective: 'ASK_HUMAN', next_goal: 'Ask whether to send' }),
+        planDone('The email is formatted and ready.'),
+        plan({ macro_objective: 'ASK_HUMAN', next_goal: 'Ask again whether to send' }),
+      ],
+      navigator: [askHuman('Do you want me to send this email?'), askHuman('I formatted it. Should I send it now?')],
+    });
+
+    const run = h.executor.execute();
+    await until(() => h.has(ExecutionState.ACT_ASK_HUMAN));
+    await h.executor.submitHumanResponse('Format the email properly first');
+    await until(() => h.events.filter(event => event.state === ExecutionState.ACT_ASK_HUMAN).length === 2);
+    await h.executor.cancel();
+    await settle(run);
+
+    expect(h.states()).not.toContain(ExecutionState.TASK_OK);
+    const second = textOf(h.llm.requestsFor('planner')[1].messages);
+    // The user's words stay theirs; the note about them is the system's, apart from them.
+    expect(second).toContain('Answer from the user: Format the email properly first');
+    expect(second).toContain('Note from WebGenie, not from the user');
+    // The planner's early done became the user's instruction and the question again, decided in code.
+    expect(textOf(h.llm.requestsFor('navigator')[1].messages)).toContain('then ask them again with ask_human');
+  });
+
+  it('acts on a yes to its own "send it?" before finishing', async () => {
+    const h = createHarness({
+      task: 'Write an email to team@example.com and confirm with me before sending',
+      planner: [plan({ macro_objective: 'ASK_HUMAN', next_goal: 'Ask whether to send' }), planDone('Ready for you to send.'), planDone('Ready.')],
+      navigator: [askHuman('Do you want me to send this email?')],
+    });
+    const run = h.executor.execute();
+    await until(() => h.has(ExecutionState.ACT_ASK_HUMAN));
+    await h.executor.submitHumanResponse('Yes');
+    await settle(run);
+    expect(textOf(h.llm.requestsFor('planner')[2].messages)).toContain('answered yes to your question');
   });
 
   it('ends with task.cancel when cancelled while waiting for the user', async () => {
@@ -1694,6 +1735,15 @@ describe('A goal planned again without progress', () => {
 });
 
 describe('A backup model', () => {
+  // An overloaded provider is retried three times with waits before the backup takes over; the tests do not wait them out.
+  const savedDelays = [...LLM_RETRY_DELAYS.overloadMs];
+  beforeEach(() => {
+    LLM_RETRY_DELAYS.overloadMs = [1, 1, 1];
+  });
+  afterEach(() => {
+    LLM_RETRY_DELAYS.overloadMs = savedDelays;
+  });
+
   const page = { url: 'https://example.test/', title: 'Example', text: ['The answer is 42'] };
   const task = 'What does the page say the answer is?';
 
@@ -1702,14 +1752,14 @@ describe('A backup model', () => {
     const h = createHarness({
       task,
       pages: [page],
-      planner: [new Error('503 UNAVAILABLE'), new Error('503 UNAVAILABLE')],
+      planner: Array.from({ length: 5 }, () => new Error('503 UNAVAILABLE')),
       navigator: [done('The answer is 42')],
       extraArgs: { fallbackLLM: backup.asChatModel() },
     });
     await settle(h.executor.execute());
     expect(h.last()).toMatchObject({ state: ExecutionState.TASK_OK, data: { details: 'The answer is 42' } });
     expect(backup.requestsFor('planner')).toHaveLength(2);
-    expect(h.llm.requestsFor('planner')).toHaveLength(2);
+    expect(h.llm.requestsFor('planner')).toHaveLength(5);
   });
 
   it('is not used for a bad key: that fails on any model and is the user\'s to fix', async () => {
@@ -1907,5 +1957,14 @@ describe('The domain playbook a successful run writes', () => {
     const next = runTask(true);
     await settle(next.executor.execute());
     expect(textOf(next.llm.requests[0].messages)).not.toContain('What worked on shop.test');
+  });
+});
+
+describe('which questions are yes/no confirmations', () => {
+  it('reads the form of the last sentence, not keywords', async () => {
+    const { YES_NO_QUESTION } = await import('../executor');
+    for (const q of ['Are you ready to send the email to team@lumoralabs.com?', 'The draft to a.com is ready. Would you like me to send it?', 'Do you want me to send this email?'])
+      expect(YES_NO_QUESTION.test(q)).toBe(true);
+    for (const q of ['What phone number should I use?', 'Which blue shirt would you like?']) expect(YES_NO_QUESTION.test(q)).toBe(false);
   });
 });

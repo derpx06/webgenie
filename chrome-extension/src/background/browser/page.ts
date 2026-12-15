@@ -216,6 +216,23 @@ export interface FormCommitInfo {
 }
 
 /** Hosts that serve hosted payment fields. Their presence in any frame means this page can take money. */
+/**
+ * Whether a frame is drawn where the user could type into it. Payment scripts (Stripe.js, wallet buttons) load hidden
+ * helper frames on ordinary pages, and those made every form on the page look like a checkout: picking a city in a
+ * travel search was asked about as a payment, and the task ended there. A card field is always visible. Unknown = shown.
+ */
+export async function shownFrame(frame: { frameElement(): Promise<{ boundingBox(): Promise<{ width: number; height: number } | null>; dispose(): Promise<void> } | null> }): Promise<boolean> {
+  try {
+    const element = await frame.frameElement();
+    if (!element) return true;
+    const box = await element.boundingBox();
+    await element.dispose();
+    return !!box && box.width >= 40 && box.height >= 20;
+  } catch {
+    return true;
+  }
+}
+
 const PAYMENT_HOSTS = [
   /(^|\.)stripe\.com$/i,
   /(^|\.)js\.stripe\.com$/i,
@@ -2215,14 +2232,16 @@ export default class Page {
         } catch {
           continue; // about:blank and the like
         }
-        if (PAYMENT_HOSTS.some(pattern => pattern.test(host))) return true;
+        if (PAYMENT_HOSTS.some(pattern => pattern.test(host)) && (await shownFrame(frame))) return true;
       }
       // `allow` is read from the main document's markup: the attribute is the embedder's, not the frame's.
       if (!this._puppeteerPage) return false;
       return await this._puppeteerPage.evaluate(() =>
-        Array.from(document.querySelectorAll('iframe[allow]')).some(frame =>
-          /\bpayment\b/i.test(frame.getAttribute('allow') ?? ''),
-        ),
+        Array.from(document.querySelectorAll('iframe[allow]')).some(frame => {
+          const box = frame.getBoundingClientRect();
+          const style = getComputedStyle(frame);
+          return /\bpayment\b/i.test(frame.getAttribute('allow') ?? '') && box.width >= 40 && box.height >= 20 && style.visibility !== 'hidden' && style.display !== 'none';
+        }),
       );
     } catch {
       // Unreadable is not "no": the caller treats an unknown as a payment context, as the rest of this gate does.
@@ -2309,6 +2328,21 @@ export default class Page {
       const keyboard = this._puppeteerPage!.keyboard;
       if (!text) {
         await withTimeout(keyboard.press('Backspace'), 2000, 'typing');
+      } else if (field.type === 'contenteditable' && text.includes('\n')) {
+        // A rich editor (Gmail's body) shows an inserted line break as a space: each line is inserted on its own, with
+        // Shift+Enter between, which breaks the line in mail and chat editors alike and never sends.
+        const lines = text.split(/\r?\n/);
+        for (const [i, line] of lines.entries()) {
+          if (i > 0) {
+            try {
+              await withTimeout(keyboard.down('Shift'), 2000, 'typing');
+              await withTimeout(keyboard.press('Enter'), 2000, 'typing');
+            } finally {
+              await keyboard.up('Shift').catch(() => {});
+            }
+          }
+          if (line) await withTimeout(this._pageClient().send('Input.insertText', { text: line }), 2000, 'typing');
+        }
       } else if (typingMethod(text, field.type) === 'keys') {
         const delay = typingDelayMs(text.length);
         await withTimeout(keyboard.type(text, { delay }), 2000 + text.length * (50 + delay), 'typing');
@@ -2319,6 +2353,18 @@ export default class Page {
       }
     }
 
+    if (field.mode === 'insert') {
+      // A person moves on from a field, and that is when calculators, quantity boxes and sliders bound to a number field
+      // take the value (live Online-Mind2Web: the last of three typed fields, 50 TB, never left focus and the quota
+      // slider stayed at 3 TB; a synthetic change event did not move it). Blurring fires the browser's own change, blur
+      // and focusout. An autocomplete box keeps focus so its suggestions stay open.
+      await handle
+        .evaluate(el => {
+          if (!(el instanceof HTMLInputElement) || el.list || el.getAttribute('role') === 'combobox' || el.hasAttribute('aria-autocomplete')) return;
+          el.blur();
+        })
+        .catch(() => undefined);
+    }
     const readBack = () =>
       handle.evaluate(el =>
         el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement ? el.value : (el as HTMLElement).innerText ?? '',

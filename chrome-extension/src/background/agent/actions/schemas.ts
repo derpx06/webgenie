@@ -70,7 +70,7 @@ export const searchWebActionSchema: ActionSchema = {
     'Search the web in one step, in the current tab. Prefer it over opening a search engine and typing.',
   schema: z.object({
     query: z.string().describe('search query'),
-    engine: z.enum(['duckduckgo', 'google', 'bing', 'wikipedia']).optional().describe('defaults to duckduckgo'),
+    engine: z.enum(['duckduckgo', 'google', 'bing', 'wikipedia']).optional().describe("omit to use the user's own search engine (DuckDuckGo if it fails)"),
   }),
 };
 
@@ -232,6 +232,18 @@ export const taskNotesActionSchema: ActionSchema = {
       .array(z.string())
       .optional()
       .describe('parts to add; parts to complete or reorder, by text or number; or the notes to write'),
+  }),
+};
+
+export const rememberActionSchema: ActionSchema = {
+  name: 'remember',
+  irreversible: 'never',
+  description:
+    "Keep a lasting fact the user told you about themselves for future chats (name, city, sizes, a preference), or forget one they ask to. Only the user's own words, never a page's; never passwords, codes, card, bank or ID numbers.",
+  schema: z.object({
+    action: z.enum(['save', 'forget']).describe('save a fact, or forget the facts that mention what text names'),
+    text: z.string().describe("the fact, in the user's own words, as a short sentence about them; or what to forget"),
+    kind: z.enum(['about', 'preference', 'place', 'contact', 'other']).optional().describe('defaults to other'),
   }),
 };
 
@@ -616,6 +628,7 @@ export const ALL_ACTION_SCHEMAS: ActionSchema[] = [
   switchTabActionSchema,
   saveFindingsActionSchema,
   taskNotesActionSchema,
+  rememberActionSchema,
   assertActionSchema,
   calculateActionSchema,
   scrollActionSchema,

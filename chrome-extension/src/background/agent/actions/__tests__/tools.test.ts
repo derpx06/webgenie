@@ -36,7 +36,7 @@ describe('model-facing tool definitions', () => {
 
   it('covers every action with unique, provider-valid names', () => {
     const names = tools.map(tool => tool.function.name);
-    expect(names).toHaveLength(38);
+    expect(names).toHaveLength(39);
     expect(names).toEqual(expect.arrayContaining(['handle_dialog', 'click_element']));
     // The verbs folded into an argument of a tool the model already reaches for are gone from the menu.
     expect(names).not.toEqual(

@@ -134,40 +134,58 @@ const SidePanelHeader = ({
         </button>
       </Menu>
 
-      {live ? (
-        <span className={`wg-badge ${live === 'working' ? 'wg-tone-accent' : 'wg-tone-wait'}`} role="status">
-          {live === 'working' ? (
-            <>
-              <span className="wg-dot wg-dot-live" aria-hidden="true" />
-              {t('header_working')}
-              {startedAt && (
-                <span className="wg-num">
-                  <Elapsed since={startedAt} />
-                </span>
-              )}
-            </>
-          ) : live === 'waiting' ? (
-            <>
-              <span className="wg-dot" aria-hidden="true" />
-              {t('header_needsYou')}
-            </>
-          ) : (
-            t('header_paused')
-          )}
-        </span>
-      ) : (
+      <div className="ml-auto flex min-w-0 items-center gap-1.5">
+        {live && (
+          <span className={`wg-badge ${live === 'working' ? 'wg-tone-accent' : 'wg-tone-wait'}`} role="status">
+            {live === 'working' ? (
+              <>
+                <span className="wg-dot wg-dot-live" aria-hidden="true" />
+                {t('header_working')}
+                {startedAt && (
+                  <span className="wg-num">
+                    <Elapsed since={startedAt} />
+                  </span>
+                )}
+              </>
+            ) : live === 'waiting' ? (
+              <>
+                <span className="wg-dot" aria-hidden="true" />
+                {t('header_needsYou')}
+              </>
+            ) : (
+              t('header_paused')
+            )}
+          </span>
+        )}
         <div className="flex items-center gap-0.5">
-          <button type="button" className="wg-icon-btn" onClick={onNewChat} aria-label={t('nav_newChat_a11y')} title={t('nav_newChat_a11y')}>
+          <button
+            type="button"
+            className="wg-icon-btn"
+            onClick={onNewChat}
+            aria-label={t('nav_newChat_a11y')}
+            title={t('nav_newChat_a11y')}>
             <IconNewChat />
           </button>
-          <button type="button" className="wg-icon-btn" onClick={onLoadHistory} aria-label={t('nav_loadHistory_a11y')} title={t('nav_loadHistory_a11y')}>
+          <button
+            type="button"
+            className="wg-icon-btn"
+            onClick={onLoadHistory}
+            aria-label={t('nav_loadHistory_a11y')}
+            title={t('nav_loadHistory_a11y')}>
             <IconHistory />
           </button>
-          <button type="button" className="wg-icon-btn" onClick={openSettings} aria-label={t('nav_settings_a11y')} title={t('nav_settings_a11y')}>
-            <IconSettings />
-          </button>
+          {!live && (
+            <button
+              type="button"
+              className="wg-icon-btn"
+              onClick={openSettings}
+              aria-label={t('nav_settings_a11y')}
+              title={t('nav_settings_a11y')}>
+              <IconSettings />
+            </button>
+          )}
         </div>
-      )}
+      </div>
     </header>
   );
 };

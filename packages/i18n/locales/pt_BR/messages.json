@@ -206,7 +206,7 @@
     "message": "Falha ao processar gravação de fala"
   },
   "chat_stt_model_notFound": {
-    "message": "Nenhum modelo de conversão de fala para texto configurado ou não é um modelo Gemini. Por favor, configure um modelo Gemini nas configurações."
+    "message": "A entrada por voz precisa de um modelo que entenda áudio, como Gemini ou Vertex AI. Conecte um em Configurações → Modelos."
   },
   "chat_stt_recognitionFailed": {
     "message": "Reconhecimento de fala falhou"
@@ -218,7 +218,7 @@
     "message": "Falha ao acessar o microfone. "
   },
   "chat_stt_microphone_grantPermission": {
-    "message": "Por favor, conceda permissão ao microfone."
+    "message": "Permita o microfone na aba que acabou de abrir e pressione o microfone novamente."
   },
   "chat_stt_microphone_notFound": {
     "message": "Nenhum microfone encontrado."
@@ -1399,9 +1399,6 @@
   "options_search_fallback": {
     "message": "Se a pesquisa escolhida falhar (chave errada, cota esgotada, serviço fora do ar), o WebGenie usa a pesquisa integrada, então a pesquisa nunca para."
   },
-  "options_search_permissionDenied": {
-    "message": "O Chrome não permitiu pesquisar com seu mecanismo padrão, então a pesquisa integrada continua ativa."
-  },
   "options_tabs_sites": {
     "message": "Sites que pode usar"
   },
@@ -1713,5 +1710,550 @@
   },
   "appearance_onPage_desc": {
     "message": "Uma borda suave e um indicador de status na página enquanto ele trabalha."
+  },
+  "models_roles_title": {
+    "message": "Quem faz o quê"
+  },
+  "models_roles_sub": {
+    "message": "Escolha um modelo para cada função. Um modelo mais rápido serve para agir; o planejamento ganha mais com um mais forte."
+  },
+  "models_role_planner": {
+    "message": "Planejador"
+  },
+  "models_role_navigator": {
+    "message": "Navegador"
+  },
+  "models_role_fallback": {
+    "message": "Reserva"
+  },
+  "models_field_model": {
+    "message": "Modelo"
+  },
+  "models_field_none": {
+    "message": "Não definido"
+  },
+  "models_field_temperature": {
+    "message": "Temperatura"
+  },
+  "models_field_topP": {
+    "message": "Top P"
+  },
+  "models_field_reasoning": {
+    "message": "Raciocínio"
+  },
+  "models_reason_minimal": {
+    "message": "Mínimo"
+  },
+  "models_reason_low": {
+    "message": "Baixo"
+  },
+  "models_reason_medium": {
+    "message": "Médio"
+  },
+  "models_reason_high": {
+    "message": "Alto"
+  },
+  "models_services_title": {
+    "message": "Serviços de IA"
+  },
+  "models_services_sub": {
+    "message": "Suas chaves ficam neste navegador e vão apenas para o serviço a que pertencem."
+  },
+  "models_services_add": {
+    "message": "Conectar um serviço"
+  },
+  "models_services_empty": {
+    "message": "Nenhum serviço conectado"
+  },
+  "models_services_emptySub": {
+    "message": "Conecte um para começar. Você precisa de uma chave de API desse serviço."
+  },
+  "models_service_unsaved": {
+    "message": "Não salvo"
+  },
+  "models_voice_title": {
+    "message": "Entrada por voz"
+  },
+  "models_voice_sub": {
+    "message": "Fale a tarefa em vez de digitá-la."
+  },
+  "models_voice_model": {
+    "message": "Modelo"
+  },
+  "models_voice_off": {
+    "message": "Automático (o modelo do agente, se aceitar áudio)"
+  },
+  "models_field_name": {
+    "message": "Nome"
+  },
+  "models_field_apiKey": {
+    "message": "Chave de API"
+  },
+  "models_field_accessKeyId": {
+    "message": "ID da chave de acesso"
+  },
+  "models_field_secret": {
+    "message": "Chave de acesso secreta"
+  },
+  "models_field_region": {
+    "message": "Região"
+  },
+  "models_field_session": {
+    "message": "Token de sessão (opcional)"
+  },
+  "models_field_endpoint": {
+    "message": "Endpoint"
+  },
+  "models_field_apiVersion": {
+    "message": "Versão da API"
+  },
+  "models_field_models": {
+    "message": "Modelos"
+  },
+  "models_field_modelsHint": {
+    "message": "Atualizado pelo serviço ao salvar"
+  },
+  "models_field_deployments": {
+    "message": "Nomes das implantações"
+  },
+  "models_field_addModel": {
+    "message": "Adicione um ID de modelo e pressione Enter"
+  },
+  "models_field_addDeployment": {
+    "message": "Adicione um nome de implantação e pressione Enter"
+  },
+  "models_field_remove": {
+    "message": "Remover"
+  },
+  "models_field_getKey": {
+    "message": "Obter uma chave"
+  },
+  "models_field_keyOptional": {
+    "message": "Não é necessária para um servidor local"
+  },
+  "models_field_show": {
+    "message": "Mostrar"
+  },
+  "models_field_hide": {
+    "message": "Ocultar"
+  },
+  "options_afterTask_title": {
+    "message": "Quando uma tarefa termina"
+  },
+  "options_afterTask_desc": {
+    "message": "O que o WebGenie faz com as abas que usou. As abas que você já tinha abertas antes da tarefa nunca são fechadas."
+  },
+  "options_afterTask_tidy": {
+    "message": "Organizar"
+  },
+  "options_afterTask_tidy_hint": {
+    "message": "Fecha as abas que o agente abriu, mantém a aba com o resultado e desfaz o grupo."
+  },
+  "options_afterTask_bookmark": {
+    "message": "Salvar nos favoritos"
+  },
+  "options_afterTask_bookmark_hint": {
+    "message": "Salva as páginas em uma pasta de favoritos com o nome da tarefa e depois organiza."
+  },
+  "options_afterTask_ungroup": {
+    "message": "Só desagrupar"
+  },
+  "options_afterTask_ungroup_hint": {
+    "message": "Deixa todas as abas abertas e remove o grupo."
+  },
+  "options_afterTask_keep": {
+    "message": "Manter o grupo"
+  },
+  "options_afterTask_keep_hint": {
+    "message": "Deixa as abas em um grupo cinza e recolhido."
+  },
+  "nav_newChat_confirmStop": {
+    "message": "Iniciar um novo chat? Isso interrompe a tarefa em andamento."
+  },
+  "options_tabhint_models": {
+    "message": "Quem faz o trabalho"
+  },
+  "options_tabhint_general": {
+    "message": "Perguntas, abas, pesquisa"
+  },
+  "options_tabhint_appearance": {
+    "message": "Aparência e estilo"
+  },
+  "options_tabhint_firewall": {
+    "message": "Aonde ele pode ir"
+  },
+  "options_tabhint_advanced": {
+    "message": "Ajustes finos e ferramentas"
+  },
+  "options_tabhint_help": {
+    "message": "Guias e respostas"
+  },
+  "options_find_placeholder": {
+    "message": "Encontrar uma configuração"
+  },
+  "options_find_none": {
+    "message": "Nenhuma configuração corresponde a isso."
+  },
+  "options_ask_title": {
+    "message": "Perguntas"
+  },
+  "options_ask_sub": {
+    "message": "Quanto ele decide sozinho"
+  },
+  "options_ask_choices": {
+    "message": "Quando várias opções servem"
+  },
+  "options_ask_choices_desc": {
+    "message": "Pedidos, pagamentos, novas contas e dados de cartão sempre ficam com você, seja qual for a escolha aqui. O mesmo vale para CAPTCHAs, logins e tudo o que só você sabe."
+  },
+  "options_ask_more": {
+    "message": "Pergunte mais"
+  },
+  "options_ask_more_hint": {
+    "message": "Ele pergunta sempre que duas opções diferem em preço, tamanho ou algo parecido."
+  },
+  "options_ask_balanced": {
+    "message": "Equilibrado"
+  },
+  "options_ask_balanced_hint": {
+    "message": "Ele decide o que pode ser desfeito num instante (um carrinho, um filtro, uma ordenação), conta o que escolheu e pergunta sobre o resto."
+  },
+  "options_ask_less": {
+    "message": "Pergunte menos"
+  },
+  "options_ask_less_hint": {
+    "message": "Ele mesmo escolhe a opção mais próxima e conta o que escolheu, em vez de perguntar sobre as opções."
+  },
+  "options_wait_title": {
+    "message": "Quanto tempo ele espera sua resposta"
+  },
+  "options_wait_desc": {
+    "message": "Quando ele pergunta algo e você não está por perto, ele salva a tarefa e para depois desse tempo. Responder mais tarde retoma a tarefa."
+  },
+  "options_wait_minutes": {
+    "message": "$MINUTES$ min",
+    "placeholders": {
+      "minutes": {
+        "content": "$1"
+      }
+    }
+  },
+  "options_wait_hint": {
+    "message": "Ele espera $MINUTES$ minutos e depois salva a tarefa para você responder mais tarde.",
+    "placeholders": {
+      "minutes": {
+        "content": "$1"
+      }
+    }
+  },
+  "options_length_title": {
+    "message": "Por quanto tempo ele continua"
+  },
+  "options_length_sub": {
+    "message": "Quanto trabalho uma tarefa pode levar"
+  },
+  "options_length_choice": {
+    "message": "Duração da tarefa"
+  },
+  "options_length_desc": {
+    "message": "Cada passo é uma olhada na página e o que ele faz em seguida. Um limite maior permite que trabalhos grandes terminem, e gasta mais da sua cota de API quando uma tarefa dá errado."
+  },
+  "options_length_short": {
+    "message": "Curta"
+  },
+  "options_length_short_hint": {
+    "message": "Até 25 passos. Bom para consultas rápidas e formulários simples."
+  },
+  "options_length_normal": {
+    "message": "Normal"
+  },
+  "options_length_normal_hint": {
+    "message": "Até 50 passos. Suficiente para a maioria das tarefas."
+  },
+  "options_length_long": {
+    "message": "Longa"
+  },
+  "options_length_long_hint": {
+    "message": "Até 100 passos. Para trabalhos em muitas páginas, como percorrer todas as páginas de uma lista."
+  },
+  "options_length_custom": {
+    "message": "Personalizada ($STEPS$ passos)",
+    "placeholders": {
+      "steps": {
+        "content": "$1"
+      }
+    }
+  },
+  "options_length_custom_hint": {
+    "message": "Definida em Avançado → Ajustes finos. Escolha uma duração aqui para voltar a uma predefinição."
+  },
+  "options_tabsec_title": {
+    "message": "Suas abas"
+  },
+  "options_tabsec_sub": {
+    "message": "O que ele faz com as abas que usa"
+  },
+  "options_grouping_title": {
+    "message": "Colocar as abas do agente em um grupo"
+  },
+  "options_grouping_desc": {
+    "message": "Cada tarefa ganha seu próprio grupo de abas colorido, com o nome da tarefa, para você ver quais abas ele está usando."
+  },
+  "options_parts_title": {
+    "message": "Várias partes ao mesmo tempo"
+  },
+  "options_parts_sub": {
+    "message": "Para os modos Automático e Paralelo"
+  },
+  "options_parts_choice": {
+    "message": "Partes em execução simultânea"
+  },
+  "options_parts_desc": {
+    "message": "Uma tarefa dividida em partes pode trabalhar em várias ao mesmo tempo, cada uma em sua própria aba. Cada parte usa sua chave de API ao mesmo tempo."
+  },
+  "options_parts_one": {
+    "message": "Uma parte de cada vez: mais lento e mais leve para sua cota de API."
+  },
+  "options_parts_many": {
+    "message": "Até $COUNT$ partes ao mesmo tempo, cada uma em sua própria aba.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "options_fold_tune": {
+    "message": "Ajustes finos"
+  },
+  "options_unit_steps": {
+    "message": "passos"
+  },
+  "options_tune_steps": {
+    "message": "Limite exato de passos"
+  },
+  "options_tune_steps_desc": {
+    "message": "O máximo de passos que uma tarefa pode levar. Geral → Por quanto tempo ele continua define isso para você."
+  },
+  "options_tune_actions": {
+    "message": "Ações em um passo"
+  },
+  "options_tune_actions_desc": {
+    "message": "Quantas coisas ele pode fazer em uma página (digitar, clicar, rolar) antes de olhar de novo."
+  },
+  "options_tune_retries": {
+    "message": "Tentativas antes de desistir"
+  },
+  "options_tune_retries_desc": {
+    "message": "Quantas falhas seguidas ele aceita antes de parar e avisar você."
+  },
+  "options_tune_replan": {
+    "message": "Replanejar a cada"
+  },
+  "options_tune_replan_desc": {
+    "message": "Quantos passos ele executa antes de dar um passo atrás e revisar o plano."
+  },
+  "options_tune_settle": {
+    "message": "Esperar a página após uma ação"
+  },
+  "options_tune_settle_desc": {
+    "message": "O tempo máximo que ele espera a página terminar de mudar depois de um clique ou de digitar."
+  },
+  "options_tune_delay": {
+    "message": "Pausa entre ações"
+  },
+  "options_tune_delay_desc": {
+    "message": "Uma pausa curta entre as ações. Aumente para sites que reagem devagar."
+  },
+  "options_tune_slow": {
+    "message": "Espera extra para páginas lentas"
+  },
+  "options_tune_slow_desc": {
+    "message": "O tempo mínimo que ele dá para uma nova página carregar antes de lê-la."
+  },
+  "options_tune_vision": {
+    "message": "Ver capturas de tela quando necessário"
+  },
+  "options_tune_vision_desc": {
+    "message": "Quando o texto da página não basta (gráficos, cores, layout) ou quando ele está travado. Só para modelos que leem imagens."
+  },
+  "options_tune_plannerVision": {
+    "message": "Deixar o planejador ver capturas de tela"
+  },
+  "options_tune_plannerVision_desc": {
+    "message": "O modelo que planeja também recebe uma captura de tela. Mais preciso em páginas visuais, e gasta mais da sua cota."
+  },
+  "options_tune_highlights": {
+    "message": "Mostrar caixas numeradas na página"
+  },
+  "options_tune_highlights_desc": {
+    "message": "Marca com caixas numeradas os elementos que ele pode usar. Útil para ver o que ele lê; desligado no uso normal."
+  },
+  "options_tune_atDefaults": {
+    "message": "Tudo aqui está no padrão."
+  },
+  "options_tune_changed": {
+    "message": "Alguns valores aqui diferem do padrão."
+  },
+  "options_tune_reset": {
+    "message": "Restaurar padrões"
+  },
+  "link_github": {
+    "message": "GitHub"
+  },
+  "link_report": {
+    "message": "Relatar um problema"
+  },
+  "link_github_open": {
+    "message": "WebGenie no GitHub"
+  },
+  "act_permission_ask": {
+    "message": "Para fazer isso, preciso de acesso a $WHAT$. Permitir? O Chrome vai pedir sua confirmação.",
+    "placeholders": {
+      "what": {
+        "content": "$1",
+        "example": "your browsing history"
+      }
+    }
+  },
+  "act_permission_allow": {
+    "message": "Permitir"
+  },
+  "act_permission_notNow": {
+    "message": "Agora não"
+  },
+  "act_permission_allowed": {
+    "message": "Permitido"
+  },
+  "act_permission_refused": {
+    "message": "Não permitido"
+  },
+  "perm_history": {
+    "message": "seu histórico de navegação"
+  },
+  "perm_bookmarks": {
+    "message": "seus favoritos"
+  },
+  "perm_readingList": {
+    "message": "sua lista de leitura"
+  },
+  "perm_browsingData": {
+    "message": "limpar dados de navegação"
+  },
+  "perm_management": {
+    "message": "sua lista de extensões"
+  },
+  "perm_sessions": {
+    "message": "abas fechadas recentemente"
+  },
+  "perm_system": {
+    "message": "uso de CPU e memória do seu computador"
+  },
+  "options_answers_title": {
+    "message": "Respostas e exploração"
+  },
+  "options_answers_sub": {
+    "message": "Quanto ele investiga antes de responder e quão completa é a resposta."
+  },
+  "options_detail_title": {
+    "message": "Detalhe da resposta"
+  },
+  "options_detail_desc": {
+    "message": "Respostas detalhadas trazem os pormenores, uma tabela ao comparar, ressalvas e as páginas usadas."
+  },
+  "options_detail_brief": {
+    "message": "Breve"
+  },
+  "options_detail_brief_hint": {
+    "message": "Só a resposta."
+  },
+  "options_detail_standard": {
+    "message": "Padrão"
+  },
+  "options_detail_standard_hint": {
+    "message": "A resposta com seus principais detalhes."
+  },
+  "options_detail_detailed": {
+    "message": "Detalhada"
+  },
+  "options_detail_detailed_hint": {
+    "message": "Pormenores, tabelas, ressalvas e fontes."
+  },
+  "options_thorough_title": {
+    "message": "Minúcia"
+  },
+  "options_thorough_desc": {
+    "message": "Até onde ele procura antes de responder: mais candidatos e uma segunda fonte levam mais tempo, mas dão mais certeza."
+  },
+  "options_thorough_quick": {
+    "message": "Rápida"
+  },
+  "options_thorough_quick_hint": {
+    "message": "A primeira boa resposta."
+  },
+  "options_thorough_thorough": {
+    "message": "Minuciosa"
+  },
+  "options_thorough_thorough_hint": {
+    "message": "Verifica várias opções e uma segunda fonte."
+  },
+  "options_thorough_exhaustive": {
+    "message": "Exaustiva"
+  },
+  "options_thorough_exhaustive_hint": {
+    "message": "Muitas opções e fontes; leva mais tempo."
+  },
+  "options_personal_title": {
+    "message": "Memória pessoal"
+  },
+  "options_personal_sub": {
+    "message": "O que o WebGenie lembra sobre você, guardado só neste navegador."
+  },
+  "options_personal_toggle": {
+    "message": "Lembrar o que eu contar"
+  },
+  "options_personal_toggle_desc": {
+    "message": "Aprende com o que você diz sobre si mesmo (sua cidade, tamanhos, preferências), nunca com o que as páginas dizem. Senhas, códigos e números de cartão, banco e documentos nunca são guardados."
+  },
+  "options_personal_empty": {
+    "message": "Nada lembrado ainda. Conte ao WebGenie sobre você em um chat ou adicione algo aqui."
+  },
+  "options_personal_placeholder": {
+    "message": "Adicione algo, por exemplo: Moro em Pune"
+  },
+  "options_personal_add": {
+    "message": "Adicionar"
+  },
+  "options_personal_clear": {
+    "message": "Esquecer tudo sobre mim"
+  },
+  "options_personal_delete": {
+    "message": "Esquecer: $FACT$",
+    "placeholders": {
+      "fact": {
+        "content": "$1"
+      }
+    }
+  },
+  "options_personal_refused": {
+    "message": "Não salvo: $REASON$",
+    "placeholders": {
+      "reason": {
+        "content": "$1"
+      }
+    }
+  },
+  "answer_remembered": {
+    "message": "Lembrado: $FACT$",
+    "placeholders": {
+      "fact": {
+        "content": "$1"
+      }
+    }
+  },
+  "answer_rememberedUndo": {
+    "message": "Desfazer"
+  },
+  "answer_followUps": {
+    "message": "Próximos passos sugeridos"
   }
 }

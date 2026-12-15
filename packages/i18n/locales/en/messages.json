@@ -206,7 +206,7 @@
     "message": "Failed to process speech recording"
   },
   "chat_stt_model_notFound": {
-    "message": "No speech-to-text model configured or not a Gemini model. Please configure a Gemini model in settings."
+    "message": "Voice input needs a model that understands audio, such as Gemini or Vertex AI. Connect one under Settings → Models."
   },
   "chat_stt_recognitionFailed": {
     "message": "Speech recognition failed"
@@ -218,43 +218,43 @@
     "message": "Failed to access microphone. "
   },
   "chat_stt_microphone_grantPermission": {
-    "message": "Please grant microphone permission."
+    "message": "Allow the microphone in the tab that just opened, then press the mic again."
   },
   "chat_stt_microphone_notFound": {
     "message": "No microphone found."
   },
   "permissions_microphone_title": {
-    "message": "Enable Voice Input"
+    "message": "Enable voice input"
   },
   "permissions_microphone_description": {
-    "message": "WebGenie needs microphone access to convert your speech to text."
+    "message": "WebGenie needs microphone access to turn your speech into text. Chrome will ask you to allow it."
   },
   "permissions_microphone_grantButton": {
-    "message": "Grant Microphone Permission"
+    "message": "Allow microphone"
   },
   "permissions_microphone_requesting": {
-    "message": "Requesting microphone permission..."
+    "message": "Waiting for Chrome's prompt…"
   },
   "permissions_microphone_grantedSuccess": {
-    "message": "✅ Microphone permission granted! You can now use voice input."
+    "message": "Microphone allowed. You can close this tab and use the mic in the panel."
   },
   "permissions_microphone_grantedButton": {
-    "message": "Permission Granted"
+    "message": "Allowed"
   },
   "permissions_microphone_denied": {
-    "message": "Permission denied. "
+    "message": "The microphone was not allowed. "
   },
   "permissions_microphone_allowHelp": {
-    "message": "Please click \"Allow\" when prompted for microphone access."
+    "message": "Choose Allow in Chrome's prompt, or allow it from the lock icon in the address bar."
   },
   "permissions_microphone_notFound": {
     "message": "No microphone found. Please check your audio devices."
   },
   "permissions_microphone_alreadyGranted": {
-    "message": "✅ Microphone permission already granted!"
+    "message": "The microphone is already allowed. You can close this tab."
   },
   "permissions_microphone_alreadyGrantedButton": {
-    "message": "Permission Already Granted"
+    "message": "Already allowed"
   },
   "options_nav_header": {
     "message": "Settings"
@@ -374,10 +374,10 @@
     "message": "Speech-to-Text Model"
   },
   "options_models_agents_navigator": {
-    "message": "Navigates websites and performs actions"
+    "message": "Works on the page: clicks, types, reads and moves between pages."
   },
   "options_models_agents_planner": {
-    "message": "Develops and refines strategies to complete tasks"
+    "message": "Reads the task, plans the steps, and checks the result before it is reported."
   },
   "options_models_labels_model": {
     "message": "Model"
@@ -1284,7 +1284,7 @@
     "message": "The AI service says this key isn't allowed to do that. Check its permissions, or use a different key."
   },
   "options_models_agents_fallback": {
-    "message": "Backup model (optional). If the main model's service is down or keeps refusing during a task, WebGenie switches to this one for the rest of the task."
+    "message": "Optional. Takes over for the rest of a task if the main model's service is down or keeps refusing."
   },
   "swarm_runsAsOne": {
     "message": "Running this as one agent: $REASON$.",
@@ -1372,10 +1372,10 @@
     "message": "Search with"
   },
   "options_search_builtin": {
-    "message": "Built-in (no key needed)"
+    "message": "DuckDuckGo, then other engines (no key needed)"
   },
   "options_search_browser": {
-    "message": "Your browser's search engine"
+    "message": "Your browser's search engine (recommended)"
   },
   "options_search_key": {
     "message": "$SERVICE$ API key",
@@ -1397,10 +1397,7 @@
     "message": "Get a key"
   },
   "options_search_fallback": {
-    "message": "If the chosen search fails (a wrong key, a used-up quota, an outage), WebGenie uses the built-in search, so searching never stops working."
-  },
-  "options_search_permissionDenied": {
-    "message": "Chrome did not allow searching with your default engine, so the built-in search stays on."
+    "message": "If the chosen search fails or shows a bot check, WebGenie searches DuckDuckGo instead, so searching never stops working."
   },
   "options_tabs_sites": {
     "message": "Sites it can use"
@@ -1412,13 +1409,13 @@
     "message": "Connect an AI service and choose which model plans and which one acts."
   },
   "options_sub_general": {
-    "message": "How often it asks you, how far it goes, and where it searches."
+    "message": "How it asks you, how long it keeps going, what happens to your tabs, and where it searches."
   },
   "options_sub_sites": {
     "message": "Choose sites WebGenie may use, or must never open."
   },
   "options_sub_advanced": {
-    "message": "Extra tools, usage numbers and options for developers. Most people never need these."
+    "message": "Fine-tuning, extra tools, usage and developer options. Most people never need these."
   },
   "options_fold_tools": {
     "message": "Extra tools"
@@ -1713,5 +1710,550 @@
   },
   "appearance_onPage_desc": {
     "message": "A soft border and a status pill on the page while it works."
+  },
+  "models_roles_title": {
+    "message": "Who does what"
+  },
+  "models_roles_sub": {
+    "message": "Pick a model for each job. A faster model is fine for acting; planning gains most from a stronger one."
+  },
+  "models_role_planner": {
+    "message": "Planner"
+  },
+  "models_role_navigator": {
+    "message": "Navigator"
+  },
+  "models_role_fallback": {
+    "message": "Backup"
+  },
+  "models_field_model": {
+    "message": "Model"
+  },
+  "models_field_none": {
+    "message": "Not set"
+  },
+  "models_field_temperature": {
+    "message": "Temperature"
+  },
+  "models_field_topP": {
+    "message": "Top P"
+  },
+  "models_field_reasoning": {
+    "message": "Thinking"
+  },
+  "models_reason_minimal": {
+    "message": "Minimal"
+  },
+  "models_reason_low": {
+    "message": "Low"
+  },
+  "models_reason_medium": {
+    "message": "Medium"
+  },
+  "models_reason_high": {
+    "message": "High"
+  },
+  "models_services_title": {
+    "message": "AI services"
+  },
+  "models_services_sub": {
+    "message": "Your keys stay in this browser and go only to the service they belong to."
+  },
+  "models_services_add": {
+    "message": "Connect a service"
+  },
+  "models_services_empty": {
+    "message": "No service connected yet"
+  },
+  "models_services_emptySub": {
+    "message": "Connect one to start. You need an API key from that service."
+  },
+  "models_service_unsaved": {
+    "message": "Not saved"
+  },
+  "models_voice_title": {
+    "message": "Voice input"
+  },
+  "models_voice_sub": {
+    "message": "Speak a task instead of typing it."
+  },
+  "models_voice_model": {
+    "message": "Model"
+  },
+  "models_voice_off": {
+    "message": "Automatic (the agent's model, if it takes audio)"
+  },
+  "models_field_name": {
+    "message": "Name"
+  },
+  "models_field_apiKey": {
+    "message": "API key"
+  },
+  "models_field_accessKeyId": {
+    "message": "Access key ID"
+  },
+  "models_field_secret": {
+    "message": "Secret access key"
+  },
+  "models_field_region": {
+    "message": "Region"
+  },
+  "models_field_session": {
+    "message": "Session token (optional)"
+  },
+  "models_field_endpoint": {
+    "message": "Endpoint"
+  },
+  "models_field_apiVersion": {
+    "message": "API version"
+  },
+  "models_field_models": {
+    "message": "Models"
+  },
+  "models_field_modelsHint": {
+    "message": "Updated from the service when you save"
+  },
+  "models_field_deployments": {
+    "message": "Deployment names"
+  },
+  "models_field_addModel": {
+    "message": "Add a model ID, then press Enter"
+  },
+  "models_field_addDeployment": {
+    "message": "Add a deployment name, then press Enter"
+  },
+  "models_field_remove": {
+    "message": "Remove"
+  },
+  "models_field_getKey": {
+    "message": "Get a key"
+  },
+  "models_field_keyOptional": {
+    "message": "Not needed for a local server"
+  },
+  "models_field_show": {
+    "message": "Show"
+  },
+  "models_field_hide": {
+    "message": "Hide"
+  },
+  "options_afterTask_title": {
+    "message": "When a task ends"
+  },
+  "options_afterTask_desc": {
+    "message": "What WebGenie does with the tabs it used. Tabs you had open before the task are never closed."
+  },
+  "options_afterTask_tidy": {
+    "message": "Tidy up"
+  },
+  "options_afterTask_tidy_hint": {
+    "message": "Close the tabs the agent opened, keep the tab with the result, and ungroup."
+  },
+  "options_afterTask_bookmark": {
+    "message": "Save to bookmarks"
+  },
+  "options_afterTask_bookmark_hint": {
+    "message": "Save the pages in a bookmarks folder named after the task, then tidy up."
+  },
+  "options_afterTask_ungroup": {
+    "message": "Ungroup only"
+  },
+  "options_afterTask_ungroup_hint": {
+    "message": "Leave every tab open and remove the group."
+  },
+  "options_afterTask_keep": {
+    "message": "Keep the group"
+  },
+  "options_afterTask_keep_hint": {
+    "message": "Leave the tabs in a grey, collapsed group."
+  },
+  "nav_newChat_confirmStop": {
+    "message": "Start a new chat? This stops the task that is running."
+  },
+  "options_tabhint_models": {
+    "message": "Who does the work"
+  },
+  "options_tabhint_general": {
+    "message": "Asking, tabs, search"
+  },
+  "options_tabhint_appearance": {
+    "message": "Look and feel"
+  },
+  "options_tabhint_firewall": {
+    "message": "Where it may go"
+  },
+  "options_tabhint_advanced": {
+    "message": "Fine-tuning and tools"
+  },
+  "options_tabhint_help": {
+    "message": "Guides and answers"
+  },
+  "options_find_placeholder": {
+    "message": "Find a setting"
+  },
+  "options_find_none": {
+    "message": "No setting matches that."
+  },
+  "options_ask_title": {
+    "message": "Asking"
+  },
+  "options_ask_sub": {
+    "message": "How much it decides on its own"
+  },
+  "options_ask_choices": {
+    "message": "When several choices fit"
+  },
+  "options_ask_choices_desc": {
+    "message": "Orders, payments, new accounts and card details are always left to you, whatever you pick here. So are CAPTCHAs, logins and anything only you know."
+  },
+  "options_ask_more": {
+    "message": "Ask me more"
+  },
+  "options_ask_more_hint": {
+    "message": "It asks whenever two options differ in price, size or the like."
+  },
+  "options_ask_balanced": {
+    "message": "Balanced"
+  },
+  "options_ask_balanced_hint": {
+    "message": "It decides what you can undo in a moment (a cart, a filter, a sort), tells you what it chose, and asks about the rest."
+  },
+  "options_ask_less": {
+    "message": "Ask me less"
+  },
+  "options_ask_less_hint": {
+    "message": "It chooses the closest match itself and tells you what it chose, rather than asking about options."
+  },
+  "options_wait_title": {
+    "message": "How long it waits for your answer"
+  },
+  "options_wait_desc": {
+    "message": "When it asks you something and you are away, it saves the task and stops after this long. Answering later picks it up again."
+  },
+  "options_wait_minutes": {
+    "message": "$MINUTES$ min",
+    "placeholders": {
+      "minutes": {
+        "content": "$1"
+      }
+    }
+  },
+  "options_wait_hint": {
+    "message": "It waits $MINUTES$ minutes, then saves the task so you can answer later.",
+    "placeholders": {
+      "minutes": {
+        "content": "$1"
+      }
+    }
+  },
+  "options_length_title": {
+    "message": "How long it keeps going"
+  },
+  "options_length_sub": {
+    "message": "How much work one task may take"
+  },
+  "options_length_choice": {
+    "message": "Task length"
+  },
+  "options_length_desc": {
+    "message": "Each step is one look at the page and what it does next. A longer limit lets big jobs finish, and uses more of your API quota when a task goes wrong."
+  },
+  "options_length_short": {
+    "message": "Short"
+  },
+  "options_length_short_hint": {
+    "message": "Up to 25 steps. Good for quick lookups and single forms."
+  },
+  "options_length_normal": {
+    "message": "Normal"
+  },
+  "options_length_normal_hint": {
+    "message": "Up to 50 steps. Enough for most tasks."
+  },
+  "options_length_long": {
+    "message": "Long"
+  },
+  "options_length_long_hint": {
+    "message": "Up to 100 steps. For jobs across many pages, such as going through every page of a list."
+  },
+  "options_length_custom": {
+    "message": "Custom ($STEPS$ steps)",
+    "placeholders": {
+      "steps": {
+        "content": "$1"
+      }
+    }
+  },
+  "options_length_custom_hint": {
+    "message": "Set under Advanced → Fine-tuning. Pick a length here to go back to a preset."
+  },
+  "options_tabsec_title": {
+    "message": "Your tabs"
+  },
+  "options_tabsec_sub": {
+    "message": "What it does with the tabs it uses"
+  },
+  "options_grouping_title": {
+    "message": "Put the agent's tabs in a group"
+  },
+  "options_grouping_desc": {
+    "message": "Each task gets its own coloured tab group, named after the task, so you can see which tabs it is using."
+  },
+  "options_parts_title": {
+    "message": "Several parts at once"
+  },
+  "options_parts_sub": {
+    "message": "For Auto and Parallel modes"
+  },
+  "options_parts_choice": {
+    "message": "Parts running together"
+  },
+  "options_parts_desc": {
+    "message": "A task split into parts can work on several at once, each in its own tab. Each part uses your API key at the same time."
+  },
+  "options_parts_one": {
+    "message": "One part at a time: slowest, and lightest on your API quota."
+  },
+  "options_parts_many": {
+    "message": "Up to $COUNT$ parts at once, each in its own tab.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "options_fold_tune": {
+    "message": "Fine-tuning"
+  },
+  "options_unit_steps": {
+    "message": "steps"
+  },
+  "options_tune_steps": {
+    "message": "Exact step limit"
+  },
+  "options_tune_steps_desc": {
+    "message": "The most steps one task may take. General → How long it keeps going sets this for you."
+  },
+  "options_tune_actions": {
+    "message": "Actions in one step"
+  },
+  "options_tune_actions_desc": {
+    "message": "How many things it may do on a page (type, click, scroll) before it looks again."
+  },
+  "options_tune_retries": {
+    "message": "Retries before it gives up"
+  },
+  "options_tune_retries_desc": {
+    "message": "How many failures in a row it accepts before it stops and tells you."
+  },
+  "options_tune_replan": {
+    "message": "Re-plan every"
+  },
+  "options_tune_replan_desc": {
+    "message": "How many steps it works through before it steps back and checks its plan."
+  },
+  "options_tune_settle": {
+    "message": "Wait for the page after an action"
+  },
+  "options_tune_settle_desc": {
+    "message": "The longest it waits for a page to finish changing after a click or typing."
+  },
+  "options_tune_delay": {
+    "message": "Pause between actions"
+  },
+  "options_tune_delay_desc": {
+    "message": "A short pause between actions. Raise it for sites that react slowly."
+  },
+  "options_tune_slow": {
+    "message": "Extra wait for slow pages"
+  },
+  "options_tune_slow_desc": {
+    "message": "The least time it gives a new page to load before reading it."
+  },
+  "options_tune_vision": {
+    "message": "Look at screenshots when needed"
+  },
+  "options_tune_vision_desc": {
+    "message": "When the page text is not enough (charts, colours, layout) or it is stuck. Only for models that read images."
+  },
+  "options_tune_plannerVision": {
+    "message": "Let the planner see screenshots"
+  },
+  "options_tune_plannerVision_desc": {
+    "message": "The model that plans also gets a screenshot. More accurate on visual pages, and uses more of your quota."
+  },
+  "options_tune_highlights": {
+    "message": "Show numbered boxes on the page"
+  },
+  "options_tune_highlights_desc": {
+    "message": "Marks the elements it can use with numbered boxes. Useful to see what it reads; off for normal use."
+  },
+  "options_tune_atDefaults": {
+    "message": "Everything here is at its default."
+  },
+  "options_tune_changed": {
+    "message": "Some values here differ from the defaults."
+  },
+  "options_tune_reset": {
+    "message": "Reset to defaults"
+  },
+  "link_github": {
+    "message": "GitHub"
+  },
+  "link_report": {
+    "message": "Report a problem"
+  },
+  "link_github_open": {
+    "message": "WebGenie on GitHub"
+  },
+  "act_permission_ask": {
+    "message": "To do this I need access to $WHAT$. Allow it? Chrome will ask you to confirm.",
+    "placeholders": {
+      "what": {
+        "content": "$1",
+        "example": "your browsing history"
+      }
+    }
+  },
+  "act_permission_allow": {
+    "message": "Allow"
+  },
+  "act_permission_notNow": {
+    "message": "Not now"
+  },
+  "act_permission_allowed": {
+    "message": "Allowed"
+  },
+  "act_permission_refused": {
+    "message": "Not allowed"
+  },
+  "perm_history": {
+    "message": "your browsing history"
+  },
+  "perm_bookmarks": {
+    "message": "your bookmarks"
+  },
+  "perm_readingList": {
+    "message": "your reading list"
+  },
+  "perm_browsingData": {
+    "message": "clearing browsing data"
+  },
+  "perm_management": {
+    "message": "your list of extensions"
+  },
+  "perm_sessions": {
+    "message": "recently closed tabs"
+  },
+  "perm_system": {
+    "message": "your computer's CPU and memory usage"
+  },
+  "options_answers_title": {
+    "message": "Answers and exploring"
+  },
+  "options_answers_sub": {
+    "message": "How much it looks into before answering, and how full the answer is."
+  },
+  "options_detail_title": {
+    "message": "Answer detail"
+  },
+  "options_detail_desc": {
+    "message": "Detailed answers give the specifics, a table when comparing, caveats and the pages used."
+  },
+  "options_detail_brief": {
+    "message": "Brief"
+  },
+  "options_detail_brief_hint": {
+    "message": "Just the answer."
+  },
+  "options_detail_standard": {
+    "message": "Standard"
+  },
+  "options_detail_standard_hint": {
+    "message": "The answer with its key details."
+  },
+  "options_detail_detailed": {
+    "message": "Detailed"
+  },
+  "options_detail_detailed_hint": {
+    "message": "Specifics, tables, caveats and sources."
+  },
+  "options_thorough_title": {
+    "message": "Thoroughness"
+  },
+  "options_thorough_desc": {
+    "message": "How far it looks before it answers: more candidates and a second source take longer but are surer."
+  },
+  "options_thorough_quick": {
+    "message": "Quick"
+  },
+  "options_thorough_quick_hint": {
+    "message": "The first good answer."
+  },
+  "options_thorough_thorough": {
+    "message": "Thorough"
+  },
+  "options_thorough_thorough_hint": {
+    "message": "Checks several options and a second source."
+  },
+  "options_thorough_exhaustive": {
+    "message": "Exhaustive"
+  },
+  "options_thorough_exhaustive_hint": {
+    "message": "Many options and sources; takes longer."
+  },
+  "options_personal_title": {
+    "message": "Personal memory"
+  },
+  "options_personal_sub": {
+    "message": "What WebGenie remembers about you, kept only in this browser."
+  },
+  "options_personal_toggle": {
+    "message": "Remember things I tell it"
+  },
+  "options_personal_toggle_desc": {
+    "message": "Learns from what you say about yourself (your city, sizes, preferences), never from what pages say. Passwords, codes, card, bank and ID numbers are never kept."
+  },
+  "options_personal_empty": {
+    "message": "Nothing remembered yet. Tell WebGenie about yourself in a chat, or add something here."
+  },
+  "options_personal_placeholder": {
+    "message": "Add something, e.g. I live in Pune"
+  },
+  "options_personal_add": {
+    "message": "Add"
+  },
+  "options_personal_clear": {
+    "message": "Forget everything about me"
+  },
+  "options_personal_delete": {
+    "message": "Forget: $FACT$",
+    "placeholders": {
+      "fact": {
+        "content": "$1"
+      }
+    }
+  },
+  "options_personal_refused": {
+    "message": "Not saved: $REASON$",
+    "placeholders": {
+      "reason": {
+        "content": "$1"
+      }
+    }
+  },
+  "answer_remembered": {
+    "message": "Remembered: $FACT$",
+    "placeholders": {
+      "fact": {
+        "content": "$1"
+      }
+    }
+  },
+  "answer_rememberedUndo": {
+    "message": "Undo"
+  },
+  "answer_followUps": {
+    "message": "Suggested next steps"
   }
 }

@@ -218,7 +218,7 @@ const CSS = `
   width: 34px;
   height: 34px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(var(--wg-a), 0.50), rgba(var(--wg-a), 0.13) 40%, rgba(var(--wg-a), 0) 66%);
+  background: radial-gradient(circle, rgba(var(--wg-a), 0.28), rgba(var(--wg-a), 0.08) 40%, rgba(var(--wg-a), 0) 66%);
   transition: opacity ${MEDIUM}ms ${SOFT_EASING};
 }
 .cursor.press .glow { opacity: 0.45; }
@@ -240,8 +240,8 @@ const CSS = `
 /* The pointer's tip lands on (0, 0) of its layer, which is the point the agent is acting on. */
 .arrow {
   display: block;
-  margin: -1px 0 0 -1px;
-  filter: drop-shadow(0 0 4px rgba(var(--wg-a), 0.55)) drop-shadow(0 2px 3px rgba(0, 0, 0, 0.22));
+  margin: -2px 0 0 -2px;
+  filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.28)) drop-shadow(0 4px 10px rgba(var(--wg-a), 0.35));
 }
 
 /* ── Goal chip ──────────────────────────────────────────────────────────── */
@@ -345,41 +345,22 @@ const CSS = `
 `;
 
 /**
- * The pointer.
- *
- * The silhouette is a pointer whose every corner — the tip, the bottom heel, the tail — is a quadratic
- * fillet rather than a hard join, which is what separates a designed object from a screenshot of a
- * system arrow. It is drawn as an explicit rounded path rather than by stroking a sharp one with round
- * joins: a stroke wide enough to round the corners also fills in the notch beside the tail and turns
- * the shape into a blob.
- *
- * Three passes: a dark rim so it survives a white page, a body that runs from white at the tip to a
- * cool grey at the tail so it has volume, and a light bevel down its upper-left edge that fades out
- * before the tail, so it stays crisp on a dark page. The tip sits at (1, 1), which `.arrow`'s negative
- * margin pulls onto the point the agent is acting on.
+ * A modern collaborator pointer: a compact arrowhead tilted the way a hand holds it, filled with the theme's colour
+ * and edged in white so it reads on any page, light or dark. No tail, no bevel, no gloss: one shape, one colour, one
+ * soft shadow. The corners are rounded by explicit fillets (a round stroke join wide enough to do it would fill the
+ * notch). The tip sits at (1.6, 1.6), which `.arrow`'s negative margin pulls onto the point the agent is acting on.
  */
 const ARROW_PATH =
-  'M1.9 1.7 Q1.0 1.0 1.0 2.1 L1.0 17.2 Q1.0 18.4 1.9 17.6 L5.1 14.7 L7.9 20.6 Q8.4 21.5 9.3 21.1 L10.3 20.6 Q11.2 20.2 10.8 19.3 L8.1 13.6 L12.4 13.6 Q13.6 13.6 12.7 12.8 Z';
+  'M2.6 1.9 L17.3 7.6 Q18.9 8.2 17.4 8.9 L11.6 11.3 Q11.1 11.5 10.9 12 L8.5 17.6 Q7.8 19.1 7.3 17.5 L1.9 2.6 Q1.6 1.5 2.6 1.9 Z';
 const ARROW = `
-<svg class="arrow" width="22" height="29" viewBox="0 0 17 23" xmlns="http://www.w3.org/2000/svg">
+<svg class="arrow" width="26" height="26" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg">
   <defs>
-    <linearGradient id="wgSkin" x1="0.05" y1="0" x2="0.8" y2="1">
-      <stop offset="0" style="stop-color: rgb(var(--wg-b))"/>
-      <stop offset="1" style="stop-color: rgb(var(--wg-a))"/>
-    </linearGradient>
-    <linearGradient id="wgShade" x1="0" y1="0.3" x2="0.4" y2="1">
-      <stop offset="0" stop-color="#3a2410" stop-opacity="0"/>
-      <stop offset="1" stop-color="#3a2410" stop-opacity="0.5"/>
-    </linearGradient>
-    <linearGradient id="wgSheen" x1="0" y1="0" x2="0.5" y2="0.6">
-      <stop offset="0" stop-color="#ffffff" stop-opacity="0.7"/>
-      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    <linearGradient id="wgSkin" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" style="stop-color: rgb(var(--wg-a))"/>
+      <stop offset="1" style="stop-color: rgb(var(--wg-b))"/>
     </linearGradient>
   </defs>
-  <path d="${ARROW_PATH}" fill="rgba(8,12,22,0.55)" stroke="rgba(8,12,22,0.55)" stroke-width="3.2" stroke-linejoin="round"/>
-  <path d="${ARROW_PATH}" fill="url(#wgSkin)" stroke="#ffffff" stroke-width="1.5" stroke-linejoin="round"/>
-  <path d="${ARROW_PATH}" fill="url(#wgShade)"/>
-  <path d="${ARROW_PATH}" fill="url(#wgSheen)"/>
+  <path d="${ARROW_PATH}" fill="url(#wgSkin)" stroke="#ffffff" stroke-width="1.6" stroke-linejoin="round"/>
 </svg>`;
 
 interface StatusUpdate {

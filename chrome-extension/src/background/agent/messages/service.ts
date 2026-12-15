@@ -24,7 +24,7 @@ const MAX_WORKING_MEMORY_CHARS = 2000;
  * Transcript entry kinds read by the context builder. Entries with any other type
  * (written by older versions) stay in storage but are never sent to a model.
  */
-export type TranscriptType = 'task' | 'human_answer' | 'turn_ai' | 'turn_tool';
+export type TranscriptType = 'task' | 'human_answer' | 'system_note' | 'turn_ai' | 'turn_tool';
 
 export interface TranscriptEntry {
   message: BaseMessage;
@@ -194,6 +194,15 @@ export default class MessageManager {
     this.addMessage(new HumanMessage(content), 'human_answer');
     void this.saveToSession();
     return placeholders;
+  }
+
+  /**
+   * A note from the system itself about the conversation (how to read the user's last answer). Models see it as its own
+   * message; the guards that read the user's words (`task`/`human_answer` entries) never count it as theirs.
+   */
+  public addSystemNote(note: string): void {
+    this.addMessage(new HumanMessage(`Note from WebGenie, not from the user: ${note}`), 'system_note');
+    void this.saveToSession();
   }
 
   /**

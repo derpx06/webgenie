@@ -11,10 +11,12 @@ export type RateLimitSignals = 'headers' | 'body-hint' | 'none';
  * - `none`: it does not, so only the request size matters.
  * - `implicit`: automatic on a matching prefix (Gemini).
  * - `implicit-key`: automatic, and a stable key steers the request to the machine that holds the prefix (OpenAI).
- * - `top-level-marker`: nothing is cached until the request marks the prefix (Anthropic's `cache_control`).
- * - `resource`: the prefix is uploaded once and referred to by id (Gemini's `cachedContents`).
+ * - `explicit-marker`: nothing is cached until the request marks where the prefix ends, with `cache_control` on a block
+ *   (Anthropic, and Claude or Gemini models behind OpenRouter). A single top-level marker caches up to the last block,
+ *   which here is the page that changes every call: each call paid for a write and read nothing back.
+ * - `cache-point`: the same, as `{cachePoint}` blocks (Bedrock's Converse API, Claude and Nova models).
  */
-export type PromptCacheKind = 'none' | 'implicit' | 'implicit-key' | 'top-level-marker' | 'resource';
+export type PromptCacheKind = 'none' | 'implicit' | 'implicit-key' | 'explicit-marker' | 'cache-point';
 
 /** What the agent may rely on for a provider/model, verified against the installed LangChain adapters. */
 export interface LlmCapabilities {
@@ -88,6 +90,16 @@ export function getLlmCapabilities(providerType: string | undefined, modelName: 
     case ProviderTypeEnum.AzureOpenAI:
     case ProviderTypeEnum.OpenRouter:
     case ProviderTypeEnum.CustomOpenAI:
+      // OpenRouter passes a block's `cache_control` on to Claude and Gemini models, which cache nothing without it.
+      if (providerType === ProviderTypeEnum.OpenRouter && /^(anthropic|google)\//.test(modelName)) {
+        return {
+          ...tools(true),
+          callTimeoutMs: slowThinker ? 90_000 : 30_000,
+          rateLimitSignals: 'headers',
+          promptCache: 'explicit-marker',
+          minCacheTokens: 1024,
+        };
+      }
       return {
         ...tools(true),
         reasoning: isOpenAIReasoningModel(modelName) ? 'openai_effort' : 'none',
@@ -107,19 +119,25 @@ export function getLlmCapabilities(providerType: string | undefined, modelName: 
         callTimeoutMs: slowThinker ? 60_000 : 25_000,
         // The API puts a retryDelay in the error body; Vertex sends nothing at all (0 of 3,064 refusals in run r3).
         rateLimitSignals: providerType === ProviderTypeEnum.Gemini ? 'body-hint' : 'none',
-        // Implicit caching is on by default, from 2,048 tokens (4,096 on the Gemini 3 family).
+        // Implicit caching is on by default. The minimum prefix differs by model (2,048 to 6,144 tokens); it is a note,
+        // not a switch: nothing here depends on a table of model names that the next release would make wrong.
         promptCache: 'implicit',
-        minCacheTokens: /gemini-[3-9]/.test(modelName) ? 4096 : 2048,
+        minCacheTokens: 4096,
       };
     case ProviderTypeEnum.DeepSeek:
-      return { ...tools(!(modelName === 'deepseek-reasoner' || modelName.includes('deepseek-r1'))), vision: false, callTimeoutMs: slowThinker ? 90_000 : 30_000 };
+      // DeepSeek caches every repeated prefix on its own (a disk cache, no marker, no key).
+      return { ...tools(!(modelName === 'deepseek-reasoner' || modelName.includes('deepseek-r1'))), vision: false, callTimeoutMs: slowThinker ? 90_000 : 30_000, promptCache: 'implicit', minCacheTokens: 64 };
     case ProviderTypeEnum.Ollama:
       // ChatOllama throws on any tool_choice; local models run slowly and most read no images.
       // One model runs one request at a time (OLLAMA_NUM_PARALLEL=1), so a duplicate would only queue behind the first.
       return { ...tools(true, false), vision: false, callTimeoutMs: 90_000, hedge: 'off' };
-    case ProviderTypeEnum.Bedrock:
-      if (isEffortClaude(modelName)) return { ...tools(true, false), reasoning: 'anthropic_effort', callTimeoutMs: 90_000 };
-      return { ...tools(true, BEDROCK_FORCED_TOOL_MODELS.test(modelName)), vision: /claude|nova-(pro|lite)|llama3-2-(11|90)b/i.test(modelName) };
+    case ProviderTypeEnum.Bedrock: {
+      // Every model gets cachePoint blocks. No list of which models take them: one that refuses them is called again
+      // without, and remembered for the session (markCachePrefix / BaseAgent), so a new model needs no update here.
+      const cache: Partial<LlmCapabilities> = { promptCache: 'cache-point', minCacheTokens: 1024 };
+      if (isEffortClaude(modelName)) return { ...tools(true, false), reasoning: 'anthropic_effort', callTimeoutMs: 90_000, ...cache };
+      return { ...tools(true, BEDROCK_FORCED_TOOL_MODELS.test(modelName)), vision: /claude|nova-(pro|lite)|llama3-2-(11|90)b/i.test(modelName), ...cache };
+    }
     case ProviderTypeEnum.Llama:
       return { ...tools(false), vision: false }; // ChatLlama drops tool calls when rewriting responses
     case ProviderTypeEnum.Anthropic:
@@ -130,11 +148,23 @@ export function getLlmCapabilities(providerType: string | undefined, modelName: 
         callTimeoutMs: slowThinker || isEffortClaude(modelName) ? 90_000 : 30_000,
         // `retry-after` and `anthropic-ratelimit-*` on a refusal; nothing is cached unless the request marks the prefix.
         rateLimitSignals: 'headers',
-        promptCache: 'top-level-marker',
+        promptCache: 'explicit-marker',
+        // The minimum is 512 to 4,096 tokens by model; a prefix under it is simply not cached, nothing fails.
         minCacheTokens: 1024,
       };
+    case ProviderTypeEnum.Grok:
+    case ProviderTypeEnum.Groq:
+    case ProviderTypeEnum.Cerebras:
+      // Each caches a repeated prefix on its own; a stable prefix is all it needs. None is known to read images.
+      return {
+        ...tools(true),
+        vision: false,
+        promptCache: 'implicit',
+        // Groq and Cerebras cache in 128-token blocks; xAI does not publish its minimum, 1,024 is the common one.
+        minCacheTokens: providerType === ProviderTypeEnum.Grok ? 1024 : 128,
+      };
     default:
-      // Grok, Groq, Cerebras and unknown OpenAI-compatible providers; none of them is known to read images.
+      // Unknown OpenAI-compatible providers; none is known to read images.
       return { ...tools(true), vision: false };
   }
 }

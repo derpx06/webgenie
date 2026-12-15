@@ -7,6 +7,95 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed: prompt caches that work on every provider, and fewer wrong finishes
+- Measured honestly: on Gemini the planner prompt is under the provider's cache minimum, so token use is about the same as
+  before (single-run suites showed no saving, up to +18% on some). The savings apply to providers with lower minimums
+  (Claude, OpenAI) and are verified by wire tests, not live.
+- Four more checks send a finish back once when the evidence is clear: every price in the answer is outside the price range
+  the task states; the page is an access-denied page and the answer does not say so; the last step only opened a filter,
+  sort or refine panel; the last step only picked a dropdown value and nothing pressed Search or Apply.
+- Claude (Anthropic, Bedrock, OpenRouter) is now cached where its prefix ends: on the system prompt and the task, never on
+  the page that changes every step. The single top-level marker before cached up to the page, so each call paid for a cache
+  write that no later call could read. Bedrock caches at all now. Which models refuse markers is learned at runtime (one
+  retry without them), not kept in a list of model names.
+- The planner keeps one tool set for the whole task and writes the task brief once, so more of its prompt stays the same
+  from call to call and providers can reuse it.
+- A slow large call is duplicated only after twice its usual time, learned per prompt size: duplicates were 5-10% of input
+  tokens, up to 22% on the planner.
+- Token counts mean the same on every provider (cached tokens included in input), and cache hits are now read for
+  Bedrock, DeepSeek, Groq, Cerebras and xAI. Ollama keeps the model loaded for 30 minutes so its prompt stays cached.
+
+### Fixed: it never sends past what you said
+- Sending a message, email, post or reply (by button or Ctrl/Cmd+Enter) is a confirmation the system asks, not the model,
+  decided in code: only a plain yes sends it. An answer that gives an instruction ("format it first") or a qualified yes
+  ("yes, but change the subject") is passed on as that instruction, with a note kept apart from your words, and the send is
+  asked again. A yes to the agent's own question covers only the send control it named, never an order, account or other
+  change, and it lapses on a new message or a refused action.
+- Line breaks: an email body showed `\n` and ran on one line. Text a model escaped twice is unescaped, and multi-line text in
+  a rich editor (Gmail, chat boxes) is typed line by line with Shift+Enter, so lines break and nothing sends early.
+
+### Added: it remembers you, explores more and answers in depth
+- **Personal memory**: it learns lasting facts you state about yourself (city, sizes, preferences) from your own words only,
+  never from pages and never secrets. A quiet "Remembered: … · Undo" line appears under the answer; Settings → General →
+  Personal memory lists every fact to delete or add, with a switch to turn it off.
+- **Answer detail** (Brief / Standard / **Detailed**, the default): the direct answer first, then the specifics, a table when
+  comparing, caveats, and numbered sources.
+- **Thoroughness** (Quick / **Thorough**, the default / Exhaustive): how many options and sources it checks before answering;
+  Exhaustive raises the step allowance to 100.
+- **Suggested follow-ups**: up to three next requests as buttons under the newest answer.
+- **Task brief**: the first plan writes down what you asked (goal, what the answer must contain, the sites or items you
+  named, what must or must not happen) from your words alone, and both agents see it on every step. Only your answers can
+  change it, never a page. The plan also lists its next few steps, each naming the page, control and values.
+
+### Changed
+- Web search uses your browser's default search engine (Google for most people); a bot check falls back to DuckDuckGo
+  without asking you.
+- Every tool is on by default, browser-data and advanced tools included. A browser-data tool whose access Chrome has not
+  granted asks in the chat with an **Allow** button instead of failing.
+- The microphone permission page matches the panel's design.
+
+## [1.1.0] - 2026-12-05
+
+### Changed: Settings in plain words
+- **Find a setting** at the top of the sidebar (press `/` or Ctrl+K) lists matching settings from every tab and takes you
+  straight to the row, opening a folded section first. Rows have their own links (`#general/after-task`), and each tab has
+  a one-line description under its name.
+- General asks plain questions with named choices: when several choices fit (Ask me more, Balanced, Ask me less), how long
+  it waits for your answer (5, 10, 30 or 60 minutes), how long it keeps going (Short 25, Normal 50 or Long 100 steps, or
+  Custom), your tabs, and how many parts run at once.
+- The numbers moved to Advanced → **Fine-tuning**, each with a sentence on what it changes and **Reset to defaults** for
+  just those values. "Planning interval" is described as a number of steps, which it is, not seconds.
+- The on-page border and status pill have one switch, under Appearance.
+
+### Added: what happens to tabs when a task ends
+- Settings → General → When a task ends: **Tidy up** (the default: close the tabs the agent opened, keep the tab with the
+  result, ungroup), **Save to bookmarks** (a folder named after the task, then tidy up; asks for bookmarks access the first
+  time), **Ungroup only** or **Keep the group**. Tabs you had open before the task are never closed.
+- The old "auto-close ephemeral tabs" switch closed nothing, because no tab was ever marked as opened by the agent. Tabs
+  the agent opens are now marked, and the switch means Tidy up.
+- A task's group is removed even when the service worker restarted during the task (the group is found from what was
+  stored, not only from memory), so finished tasks no longer leave collapsed groups behind.
+
+### Changed: side panel and page
+- New chat and History stay in the header while a task runs; New chat asks before it stops the running task.
+- Parallel and Research show their parts as compact rows: number, goal, status and a thin progress line.
+- A cleaner on-page cursor.
+
+### Added: links and a website
+- Links to the project: GitHub and Report a problem in the Options sidebar, GitHub on the new-chat screen, and the
+  extension's homepage in Chrome's extension details. `package.json` points at the right repository.
+- `website/`: a landing page, a guide, and the privacy policy and this changelog rendered from the repository's own files.
+  `pnpm site` builds it into `website/out/` and checks every internal link; `pnpm site:serve` previews it.
+
+### Fixed
+- The first-run check (`e2e/firstrun.mjs`) follows the new Settings and Models pages.
+- When a task ends, a tab of yours the agent switched to is never closed, and a tab in a group of your own stays in it
+  (the task's group starts with the first tab the agent opens). The tab the task finished on is the one kept as the result.
+  Parallel and Research runs now finish their tabs as Settings say, and the setting applies after a resumed task too.
+- Arrow keys in Settings choices move on from Save to bookmarks when bookmarks access is refused.
+- New live tests: the `tabs` suite (every "When a task ends" choice, checked on the real browser), bookmarks with access
+  in `personal`, and New chat during a task in `panel`.
+
 ### Changed: model lists come from the provider
 - Each provider's model list is read live from the provider (Gemini, OpenAI, Anthropic, Grok, DeepSeek, Groq, Cerebras,
   OpenRouter, Ollama and OpenAI-compatible endpoints) when Settings opens and when a key is saved, with the recommended

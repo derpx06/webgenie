@@ -10,7 +10,7 @@ import { PlannerPrompt } from './prompts/planner';
 import { screenshotParts } from './prompts/base';
 import { createLogger } from '@src/background/log';
 import { credentialsInTask, record, redactSecrets, registerSecret, setTraceContext } from '@src/background/trace';
-import { absenceUnderexplored, claimedUnavailable, claimsUnactedSuccess, successContradictedByPage, missingRequirements, absenceUnread, answerGaps, doneEvidence, givesUpUnseen, type RequirementProblem, requirementProblems, reportedValues, requirementKey, unbackedValues, uncalculatedAnswer } from './validation/done-evidence';
+import { endsOnUnsubmittedChoice, endsOnOpenedPanel, endsOnBlockedPage, pricesOutsideTaskRange, absenceUnderexplored, claimedUnavailable, claimsUnactedSuccess, successContradictedByPage, missingRequirements, absenceUnread, answerGaps, doneEvidence, givesUpUnseen, type RequirementProblem, requirementProblems, reportedValues, requirementKey, unbackedValues, uncalculatedAnswer } from './validation/done-evidence';
 import MessageManager from './messages/service';
 import type BrowserContext from '../browser/context';
 import { ActionBuilder } from './actions/builder';
@@ -50,7 +50,7 @@ import {
   type TaskCheckpoint,
 } from './contracts';
 import { ensureBrowserObservation, viewportText } from './validation/observation';
-import { dispatchGuard, echoesActionResult, hostOf, inventedPersonalData, isApproval, personalDataSources, isPageSideError, isStaleElementError } from './validation/service';
+import { dispatchGuard, echoesActionResult, hostOf, inventedPersonalData, isApproval, isQualifiedYes, personalDataSources, isPageSideError, isStaleElementError } from './validation/service';
 import type { ValidationStatus } from './validation/types';
 
 const logger = createLogger('Executor');
@@ -87,7 +87,8 @@ const REQUIREMENT_PROBLEM_NOTES: Record<RequirementProblem, (named: string) => s
   stale: named => `the current page no longer shows the evidence recorded for these applied requirements: ${named}. Every applied filter or sort must still be in effect on the CURRENT page (the selected option, the checked control, the sort label or the URL parameter); a later go_back, reload or new search can remove it. Check the current page state: apply again what is missing, or mark it pending or not_available.`,
   'search-only': named => `the evidence for these applied requirements is the search or its results, not a filter or sort the site applied: ${named}. Search text does not filter results. Apply each with the site's filter or sort controls (open a collapsed filter section if needed) and record the selected option, chip, sort label or URL parameter as evidence; mark it not_available only when the site offers no such control.`,
   unevidenced: named => `these requirements are marked applied with no evidence: ${named}. An applied requirement needs the thing the page now shows because of it: a selected filter option, an active filter chip, the sort label, a changed result list or count, or the URL parameter. Look at the current page, quote it, and if it is not there apply the requirement again with the site's own control (a filter that needs Apply or Search is not applied until the results change).`,
-  inexact: named => `the evidence for these applied requirements does not show what was applied exactly: ${named}. A range must be evidenced by the bound values the control or the address now holds (the numbers themselves, as the page writes them), and a "cheapest/newest/highest" requirement by the sort control or sort parameter in effect. Check the current page, apply the exact bounds or the sort, and record what it shows; mark it not_available only when the site offers no such control.`,
+  unquoted: named => `the evidence for these applied requirements is a description, not anything the current page shows: ${named}. Quote the page's own words that show each one applied (the selected option, the checked box, the active filter chip, the sort label) or the address parameter. A requirement met by reading the results instead of by the site's filter is not applied: use the filter the site offers, or mark it not_available with the reason.`,
+  inexact: named => `the evidence for these applied requirements does not show what was applied exactly: ${named}. A range must be evidenced by the bound values the control or the address now holds (the numbers themselves, as the page writes them), a value the task names (a ZIP code, a year, a price) by that value in the control or the address, never a nearby city or a rounded figure, and a "cheapest/newest/highest" requirement by the sort control or sort parameter in effect. Check the current page, apply the exact bounds or the sort, and record what it shows; mark it not_available only when the site offers no such control.`,
 };
 
 function requirementProblemNote(problems: { item: PlannerRequirement; problem: RequirementProblem }[]): string {
@@ -118,6 +119,10 @@ export interface ExecutorExtraArgs {
   agentOptions?: Partial<AgentOptions>;
   generalSettings?: GeneralSettingsConfig;
 }
+
+/** A question that asks the user to approve something the agent is about to do. */
+/** A yes/no question by its form: its last sentence opens with an auxiliary verb ("Should I send it?"), not "What"/"Which". */
+export const YES_NO_QUESTION = /(^|[.!?:]\s+)(do|does|did|should|shall|can|could|may|would|will|is|are|am|ok(ay)?|ready|want|shall)\b[^?]*\?\s*$/i;
 
 export class Executor {
   private readonly navigator: NavigatorAgent;
@@ -160,6 +165,10 @@ export class Executor {
   private emptyAnswerRefused = false;
   /** A done claiming the action happened with no page-changing step was sent back once. */
   private unactedRefused = false;
+  private priceRefused = false;
+  private blockedRefused = false;
+  private panelRefused = false;
+  private choiceRefused = false;
   /** A done whose answer did not carry what the task asked for was sent back once; once per task. */
   private answerGapRefused = false;
   private uncalculatedRefused = false;
@@ -197,8 +206,9 @@ export class Executor {
     const navigatorActionRegistry = new NavigatorActionRegistry(actionBuilder.buildDefaultActions());
     // Both prompts offer only the registered tools; with view_screenshot they say the navigator can look at the page.
     const tools = new Set(navigatorActionRegistry.getAllActions().map(action => action.name()));
-    this.navigatorPrompt = new NavigatorPrompt(context.options.maxActionsPerStep, tools, context.options.askLevel, context.options.research);
-    this.plannerPrompt = new PlannerPrompt(tools, context.options.askLevel, context.options.research);
+    const style = { answerDetail: context.options.answerDetail, thoroughness: context.options.thoroughness };
+    this.navigatorPrompt = new NavigatorPrompt(context.options.maxActionsPerStep, tools, context.options.askLevel, context.options.research, style);
+    this.plannerPrompt = new PlannerPrompt(tools, context.options.askLevel, context.options.research, style);
 
     // Initialize agents with their respective prompts
     this.navigator = new NavigatorAgent(navigatorActionRegistry, {
@@ -244,6 +254,8 @@ export class Executor {
    * task, its requirement checklist, approvals and progress stay as they are; a follow-up, by contrast, starts over.
    */
   steer(note: string): void {
+    this.context.approvedQuestion = null;
+    this.context.reconfirm = null;
     this.context.messageManager.addSteering(note);
     this.steered = true;
     this.goalRepeats.progress();
@@ -251,6 +263,8 @@ export class Executor {
   }
 
   addFollowUpTask(task: string): void {
+    this.context.approvedQuestion = null;
+    this.context.reconfirm = null;
     this.tasks.push(task);
     for (const value of credentialsInTask(task)) registerSecret(value);
     // A new message is a new request: earlier confirmations and refusals were about the previous one.
@@ -259,6 +273,8 @@ export class Executor {
     this.forgetRefusedIntents();
     // Requirements and the completion checks built on them belong to one task.
     this.context.requirements = [];
+    this.context.brief = null;
+    this.context.planOutline = [];
     this.context.requirementRefusals = 0;
     this.context.requirementReopens.clear();
     this.context.leavingAppliedChecked = false;
@@ -273,6 +289,10 @@ export class Executor {
     this.lastAnswer = '';
     this.emptyAnswerRefused = false;
     this.unactedRefused = false;
+    this.priceRefused = false;
+    this.blockedRefused = false;
+    this.panelRefused = false;
+    this.choiceRefused = false;
     this.answerGapRefused = false;
     this.uncalculatedRefused = false;
     this.contradictedRefused = false;
@@ -327,6 +347,19 @@ export class Executor {
     const pending = requirements.filter(item => item.status === 'pending').map(item => item.requirement);
     // Told to finish after a goal kept failing: the done ends the task, with what was not applied named below.
     if (this.mustFinish) return this.acceptCompletion(answer, requirements);
+    // The user answered "send it?" with something to do first ("format it", "yes, but change the subject"): the task is
+    // not over when that is done, the question is. Once per answer, so a model that still finishes is not looped.
+    // The user said yes to "should I send it?" and nothing was sent: the yes is the instruction to do it.
+    const yes = context.yesPending;
+    if (yes) {
+      context.yesPending = null;
+      return this.refuseCompletion(planOutput, `Not done: the user answered yes to your question "${yes.slice(0, 200)}", and that action has not been done. Do it now (it will not be asked again), check the page shows it done, then finish.`);
+    }
+    const reconfirm = context.reconfirm;
+    if (reconfirm) {
+      context.reconfirm = null;
+      return this.refuseCompletion(planOutput, `Not done: the user answered your question "${reconfirm.question.slice(0, 200)}" with something to do first, not a yes. Do what that answer asks (if not done yet), show the result, and ask that question again with ask_human; finish only after their answer.`);
+    }
     // Given up before looking: once, the planner has to look at what the site offers first.
     if (!this.unseenGiveUpRefused && givesUpUnseen(context, answer)) {
       this.unseenGiveUpRefused = true;
@@ -358,6 +391,26 @@ export class Executor {
     if (!this.unactedRefused && claimsUnactedSuccess(context, this.tasks.join('\n'), answer)) {
       this.unactedRefused = true;
       return this.refuseCompletion(planOutput, 'Not done: the answer says the task\'s action happened, but no step in this task has changed the page. Do the step now (if the user was asked and said yes, that is the go-ahead), then check the page shows the result before finishing.');
+    }
+    // The answer's prices are all outside the range the task states (picked a $9.99 item for "$15 to $20").
+    if (!this.priceRefused && !this.doneReportedFailure && pricesOutsideTaskRange(this.tasks[this.tasks.length - 1] ?? '', answer)) {
+      this.priceRefused = true;
+      return this.refuseCompletion(planOutput, 'Not done: the task states a price range, and every price in the answer is outside it. Go back to the results, pick an item whose price is inside the range (set the site\'s price filter or sort by price), check its price on the page, and finish with that one; if no item is inside the range, say so plainly instead of choosing another.');
+    }
+    // The last step opened a filter or sort panel and nothing was chosen in it.
+    if (!this.panelRefused && !this.doneReportedFailure && endsOnOpenedPanel(context)) {
+      this.panelRefused = true;
+      return this.refuseCompletion(planOutput, 'Not done: the last step only opened a filter, sort or refine panel, and no choice in it was made. Pick each option the task asks for in that panel (tick it, set it), press the panel\'s Apply, Search or Update button, and check the results page shows the filter applied before finishing.');
+    }
+    // The last step picked a value in a dropdown and the page was never told to use it.
+    if (!this.choiceRefused && !this.doneReportedFailure && endsOnUnsubmittedChoice(context)) {
+      this.choiceRefused = true;
+      return this.refuseCompletion(planOutput, 'Not done: the last step only picked a value in a dropdown. If the page needs a Search, Apply or Update button to use it, press it, then check the results show that value applied before finishing.');
+    }
+    // The page the task ends on refuses the browser, and the answer does not say so.
+    if (!this.blockedRefused && !this.doneReportedFailure && endsOnBlockedPage(context, answer)) {
+      this.blockedRefused = true;
+      return this.refuseCompletion(planOutput, 'Not done: the current page is an access-denied or block page, not the site\'s content. Reach the same information another way (the site\'s home page and its own navigation, a web search that names the site, or the same page from a different link), and if every route is blocked, say plainly in the answer that the site blocked access.');
     }
     // An answer quoting "Clicked button with index 2" reports what the agent did, not what the page shows. Two refusals
     // at most: a model that keeps quoting it should not burn the task's time limit.
@@ -544,6 +597,7 @@ export class Executor {
     this.context.routeSteps = [];
     this.context.routeNote = undefined;
     this.context.siteSkillNote = undefined;
+    this.context.personalNote = undefined;
     this.context.searchUrls.clear();
     // Findings belong to one task; a follow-up refers to earlier answers through the task archive.
     this.context.findings = [];
@@ -850,9 +904,13 @@ export class Executor {
         }
 
         // Emit final answer if available, otherwise use task ID
-        const finalMessage = this.context.finalAnswer || this.context.taskId;
-        await this.context.emitEvent(Actors.SYSTEM, ExecutionState.TASK_OK, finalMessage);
+        // Suggested next requests travel beside the answer, never inside it, so every reader of details gets the answer alone.
+        const followUps = (latestPlanOutput?.result?.follow_ups ?? []).map(item => String(item).trim()).filter(Boolean).slice(0, 3);
+        await this.context.emitEvent(Actors.SYSTEM, ExecutionState.TASK_OK, this.context.finalAnswer || this.context.taskId, undefined, { followUps });
         await this.saveCheckpoint(taskText, 'completed');
+        // Personal memory: lasting facts the user stated about themselves, read from their own messages only. After the
+        // answer, so it never delays it.
+        if (context.options.personalMemory) void this.navigator.learnAboutUser().catch(() => undefined);
 
         // Track task completion
         void analytics.trackTaskComplete(this.context.taskId);
@@ -1381,18 +1439,49 @@ export class Executor {
     await this.context.emitEvent(Actors.SYSTEM, ExecutionState.TASK_PAUSE, this.context.interruption ?? t('exec_task_pause'));
   }
 
+  /** The pending question's type (confirmation, permission, choice …), from its details. */
+  private questionType(): string {
+    const pending = this.context.pendingQuestion;
+    if (!pending) return '';
+    try {
+      const details = JSON.parse(pending.details ?? '{}') as { type?: string; actionType?: string; options?: unknown[] };
+      if (details.type === 'permission') return 'permission';
+      const options = (details.options ?? []).map(option => String(option).trim().toLowerCase());
+      if (details.actionType === 'confirmation' || details.type === 'confirmation' || (options.length === 2 && options.includes('yes') && options.includes('no'))) return 'confirmation';
+      return String(details.type ?? pending.type ?? '');
+    } catch {
+      return pending.type ?? '';
+    }
+  }
+
   /** `secrets` are values the user typed into password fields; they never appear in traces. */
   async submitHumanResponse(response: string, secrets: string[] = []): Promise<void> {
     for (const secret of secrets) registerSecret(secret);
     logger.info(`Submitting human response: ${response}`);
     const commitKey = this.context.pendingQuestion?.commitKey;
+    const asked = this.context.pendingQuestion?.question ?? '';
+    const kind = this.questionType();
+    // A qualified yes ("yes, but change the subject first") is neither: the change comes first, then a new question.
     if (commitKey && isApproval(response)) this.context.approvedCommitKey = commitKey;
-    else if (commitKey) this.context.declinedCommitKeys.add(commitKey);
+    else if (commitKey && !isQualifiedYes(response)) this.context.declinedCommitKeys.add(commitKey);
+    // The agent's own yes/no question ("Do you want me to send this email?"): a yes covers the action it names; any
+    // other answer is not a yes. A live run read "format the email" as approval and sent the mail.
+    const confirming = kind !== 'permission' && (!!commitKey || kind === 'confirmation' || YES_NO_QUESTION.test(asked));
+    this.context.approvedQuestion = confirming && !commitKey && isApproval(response) ? asked : null;
+    const instruction = confirming && !isApproval(response) && !/^\s*(no|nope|don'?t|do not|stop|cancel)\b/i.test(response);
+    this.context.reconfirm = instruction ? { question: asked, answer: response, rewrites: 0 } : null;
+    this.context.yesPending = this.context.approvedQuestion;
     this.context.pendingQuestion = null;
     this.forgetRefusedIntents();
     const host = hostOf(this.context.promptState?.url);
     for (const [placeholder, value] of this.context.messageManager.addHumanAnswer(response, secrets)) {
       this.context.secrets.set(placeholder, { value, host });
+    }
+    // Kept out of the user's own words, so no guard ever reads the agent's question as something the user said.
+    if (instruction) {
+      this.context.messageManager.addSystemNote(
+        `The user's answer above is not a yes to the question "${asked.slice(0, 200)}". Do not do what that question asked about. Do what the answer says, then ask again before doing it.`,
+      );
     }
     this.context.blockedState = null;
     // The user's answer is new information: goals that failed before may work with it.

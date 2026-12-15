@@ -14,6 +14,7 @@ import {
   sendKeysActionSchema,
   saveFindingsActionSchema,
   taskNotesActionSchema,
+  rememberActionSchema,
   assertActionSchema,
   calculateActionSchema,
   selectDropdownOptionActionSchema,
@@ -314,6 +315,8 @@ export class ActionBuilder {
   private buildMemoryActions(): Action[] {
     return [
       new Action((input) => this.memoryHandler.handleTaskNotes(input), taskNotesActionSchema),
+      // Personal memory, only when the user keeps it on (settings: personalMemory).
+      ...(this.context.options.personalMemory ? [new Action((input) => this.memoryHandler.handleRemember(input), rememberActionSchema)] : []),
       new Action((input) => this.memoryHandler.handleAssert(input), assertActionSchema),
       new Action((input) => this.memoryHandler.handleCalculate(input), calculateActionSchema),
     ];
@@ -324,17 +327,33 @@ export class ActionBuilder {
   }
 
   private buildChromeControlActions(): Action[] {
+    const need = this.withPermission.bind(this);
     return [
-      new Action((input) => this.manageBookmarksHandler.handleManageBookmarks(input), manageBookmarksActionSchema),
-      new Action((input) => this.manageReadingListHandler.handleManageReadingList(input), manageReadingListActionSchema),
-      new Action((input) => this.manageHistoryHandler.handleManageHistory(input), manageHistoryActionSchema),
+      new Action(need(['bookmarks'], input => this.manageBookmarksHandler.handleManageBookmarks(input)), manageBookmarksActionSchema),
+      new Action(need(['readingList'], input => this.manageReadingListHandler.handleManageReadingList(input)), manageReadingListActionSchema),
+      new Action(need(['history'], input => this.manageHistoryHandler.handleManageHistory(input)), manageHistoryActionSchema),
       new Action((input) => this.manageDownloadsHandler.handleManageDownloads(input), manageDownloadsActionSchema),
       new Action((input) => this.manageTabsHandler.handleManageTabs(input), manageTabsActionSchema),
       new Action((input) => this.manageWindowsHandler.handleManageWindows(input), manageWindowsActionSchema),
-      new Action((input) => this.managePrivacyHandler.handleManagePrivacy(input), managePrivacyActionSchema),
-      new Action((input) => this.manageExtensionsHandler.handleManageExtensions(input), manageExtensionsActionSchema),
-      new Action((input) => this.manageSystemHandler.handleManageSystem(input), manageSystemActionSchema),
-      new Action((input) => this.manageSessionsHandler.handleManageSessions(input), manageSessionsActionSchema)
+      new Action(need(['browsingData'], input => this.managePrivacyHandler.handleManagePrivacy(input)), managePrivacyActionSchema),
+      new Action(need(['management'], input => this.manageExtensionsHandler.handleManageExtensions(input)), manageExtensionsActionSchema),
+      new Action(need(['system.cpu', 'system.memory'], input => this.manageSystemHandler.handleManageSystem(input)), manageSystemActionSchema),
+      new Action(need(['sessions'], input => this.manageSessionsHandler.handleManageSessions(input)), manageSessionsActionSchema)
     ];
+  }
+
+  /**
+   * Runs a browser-data tool only once Chrome has granted its optional permission. Without it, the tool asks the user in
+   * the panel, where an Allow button requests the permission (Chrome needs a click in an extension page for that); the
+   * task waits, and after the answer the agent calls the tool again.
+   */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  private withPermission(permissions: string[], run: (input: any) => Promise<ActionResult>) {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    return async (input: any): Promise<ActionResult> => {
+      const browser = this.context.browserContext?.browser;
+      if (!browser?.hasPermissions || (await browser.hasPermissions(permissions))) return run(input);
+      return this.systemHandler.askForPermission(permissions);
+    };
   }
 }

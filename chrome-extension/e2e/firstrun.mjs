@@ -38,17 +38,19 @@ try {
 
   const options = await open('options/index.html');
   check('options shows the real version, not a hard-coded one', (await bodyText(options)).toLowerCase().includes(`v${JSON.parse(fs.readFileSync(path.join(DIST, 'manifest.json'))).version}`));
-  await options.evaluate(() => [...document.querySelectorAll('button')].find(b => b.innerText.trim() === 'Models').click());
+  await options.evaluate(() => [...document.querySelectorAll('button')].find(b => b.innerText.trim().split('\n')[0].trim() === 'Models').click());
   await sleep(500);
-  await options.click('button[title="Add New Provider"]');
+  await options.click('.provider-selector-container > button[aria-expanded]');
   await sleep(500);
   await options.evaluate(() => {
     [...document.querySelectorAll('button')].find(el => el.querySelector('span')?.textContent.trim() === 'OpenAI')?.click();
   });
   await sleep(800);
-  // The new card is collapsed under its name; opening it reveals the key field.
-  await options.click('[role=button][aria-label^="Toggle "]');
-  await sleep(600);
+  // A service just added opens with its key field showing; open it only if it is folded.
+  if (await options.$('[role=button][aria-label^="Toggle "][aria-expanded="false"]')) {
+    await options.click('[role=button][aria-label^="Toggle "][aria-expanded="false"]');
+    await sleep(600);
+  }
   const keyInput = await options.$('input[id$="-api-key"]');
   check('adding a provider offers an API key field', !!keyInput);
   await keyInput.type('sk-firstrun-not-a-real-key');

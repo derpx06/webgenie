@@ -309,23 +309,22 @@ export const useModelSettings = (_isDarkMode: boolean) => {
     }));
   };
 
+  /** Azure lists its deployments, every other service its model IDs; both are edited the same way. */
+  const listField = (config: Partial<ProviderConfig> | undefined) =>
+    config?.type === ProviderTypeEnum.AzureOpenAI ? 'azureDeploymentNames' : 'modelNames';
+
   const addModel = (provider: string, model: string) => {
-    if (!model.trim()) return;
+    const name = model.trim();
+    if (!name) return;
     setModifiedProviders(prev => new Set(prev).add(provider));
     setProviders(prev => {
       const providerData = prev[provider] || {};
-      let currentModels = providerData.modelNames;
-      if (currentModels === undefined) {
-        currentModels = [...(llmProviderModelNames[provider as keyof typeof llmProviderModelNames] || [])];
-      }
-      if (currentModels.includes(model.trim())) return prev;
-      return {
-        ...prev,
-        [provider]: {
-          ...providerData,
-          modelNames: [...currentModels, model.trim()],
-        },
-      };
+      const field = listField(providerData);
+      const current =
+        providerData[field] ??
+        (field === 'modelNames' ? [...(llmProviderModelNames[provider as keyof typeof llmProviderModelNames] || [])] : []);
+      if (current.includes(name)) return prev;
+      return { ...prev, [provider]: { ...providerData, [field]: [...current, name] } };
     });
     setNewModelInputs(prev => ({ ...prev, [provider]: '' }));
   };
@@ -334,22 +333,17 @@ export const useModelSettings = (_isDarkMode: boolean) => {
     setModifiedProviders(prev => new Set(prev).add(provider));
     setProviders(prev => {
       const providerData = prev[provider] || {};
-      if (!providerData.modelNames) {
-        const defaultModels = llmProviderModelNames[provider as keyof typeof llmProviderModelNames] || [];
-        const filteredModels = defaultModels.filter(model => model !== modelToRemove);
-        return {
-          ...prev,
-          [provider]: { ...providerData, modelNames: filteredModels },
-        };
-      }
-      return {
-        ...prev,
-        [provider]: {
-          ...providerData,
-          modelNames: providerData.modelNames.filter(model => model !== modelToRemove),
-        },
-      };
+      const field = listField(providerData);
+      const current =
+        providerData[field] ??
+        (field === 'modelNames' ? llmProviderModelNames[provider as keyof typeof llmProviderModelNames] || [] : []);
+      return { ...prev, [provider]: { ...providerData, [field]: current.filter(model => model !== modelToRemove) } };
     });
+  };
+
+  const handleAzureApiVersionChange = (provider: string, version: string) => {
+    setModifiedProviders(prev => new Set(prev).add(provider));
+    setProviders(prev => ({ ...prev, [provider]: { ...prev[provider], azureApiVersion: version.trim() } }));
   };
 
   const getButtonProps = (provider: string) => {
@@ -620,6 +614,7 @@ export const useModelSettings = (_isDarkMode: boolean) => {
     availableModels,
     selectedSpeechToTextModel,
     handleApiKeyChange,
+    handleAzureApiVersionChange,
     handleRegionChange,
     handleSecretKeyChange,
     handleSessionTokenChange,

@@ -13,6 +13,8 @@ export interface Message {
   timestamp: number; // Unix timestamp in milliseconds
   isFailed?: boolean;
   isCancelled?: boolean;
+  /** Suggested next requests under an answer. */
+  followUps?: string[];
 }
 
 export interface ChatMessage extends Message {

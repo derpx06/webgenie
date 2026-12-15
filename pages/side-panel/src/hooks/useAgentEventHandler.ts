@@ -182,6 +182,7 @@ export const useAgentEventHandler = ({
                 timestamp,
                 isFailed: actor === Actors.SYSTEM && state === ExecutionState.TASK_FAIL,
                 isCancelled: actor === Actors.SYSTEM && state === ExecutionState.TASK_CANCEL,
+                ...(state === ExecutionState.TASK_OK && data?.followUps?.length ? { followUps: data.followUps.slice(0, 3) } : {}),
             });
         }
         if (displayProgress) appendMessage({ actor, content: progressMessage, timestamp });

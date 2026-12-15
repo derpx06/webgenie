@@ -266,11 +266,14 @@ async function generate(stage, system, text, images = [], calls = []) {
       }
       const host =
         opts.location === 'global' ? 'aiplatform.googleapis.com' : `${opts.location}-aiplatform.googleapis.com`;
-      const url = `https://${host}/v1/projects/${project}/locations/${opts.location}/publishers/google/models/${callModel}:generateContent`;
+      const KEY = process.env.E2E_GEMINI_KEY;
+      const url = KEY
+        ? `https://generativelanguage.googleapis.com/v1beta/models/${callModel}:generateContent`
+        : `https://${host}/v1/projects/${project}/locations/${opts.location}/publishers/google/models/${callModel}:generateContent`;
       try {
         const response = await fetch(url, {
           method: 'POST',
-          headers: { authorization: `Bearer ${accessToken()}`, 'content-type': 'application/json' },
+          headers: KEY ? { 'x-goog-api-key': KEY, 'content-type': 'application/json' } : { authorization: `Bearer ${accessToken()}`, 'content-type': 'application/json' },
           body,
           signal: AbortSignal.timeout(300_000),
         });
@@ -493,7 +496,7 @@ function summarize(tasks) {
 }
 
 async function main() {
-  if (!DRY) project ??= gcloud('config', 'get-value', 'project');
+  if (!DRY && !process.env.E2E_GEMINI_KEY) project ??= gcloud('config', 'get-value', 'project');
   const outFile = path.join(runDir, DRY ? 'judgments.dry-run.json' : (opts.out ?? 'judgments.json'));
   const readTasks = file => (fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')).tasks : {});
   // A shard judge skips what judgments.json already holds; its own file adds what it judged since.

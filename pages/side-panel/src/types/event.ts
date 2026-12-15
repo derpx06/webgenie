@@ -53,6 +53,8 @@ export interface EventData {
   maxSteps: number;
   /** details is the content of the event */
   details: string;
+  /** task.ok: suggested next requests. */
+  followUps?: string[];
 }
 
 /**
