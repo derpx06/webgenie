@@ -1,0 +1,14 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "geist",
+        "createdAt": "2026-12-05T10:58:34.382Z",
+        "reason": "Claude's call: Geist is WebGenie's brand typeface, shipped in the extension (chrome-extension/public/fonts, tokens.css --wg-font); the website matches the product"
+      }
+    ]
+  }
+}

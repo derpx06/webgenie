@@ -19,15 +19,15 @@
     <h2 id="install">Install</h2>
     <p>WebGenie works in Chrome, Edge and other Chromium browsers, version 120 or later.</p>
     <ol>
-      <li>Get the extension folder, one of two ways:
-        <ul>
-          <li>download the zip attached to the latest <a href="{{REPO}}/releases">GitHub release</a> and unzip it;</li>
-          <li>or build it: clone the <a href="{{REPO}}">repository</a>, then run <code>pnpm install</code> and <code>pnpm build</code> (Node 22.12 or later). The folder is <code>dist/</code>.</li>
-        </ul>
-        Once the Chrome Web Store listing is live, install from there instead.</li>
-      <li>Open <code>chrome://extensions</code> and turn on <b>Developer mode</b>, top right.</li>
-      <li>Click <b>Load unpacked</b> and choose the unzipped folder.</li>
+      <li>Open <a href="{{STORE}}">WebGenie on the Chrome Web Store</a> and click <b>Add to Chrome</b>.</li>
       <li>Pin WebGenie from the puzzle-piece menu, then click its icon to open the side panel.</li>
+    </ol>
+    <h3 id="install-source">Install from GitHub instead</h3>
+    <p>If you would rather run a build you made or checked yourself:</p>
+    <ol>
+      <li>Get the extension folder: download the zip attached to the latest <a href="{{REPO}}/releases">GitHub release</a> and unzip it, or clone the <a href="{{REPO}}">repository</a> and run <code>pnpm install</code> and <code>pnpm build</code> (Node 22.12 or later); the folder is <code>dist/</code>.</li>
+      <li>Open <code>chrome://extensions</code> and turn on <b>Developer mode</b>, top right.</li>
+      <li>Click <b>Load unpacked</b> and choose the folder.</li>
     </ol>
     <p>The first time, the panel shows a short notice: what WebGenie does, what it sends and to whom, and what it will never do. It will not start a task until you have read and accepted it.</p>
 
