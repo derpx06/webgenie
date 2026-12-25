@@ -47,8 +47,8 @@ const layout = (page, body) => {
 <title>${page.title}</title>
 <meta name="description" content="WebGenie is a Chrome side-panel assistant that does tasks on websites while you watch, with your own AI key and no WebGenie server.">
 <meta name="color-scheme" content="dark light">
-<meta name="theme-color" content="#f6f4fb" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0b0a12" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f8f3fa" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#140a1c" media="(prefers-color-scheme: dark)">
 <meta property="og:title" content="${page.title}">
 <meta property="og:description" content="A Chrome side panel that does tasks on websites while you watch, with your own AI key and no WebGenie server.">
 <meta property="og:image" content="${SITE}/assets/webgenie-logo.png">
