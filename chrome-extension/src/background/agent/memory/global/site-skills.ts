@@ -12,7 +12,7 @@
 import { createLogger } from '../../../log';
 import { registrableDomain } from '../../../browser/util';
 import { untrustedInline } from '../../messages/utils';
-import { MEMORY_KEY_PREFIX } from './clear';
+import { inOrder, MEMORY_KEY_PREFIX } from './clear';
 import type { RouteStep } from './types';
 import type { LedgerEntry } from '../in-chat/ledger';
 
@@ -142,20 +142,22 @@ export const SiteSkills = {
     const searchUrl = [...run.urls].map(searchPattern).find(pattern => pattern && domainOf(pattern) === domain);
     if (steps.length === 0 && !searchUrl) return;
     try {
-      const skills = await load();
-      const known = skills.find(skill => skill.domain === domain);
-      const rest = skills.filter(skill => skill.domain !== domain);
-      rest.push({
-        domain,
-        ...(searchUrl ? { searchUrl } : {}),
-        steps,
-        traps: trapsFrom(run.ledger),
-        verifiedAt: Date.now(),
-        confirmations: (known?.confirmations ?? 0) + 1,
-        // A run that worked pays back one failure: the site works again.
-        failures: Math.max(0, (known?.failures ?? 0) - 1),
+      await inOrder(async () => {
+        const skills = await load();
+        const known = skills.find(skill => skill.domain === domain);
+        const rest = skills.filter(skill => skill.domain !== domain);
+        rest.push({
+          domain,
+          ...(searchUrl ? { searchUrl } : {}),
+          steps,
+          traps: trapsFrom(run.ledger),
+          verifiedAt: Date.now(),
+          confirmations: (known?.confirmations ?? 0) + 1,
+          // A run that worked pays back one failure: the site works again.
+          failures: Math.max(0, (known?.failures ?? 0) - 1),
+        });
+        await store(rest);
       });
-      await store(rest);
     } catch (error) {
       logger.error('Saving the site skill failed:', error);
     }
@@ -170,12 +172,14 @@ export const SiteSkills = {
     const domain = domainOf(startUrl);
     if (!domain) return;
     try {
-      const skills = await load();
-      const skill = skills.find(entry => entry.domain === domain);
-      if (!skill) return;
-      skill.failures++;
-      logger.info(`Site skill for ${domain} demoted after a failed task (confirmations ${skill.confirmations}, failures ${skill.failures})`);
-      await store(skills);
+      await inOrder(async () => {
+        const skills = await load();
+        const skill = skills.find(entry => entry.domain === domain);
+        if (!skill) return;
+        skill.failures++;
+        logger.info(`Site skill for ${domain} demoted after a failed task (confirmations ${skill.confirmations}, failures ${skill.failures})`);
+        await store(skills);
+      });
     } catch (error) {
       logger.error('Demoting the site skill failed:', error);
     }

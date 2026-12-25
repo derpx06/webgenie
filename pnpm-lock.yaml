@@ -200,6 +200,9 @@ importers:
       tldts:
         specifier: ^7.4.13
         version: 7.4.13
+      unpdf:
+        specifier: 3.1.0
+        version: 3.1.0
       webextension-polyfill:
         specifier: ^0.12.0
         version: 0.12.0
@@ -224,7 +227,7 @@ importers:
         version: link:../packages/vite-config
       '@laynezh/vite-plugin-lib-assets':
         specifier: ^0.6.1
-        version: 0.6.1(vite@6.4.2(@types/node@25.6.0)(jiti@2.7.0)(terser@5.46.2)(tsx@4.20.6)(yaml@2.8.4))
+        version: 0.6.1(vite@5.4.21(@types/node@25.6.0)(terser@5.46.2))
       '@types/ws':
         specifier: ^8.5.13
         version: 8.18.1
@@ -4539,6 +4542,17 @@ packages:
   unist-util-visit@5.1.0:
     resolution: {integrity: sha512-m+vIdyeCOpdr/QeQCu2EzxX/ohgS8KbnPDgFni4dQsfSCtpz8UqDyY5GjRru8PDKuYn7Fq19j1CQ+nJSsGKOzg==}
 
+  unpdf@3.1.0:
+    resolution: {integrity: sha512-QR8UEfSvfKoj6dJ94p9Ao91ozcyGQlUHwYs3/ev0fYXW++WMBo7KFQYQ9VAvnDzbx+WHeaf/ZsacUaUqnWfhYg==}
+    peerDependencies:
+      '@napi-rs/canvas': ^0.1.69 || ^1.0.0
+      pdfjs-dist: '*'
+    peerDependenciesMeta:
+      '@napi-rs/canvas':
+        optional: true
+      pdfjs-dist:
+        optional: true
+
   update-browserslist-db@1.2.3:
     resolution: {integrity: sha512-Js0m9cx+qOgDxo0eMiFGEueWztz+d4+M3rGlmKPT+T4IS/jP4ylw3Nwpu6cpTTP8R1MAC1kF4VbdLt3ARf209w==}
     hasBin: true
@@ -5600,13 +5614,13 @@ snapshots:
     transitivePeerDependencies:
       - ws
 
-  '@laynezh/vite-plugin-lib-assets@0.6.1(vite@6.4.2(@types/node@25.6.0)(jiti@2.7.0)(terser@5.46.2)(tsx@4.20.6)(yaml@2.8.4))':
+  '@laynezh/vite-plugin-lib-assets@0.6.1(vite@5.4.21(@types/node@25.6.0)(terser@5.46.2))':
     dependencies:
       escape-string-regexp: 4.0.0
       loader-utils: 3.3.1
       mrmime: 1.0.1
       semver: 7.7.3
-      vite: 6.4.2(@types/node@25.6.0)(jiti@2.7.0)(terser@5.46.2)(tsx@4.20.6)(yaml@2.8.4)
+      vite: 5.4.21(@types/node@25.6.0)(terser@5.46.2)
 
   '@nodable/entities@2.1.0': {}
 
@@ -9969,6 +9983,8 @@ snapshots:
       '@types/unist': 3.0.3
       unist-util-is: 6.0.1
       unist-util-visit-parents: 6.0.2
+
+  unpdf@3.1.0: {}
 
   update-browserslist-db@1.2.3(browserslist@4.28.2):
     dependencies:

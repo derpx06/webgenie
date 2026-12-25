@@ -164,6 +164,6 @@ export const OptionsSidebar = ({ activeTab, onTabClick, onJump }: OptionsSidebar
 export const OptionsHeader = ({ title, subtitle }: { title: string; subtitle: string }) => (
   <header className="mb-8 flex flex-col gap-1.5">
     <h1 className="text-[28px] font-semibold leading-tight tracking-[-0.02em]">{title}</h1>
-    {subtitle && <p className="max-w-xl text-[15px] leading-relaxed" style={{ color: 'var(--wg-text-3)' }}>{subtitle}</p>}
+    {subtitle && <p className="max-w-2xl text-pretty text-[15px] leading-relaxed" style={{ color: 'var(--wg-text-3)' }}>{subtitle}</p>}
   </header>
 );

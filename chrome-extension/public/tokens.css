@@ -28,7 +28,7 @@
   --wg-surface: #18171a; --wg-surface-2: #201f22; --wg-surface-3: #29282c;
   --wg-raise: linear-gradient(180deg, #242326, #1d1c1f);
   --wg-border: rgba(255, 255, 255, 0.07); --wg-border-strong: rgba(255, 255, 255, 0.12);
-  --wg-text: #f2efea; --wg-text-2: #bdb7ae; --wg-text-3: #8c867e; --wg-text-4: #615c56;
+  --wg-text: #f2efea; --wg-text-2: #bdb7ae; --wg-text-3: #9b958c; --wg-text-4: #7d776f;
   --wg-ok: #8bc9a0; --wg-ok-bg: rgba(139, 201, 160, 0.12); --wg-ok-border: rgba(139, 201, 160, 0.28);
   --wg-err: #ee8e7f; --wg-err-bg: rgba(238, 142, 127, 0.12); --wg-err-border: rgba(238, 142, 127, 0.3);
   --wg-sh-1: 0 1px 2px rgba(0, 0, 0, 0.4);
@@ -47,8 +47,8 @@
   --wg-surface: #ffffff; --wg-surface-2: #f3f0ea; --wg-surface-3: #e9e5dd;
   --wg-raise: linear-gradient(180deg, #ffffff, #fbf9f6);
   --wg-border: rgba(40, 30, 20, 0.09); --wg-border-strong: rgba(40, 30, 20, 0.16);
-  --wg-text: #1f1c19; --wg-text-2: #4f4a44; --wg-text-3: #767067; --wg-text-4: #a39d94;
-  --wg-ok: #2f8a55; --wg-ok-bg: rgba(47, 138, 85, 0.1); --wg-ok-border: rgba(47, 138, 85, 0.26);
+  --wg-text: #1f1c19; --wg-text-2: #4f4a44; --wg-text-3: #686259; --wg-text-4: #8a847b;
+  --wg-ok: #26744a; --wg-ok-bg: rgba(47, 138, 85, 0.1); --wg-ok-border: rgba(47, 138, 85, 0.26);
   --wg-err: #c4473a; --wg-err-bg: rgba(196, 71, 58, 0.08); --wg-err-border: rgba(196, 71, 58, 0.26);
   --wg-sh-1: 0 1px 2px rgba(40, 30, 20, 0.06);
   --wg-sh-2: 0 10px 30px -14px rgba(40, 30, 20, 0.25);

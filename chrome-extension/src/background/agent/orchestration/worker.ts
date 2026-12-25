@@ -11,6 +11,7 @@
  * The runner takes its browser and its executor as dependencies, so a test drives the real thing on the fakes in
  * `agent/__tests__/fakes.ts` and `background/index.ts` supplies the Chrome ones.
  */
+import { t } from '@extension/i18n';
 import type BrowserContext from '../../browser/context';
 import type { Executor } from '../executor';
 import { ExecutionState, type AgentEvent } from '../event/types';
@@ -70,7 +71,12 @@ export function createWorkerRunner(deps: WorkerDeps): NodeRunner {
         const detail = event.data.details ?? '';
         if (detail) lastDetail = detail;
         if (event.state === ExecutionState.TASK_OK) ok = true;
-        control.onWaiting?.(event.state === ExecutionState.ACT_ASK_HUMAN || event.state === ExecutionState.TASK_PAUSE);
+        const state = agent.getContext();
+        // The start of a run clears an earlier stop, so an abort that landed just before it is repeated here.
+        if (control.signal.aborted && !state.stopped) void agent.cancel();
+        // Read from the worker, not from this one event: the step that asked still reports its end after the question,
+        // and a paused worker its last action after the pause. Either one restarted the clock of a worker the user holds.
+        control.onWaiting?.(event.state === ExecutionState.ACT_ASK_HUMAN || state.paused || state.waitingForHuman || state.pendingQuestion !== null);
         const usage = event.data.usage;
         control.onProgress(
           `${event.state}|${detail.slice(0, 120)}`,
@@ -78,6 +84,8 @@ export function createWorkerRunner(deps: WorkerDeps): NodeRunner {
         );
       });
 
+      // Stopped while its tab was opening: a listener added now never fires, and the worker would run on unsupervised.
+      if (control.signal.aborted) throw new Error('the worker was stopped before it started');
       const stop = () => void agent.cancel();
       control.signal.addEventListener('abort', stop, { once: true });
       try {
@@ -99,6 +107,8 @@ export function createWorkerRunner(deps: WorkerDeps): NodeRunner {
         urls: [...context.visitedUrls],
         facts: [...context.findings, ...workerEvidence(context, answer)],
       };
+      // A closed tab begins again in a new one; waiting longer for an answer or for the provider is not helped by that.
+      if (!result.ok && context.interruption && context.interruption !== t('bg_interrupt_tabClosed')) result.waiting = context.interruption;
       if (!result.ok) result.error = context.interruption ?? lastDetail ?? 'the worker did not finish its subtask';
       return result;
     } finally {

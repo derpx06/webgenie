@@ -17,14 +17,18 @@ import {
   aimPoint,
   caretTrack,
   chipPlacement,
+  clampPoint,
   arcPath,
   exactPoint,
+  glideMs,
   haloBox,
+  isQuestion,
   motion,
   ringOffset,
   SOFT_EASING,
   stageColors,
   stageForAction,
+  statusLine,
   TRAVEL_EASING,
   travelMotion,
   truncateGoal,
@@ -43,10 +47,14 @@ const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 const CHIP_REST_MS = 2400;
 /** How long the capsule stays open after the last sign of life before it collapses to a dot. */
 const CAPSULE_IDLE_MS = 120_000;
-/** One glide to a target. Long enough to read as a hand moving, short enough not to hold up the run. */
-const TRAVEL_MS = 460;
-/** How long a typed field takes to fill: the caret and the cursor share this clock. */
-const TYPE_MS = 1500;
+/** The longest glide to a target; a short hop takes less (`glideMs`). It reads as a hand moving and holds nothing up. */
+const TRAVEL_MS = 420;
+/** A correction on arrival: the background waits 100 ms for it before it presses. */
+const CORRECT_MS = 120;
+/** How long the field being typed in stays lit. */
+const TYPE_MS = 900;
+/** How long a clicked element stays lit: long enough to see what was clicked. */
+const CLICK_HALO_MS = 900;
 /** The motion smear is drawn at this length and stretched to the distance actually travelled. */
 const SMEAR_LENGTH = 90;
 
@@ -64,52 +72,36 @@ const CSS = `
   --wg-font-sm: 500 11.5px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   --wg-radius: 12px;
   --wg-ink: #eef1f6;
-  --wg-glass: rgba(17, 19, 25, 0.88);
+  --wg-glass: rgba(24, 20, 31, 0.9);
   --wg-blur: blur(22px) saturate(180%);
   /* A hairline, a top light and a lift — the same three on every surface. */
   --wg-surface:
     inset 0 0 0 1px rgba(255, 255, 255, 0.11),
     inset 0 1px 0 rgba(255, 255, 255, 0.11),
-    0 10px 30px rgba(0, 0, 0, 0.30),
-    0 2px 6px rgba(0, 0, 0, 0.16);
+    0 8px 24px -6px rgba(16, 10, 22, 0.34),
+    0 1px 3px rgba(16, 10, 22, 0.18);
 }
 
 * { box-sizing: border-box; }
 
 /* ── Ambient border ─────────────────────────────────────────────────────── */
-/* Light pooled along the edges, as inset shadow rather than a gradient: a gradient large enough to
-   reach the corners draws a visible arc across a wide viewport, and blurring it costs a full-screen
-   filter on every frame of the breath. The negative spreads keep the falloff tight to the edge — a
-   wide, un-spread blur leaves a faint rounded rectangle drawn across the middle of a pale page. */
+/* Light resting along the window's edges, never a frame drawn on it: two pools of colour, one of each theme hue,
+   drift slowly round the page. The mask is still (a bright hairline at the very edge that falls away inside forty
+   pixels); only the conic square behind it turns, and a turning transform costs the page nothing. */
 .border {
   position: absolute;
   inset: 0;
-  border-radius: 16px;
-  opacity: 0;
-  transition: opacity ${SLOW}ms ${SOFT_EASING};
-  box-shadow:
-    inset 0 0 0 1px rgba(var(--wg-b), 0.18),
-    inset 0 0 14px -5px rgba(var(--wg-b), 0.32),
-    inset 0 0 40px -18px rgba(var(--wg-a), 0.4);
-}
-.border.on {
-  opacity: 1;
-  animation: breathe var(--wg-speed, 4s) ease-in-out infinite;
-}
-@keyframes breathe { 0%, 100% { opacity: 0.6; } 50% { opacity: 1; } }
-
-/* The frame: a bright gradient ring around the whole window, with a comet of light that circles it. The ring is a
-   static mask; only the conic square behind it turns, and a turning transform costs the page nothing. */
-.frame {
-  position: absolute;
-  inset: 0;
-  padding: 3.5px;
-  border-radius: 16px;
   overflow: hidden;
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  opacity: 0;
+  transition: opacity 900ms ${SOFT_EASING};
+  --wg-fall: #000 0, #000 1.5px, rgba(0, 0, 0, 0.44) 2.5px, rgba(0, 0, 0, 0.27) 8px, rgba(0, 0, 0, 0.12) 18px, rgba(0, 0, 0, 0.04) 30px, transparent 44px;
+  -webkit-mask: linear-gradient(to right, var(--wg-fall)), linear-gradient(to left, var(--wg-fall)), linear-gradient(to bottom, var(--wg-fall)), linear-gradient(to top, var(--wg-fall));
+  mask: linear-gradient(to right, var(--wg-fall)), linear-gradient(to left, var(--wg-fall)), linear-gradient(to bottom, var(--wg-fall)), linear-gradient(to top, var(--wg-fall));
 }
+.border.on { opacity: 1; }
+.frame { position: absolute; inset: 0; }
+.border.on .frame { animation: breathe calc(var(--wg-speed, 4s) * 1.3) ease-in-out infinite; }
+@keyframes breathe { 0%, 100% { opacity: 0.8; } 50% { opacity: 1; } }
 .frame::before, .rim::before {
   content: "";
   position: absolute;
@@ -117,11 +109,14 @@ const CSS = `
   top: 50%;
   aspect-ratio: 1;
   background: conic-gradient(from 0deg,
-    rgba(var(--wg-a), 0.55) 0%, rgb(var(--wg-b)) 12%, rgba(var(--wg-a), 0.15) 30%,
-    rgba(var(--wg-a), 0.15) 50%, rgb(var(--wg-b)) 64%, rgba(var(--wg-a), 0.9) 78%, rgba(var(--wg-a), 0.55) 100%);
-  animation: orbit calc(var(--wg-speed, 4s) * 2.2) linear infinite;
+    rgba(var(--wg-a), 0.26) 0%, rgba(var(--wg-a), 0.7) 12%, rgb(var(--wg-a)) 21%, rgba(var(--wg-a), 0.6) 32%,
+    rgba(var(--wg-b), 0.26) 48%, rgba(var(--wg-b), 0.7) 62%, rgb(var(--wg-b)) 71%, rgba(var(--wg-b), 0.6) 82%, rgba(var(--wg-a), 0.26) 100%);
+  animation: orbit calc(var(--wg-speed, 4s) * 3) linear infinite;
 }
-.frame::before { width: 250vmax; margin: -125vmax 0 0 -125vmax; }
+/* A turning square covers the window at every angle once its side is the window's diagonal: at most 141.5vmax. */
+.frame::before { width: 142vmax; margin: -71vmax 0 0 -71vmax; }
+/* Both keep turning while faded out otherwise, a layer larger than the window redrawn for nothing. */
+.border:not(.on) .frame::before, .capsule:not(.on) .rim::before { animation-play-state: paused; }
 @keyframes orbit { to { transform: rotate(360deg); } }
 /* The same ring, closed around the status capsule. */
 .rim {
@@ -141,25 +136,23 @@ const CSS = `
 .halo {
   position: absolute;
   opacity: 0;
-  background: radial-gradient(ellipse at center, rgba(var(--wg-b), 0.18), rgba(var(--wg-a), 0.04) 72%);
+  background: rgba(var(--wg-b), 0.09);
   box-shadow:
-    0 0 0 1px rgba(var(--wg-b), 0.55),
-    0 0 12px 2px rgba(var(--wg-a), 0.55),
-    0 0 34px 8px rgba(var(--wg-a), 0.32),
-    inset 0 0 12px rgba(var(--wg-b), 0.34);
+    0 0 0 1.5px rgba(var(--wg-a), 0.95),
+    0 0 0 5px rgba(var(--wg-a), 0.2),
+    0 6px 26px rgba(var(--wg-a), 0.34);
 }
 
 /* ── Press ripple ───────────────────────────────────────────────────────── */
 .ripple {
   position: absolute;
-  width: 150px;
-  height: 150px;
-  margin: -75px 0 0 -75px;
+  width: 96px;
+  height: 96px;
+  margin: -48px 0 0 -48px;
   border-radius: 50%;
   opacity: 0;
-  border: 2px solid rgba(var(--wg-b), 0.9);
-  background: radial-gradient(circle, rgba(var(--wg-b), 0.30), rgba(var(--wg-a), 0) 68%);
-  box-shadow: 0 0 22px rgba(var(--wg-a), 0.55), inset 0 0 18px rgba(var(--wg-a), 0.35);
+  border: 1.5px solid rgba(var(--wg-a), 0.95);
+  background: radial-gradient(circle, rgba(var(--wg-b), 0) 30%, rgba(var(--wg-b), 0.26) 70%);
 }
 
 /* ── Typing caret ───────────────────────────────────────────────────────── */
@@ -204,53 +197,55 @@ const CSS = `
   width: 28px;
   height: 13px;
   border-radius: 50%;
-  background: radial-gradient(ellipse at center, rgba(6, 10, 18, 0.30), rgba(6, 10, 18, 0) 70%);
+  background: radial-gradient(ellipse at center, rgba(16, 10, 22, 0.17), rgba(16, 10, 22, 0) 70%);
   transform: translate3d(3px, 5px, 0);
   transition: transform ${FAST}ms ${SOFT_EASING}, opacity ${FAST}ms ${SOFT_EASING};
 }
 .cursor.press .shadow { transform: translate3d(1px, 1px, 0) scale(0.62); opacity: 0.85; }
 
-/* Small and dense, sitting under the body rather than washing over it: a contact glow, not a blur. */
+/* A little light carried under the hand, falling off long before the eye can find its edge. */
 .glow {
   position: absolute;
-  left: -11px;
-  top: -8px;
-  width: 34px;
-  height: 34px;
+  left: -22px;
+  top: -20px;
+  width: 64px;
+  height: 64px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(var(--wg-a), 0.28), rgba(var(--wg-a), 0.08) 40%, rgba(var(--wg-a), 0) 66%);
-  transition: opacity ${MEDIUM}ms ${SOFT_EASING};
+  background: radial-gradient(circle, rgba(var(--wg-a), 0.3), rgba(var(--wg-a), 0.13) 34%, rgba(var(--wg-a), 0.03) 56%, rgba(var(--wg-a), 0) 70%);
+  transition: opacity ${MEDIUM}ms ${SOFT_EASING}, transform ${MEDIUM}ms ${SOFT_EASING};
 }
-.cursor.press .glow { opacity: 0.45; }
+.cursor.press .glow { transform: scale(0.7); }
 
-/* Motion smear: drawn pointing right from the tip, then rotated back along the path it came from. */
+/* Motion trail: a tapering ribbon drawn pointing right from the tip, then rotated back along the path it came from. */
 .smear {
   position: absolute;
   left: 0;
-  top: -6px;
+  top: -5px;
   width: ${SMEAR_LENGTH}px;
-  height: 12px;
-  border-radius: 6px;
+  height: 10px;
   opacity: 0;
   transform-origin: 0 50%;
-  background: linear-gradient(to right, rgba(var(--wg-b), 0.5), rgba(var(--wg-a), 0.12) 45%, rgba(var(--wg-a), 0) 88%);
-  filter: blur(4px);
+  clip-path: polygon(0 0, 100% 46%, 100% 54%, 0 100%);
+  background: linear-gradient(to right, rgba(var(--wg-a), 0.75), rgba(var(--wg-b), 0.35) 45%, rgba(var(--wg-b), 0));
+  filter: blur(1.2px);
 }
 
 /* The pointer's tip lands on (0, 0) of its layer, which is the point the agent is acting on. */
 .arrow {
   display: block;
   margin: -2px 0 0 -2px;
-  filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.28)) drop-shadow(0 4px 10px rgba(var(--wg-a), 0.35));
+  /* The first shadow is the edge: without it the white rim disappears on a white page. */
+  filter: drop-shadow(0 0 0.7px rgba(20, 14, 24, 0.7)) drop-shadow(0 2px 3px rgba(20, 14, 24, 0.28));
 }
 
 /* ── Goal chip ──────────────────────────────────────────────────────────── */
 .chip {
   position: absolute;
   max-width: 268px;
-  padding: 7px 12px;
+  padding: 4px 12px;
   border-radius: var(--wg-radius);
   font: var(--wg-font);
+  line-height: 1.5;
   letter-spacing: -0.05px;
   white-space: nowrap;
   overflow: hidden;
@@ -261,8 +256,7 @@ const CSS = `
   -webkit-backdrop-filter: var(--wg-blur);
   box-shadow: var(--wg-surface), 0 0 24px rgba(var(--wg-a), 0.16);
   opacity: 0;
-  transform: translate3d(0, 0, 0);
-  transition: opacity ${MEDIUM}ms ${SOFT_EASING}, transform ${SLOW}ms ${TRAVEL_EASING};
+  transition: opacity ${MEDIUM}ms ${SOFT_EASING};
 }
 .chip.on { opacity: 1; }
 
@@ -283,10 +277,10 @@ const CSS = `
   letter-spacing: -0.05px;
   white-space: nowrap;
   overflow: hidden;
-  background: linear-gradient(135deg, rgba(var(--wg-a), 0.16), rgba(var(--wg-a), 0.04) 60%), var(--wg-glass);
+  background: linear-gradient(135deg, rgba(var(--wg-b), 0.08), rgba(var(--wg-a), 0.02) 60%), var(--wg-glass);
   backdrop-filter: var(--wg-blur);
   -webkit-backdrop-filter: var(--wg-blur);
-  box-shadow: var(--wg-surface), 0 0 34px rgba(var(--wg-a), 0.28);
+  box-shadow: var(--wg-surface), 0 0 30px rgba(var(--wg-a), 0.18);
   opacity: 0;
   transform: translate3d(-50%, 130%, 0);
   transition:
@@ -308,13 +302,14 @@ const CSS = `
   transition: opacity ${FAST}ms ${SOFT_EASING};
 }
 .capsule.tiny .text { opacity: 0; }
-.capsule .label { overflow: hidden; text-overflow: ellipsis; }
+/* Room for the tails of g, p and y, which a line exactly as tall as the type cuts off. */
+.capsule .label { overflow: hidden; text-overflow: ellipsis; line-height: 1.5; }
 /* The step count is support, not headline: smaller, quieter, and gone when there is no limit. */
 .capsule .count {
   flex: none;
   font: var(--wg-font-sm);
   font-variant-numeric: tabular-nums;
-  color: rgba(238, 241, 246, 0.5);
+  color: rgba(238, 241, 246, 0.66);
 }
 .capsule .count:empty { display: none; }
 .ring { display: block; flex: none; width: 22px; height: 22px; transform: rotate(-90deg); }
@@ -333,34 +328,46 @@ const CSS = `
   filter: drop-shadow(0 0 4px rgba(var(--wg-a), 0.85));
   animation: pip 2.4s ease-in-out infinite;
 }
+/* Finished: the dot becomes a tick and the ring closes. */
+.ring .tick { fill: none; stroke: rgb(var(--wg-b)); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 12; stroke-dashoffset: 12; transform: rotate(90deg); transform-origin: 11px 11px; }
+.capsule.finished .tick { stroke-dashoffset: 0; transition: stroke-dashoffset ${MEDIUM}ms ${SOFT_EASING}; }
+.capsule.finished .pip { display: none; }
+.capsule.finished .fill { stroke-dashoffset: 0; }
+/* Waiting for the person: the one state that asks for something, so the one that stands out. */
+.capsule.yours { background: linear-gradient(135deg, rgba(var(--wg-a), 0.34), rgba(var(--wg-a), 0.14) 70%), var(--wg-glass); }
+.capsule.on.yours { max-width: min(680px, 86vw); }
+.capsule .yours-tag { display: none; flex: none; line-height: 1.5; color: rgb(var(--wg-b)); font-weight: 600; }
+.capsule.yours .yours-tag { display: inline; }
 @keyframes pip { 0%, 100% { opacity: 0.5; } 50% { opacity: 1; } }
 
 /* ── Less motion: everything still happens, nothing travels ─────────────── */
 @media (prefers-reduced-motion: reduce) {
   .chip, .capsule { transition-property: opacity; }
-  .border.on, .cursor.idle .float, .caret.on, .ring .pip, .frame::before, .rim::before { animation: none; }
+  .border.on .frame, .cursor.idle .float, .caret.on, .ring .pip, .frame::before, .rim::before { animation: none; }
   .shadow, .glow { transition: none; }
   .smear { display: none; }
 }
 `;
 
 /**
- * A modern collaborator pointer: a compact arrowhead tilted the way a hand holds it, filled with the theme's colour
- * and edged in white so it reads on any page, light or dark. No tail, no bevel, no gloss: one shape, one colour, one
- * soft shadow. The corners are rounded by explicit fillets (a round stroke join wide enough to do it would fill the
- * notch). The tip sits at (1.6, 1.6), which `.arrow`'s negative margin pulls onto the point the agent is acting on.
+ * The pointer: a slim arrowhead held the way a hand holds it, in the overlay's own dark ink so it stays sharp on a pale
+ * page, rimmed in white so it stays sharp on a dark one, with the theme's two colours lit inside it. The corners are
+ * rounded by explicit fillets (a round stroke join wide enough to do it would fill the notch). The tip sits at
+ * (1.6, 1.6), which `.arrow`'s negative margin pulls onto the point the agent is acting on.
  */
 const ARROW_PATH =
   'M2.6 1.9 L17.3 7.6 Q18.9 8.2 17.4 8.9 L11.6 11.3 Q11.1 11.5 10.9 12 L8.5 17.6 Q7.8 19.1 7.3 17.5 L1.9 2.6 Q1.6 1.5 2.6 1.9 Z';
 const ARROW = `
-<svg class="arrow" width="26" height="26" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg">
+<svg class="arrow" width="28" height="28" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg">
   <defs>
-    <linearGradient id="wgSkin" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" style="stop-color: rgb(var(--wg-a))"/>
-      <stop offset="1" style="stop-color: rgb(var(--wg-b))"/>
+    <linearGradient id="wgSkin" x1="0.05" y1="0.05" x2="0.75" y2="0.75">
+      <stop offset="0.12" stop-color="#1b1622"/>
+      <stop offset="0.42" style="stop-color: color-mix(in oklab, #1b1622 62%, rgb(var(--wg-b)))"/>
+      <stop offset="0.8" style="stop-color: rgb(var(--wg-b))"/>
+      <stop offset="1" style="stop-color: rgb(var(--wg-a))"/>
     </linearGradient>
   </defs>
-  <path d="${ARROW_PATH}" fill="url(#wgSkin)" stroke="#ffffff" stroke-width="1.6" stroke-linejoin="round"/>
+  <path d="${ARROW_PATH}" fill="url(#wgSkin)" stroke="#ffffff" stroke-width="1.5" stroke-linejoin="round" paint-order="stroke"/>
 </svg>`;
 
 interface StatusUpdate {
@@ -406,6 +413,8 @@ export class Presence {
   private restTimer: ReturnType<typeof setTimeout> | null = null;
   private typeTimer: ReturnType<typeof setTimeout> | null = null;
   private running: Animation[] = [];
+  /** The glide in progress, if any. */
+  private flight: Animation | null = null;
   /** Null until the first paint, so the very first stage always writes its colours. */
   private stage: WorkflowStage | null = null;
   private theme: ThemeRgb | undefined;
@@ -444,8 +453,9 @@ export class Presence {
           <circle class="track" cx="11" cy="11" r="${RING_RADIUS}"></circle>
           <circle class="fill" cx="11" cy="11" r="${RING_RADIUS}" stroke-dashoffset="${RING_CIRCUMFERENCE}"></circle>
           <circle class="pip" cx="11" cy="11" r="2.6"></circle>
+          <path class="tick" d="M7.4 11.3 L10 13.8 L14.8 8.6"></path>
         </svg>
-        <span class="text"><span class="label"></span><span class="count"></span></span>
+        <span class="text"><span class="yours-tag">Answer in the side panel</span><span class="label"></span><span class="count"></span></span>
       </div>`;
 
     const pick = <T extends Element>(selector: string) => this.root.querySelector(selector) as T;
@@ -465,6 +475,11 @@ export class Presence {
 
     this.paint('researching');
     parent.append(this.host);
+  }
+
+  /** False once the page has thrown the overlay away: some sites replace the whole document's content. */
+  get attached(): boolean {
+    return this.host.isConnected;
   }
 
   private get reduced(): boolean {
@@ -498,8 +513,8 @@ export class Presence {
     ms: number,
     easing = SOFT_EASING,
     reducedFrames: Keyframe[] | null = FADE_IN_PLACE,
-  ): void {
-    if (this.reduced && reducedFrames === null) return;
+  ): Animation | null {
+    if (this.reduced && reducedFrames === null) return null;
     const animation = element.animate(this.reduced ? reducedFrames! : frames, {
       duration: motion(this.reduced, ms),
       easing,
@@ -511,6 +526,7 @@ export class Presence {
       .finally(() => {
         this.running = this.running.filter(other => other !== animation);
       });
+    return animation;
   }
 
   private cancelRunning(): void {
@@ -535,16 +551,24 @@ export class Presence {
 
     const showCapsule = update.active && (update.showCapsule ?? true);
     this.capsule.classList.toggle('on', showCapsule);
-    this.label.textContent = truncateGoal(update.status || this.stageWord(update.stage), 64);
-    // The ring is a shape; the count is the number behind it. Neither is shown without a real limit.
-    const counted = update.stepLimit && update.stepLimit > 0 && update.step !== undefined && update.step >= 0;
-    this.count.textContent = counted ? `${update.step}/${update.stepLimit}` : '';
-    this.ringFill.setAttribute(
-      'stroke-dashoffset',
-      String(ringOffset(update.step, update.stepLimit, RING_CIRCUMFERENCE)),
-    );
-
-    if (!update.active) {
+    // The last words stay while the capsule fades out, instead of turning into "Reading the page" as it ends.
+    if (update.active) {
+      const words = truncateGoal(statusLine(update.status) || this.stageWord(update.stage), 64);
+      if (words !== this.label.textContent) {
+        this.label.textContent = words;
+        this.play(this.label, [{ opacity: 0, transform: 'translateY(5px)' }, { opacity: 1, transform: 'none' }], MEDIUM, SOFT_EASING, [{ opacity: 0 }, { opacity: 1 }]);
+      }
+      this.capsule.classList.toggle('finished', update.stage === 'completed');
+      // Where to answer is the part a person looking at the page does not know.
+      this.capsule.classList.toggle('yours', isQuestion(update.status));
+      // Only the step it is on: "3/50" read as 47 steps still to come, when 50 is just the limit.
+      const counted = update.stepLimit && update.stepLimit > 0 && update.step !== undefined && update.step >= 0;
+      this.count.textContent = counted && update.step! > 0 && update.stage !== 'completed' && !isQuestion(update.status) ? `Step ${update.step}` : '';
+      this.ringFill.setAttribute(
+        'stroke-dashoffset',
+        String(ringOffset(update.step, update.stepLimit, RING_CIRCUMFERENCE)),
+      );
+    } else {
       this.cursor.classList.remove('on', 'idle', 'press');
       this.chip.classList.remove('on');
       this.caret.classList.remove('on');
@@ -563,8 +587,9 @@ export class Presence {
   private wake(showCapsule: boolean): void {
     if (this.capsuleTimer) clearTimeout(this.capsuleTimer);
     this.capsuleTimer = null;
-    if (!showCapsule) return;
     this.capsule.classList.remove('tiny');
+    // A question stays readable for as long as it waits.
+    if (!showCapsule || this.capsule.classList.contains('yours')) return;
     this.capsuleTimer = setTimeout(() => this.capsule.classList.add('tiny'), CAPSULE_IDLE_MS);
   }
 
@@ -608,11 +633,12 @@ export class Presence {
     // Typing starts at the head of the field, not its middle: the pointer has to be where the first
     // character goes before it can walk along with the rest of them.
     const track = kind === 'type' && rect ? caretTrack(rect, viewport) : null;
-    const point = aimPoint(kind, rect, viewport);
-    this.glide(point, TRAVEL_MS);
+    // Nothing to point at: the hand rests where it last worked instead of flying to the middle of the page.
+    const point = !rect && this.point && kind !== 'scroll' ? clampPoint(this.point, viewport) : aimPoint(kind, rect, viewport);
+    this.glide(point);
     this.showChip(goal, point, rect);
 
-    if (rect) this.showHalo(rect, track ? TRAVEL_MS + TYPE_MS : 520);
+    if (rect) this.showHalo(rect, track ? TRAVEL_MS + TYPE_MS : CLICK_HALO_MS);
     // A click is pressed when the gesture reaches the element (aimAt), at the point it really clicks. An action the
     // page refuses sends no pointer, so the cursor never presses something that was not clicked.
     if (track) this.type();
@@ -633,9 +659,9 @@ export class Presence {
     const { point, track } = aimPlan(this.kind, rect, this.viewport);
     // The click goes to `at` when the page says where; the cursor is drawn there, not on the box's centre.
     const landing = at ? exactPoint(at, this.viewport) : point;
-    this.glide(landing, FAST);
-    if (this.kind === 'click' && at) this.press(landing, 90);
-    this.showHalo(rect, track ? TRAVEL_MS + TYPE_MS : 520);
+    this.glide(landing, CORRECT_MS);
+    if (this.kind === 'click' && at) this.press(landing, 80);
+    this.showHalo(rect, track ? TRAVEL_MS + TYPE_MS : CLICK_HALO_MS);
     // Typing is a walk along the field, already scheduled from where the field used to be: start it again here, or the
     // caret writes in the old place and drags the cursor back to it. When the click has a point, the walk waits until the
     // cursor has arrived there, so the press is seen where it happens.
@@ -649,6 +675,13 @@ export class Presence {
     }, FAST);
   }
 
+  /** Where the cursor is on screen now: mid-flight that is not where it will rest, and a new glide has to leave from there. */
+  private seen(): Point | null {
+    if (!this.point || this.flight?.playState !== 'running') return this.point;
+    const { m41, m42 } = new DOMMatrixReadOnly(getComputedStyle(this.cursor).transform);
+    return { x: m41, y: m42 };
+  }
+
   /**
    * Moves the cursor with the weight of a hand: the inline transform is always where it *rests*, and
    * the animation on top of it is the flight. Nothing uses `fill: forwards`, so the two can never
@@ -657,22 +690,25 @@ export class Presence {
    * `frames` is for a walk the caller has choreographed (typing). It carries its own pacing, and the
    * flourishes of a free glide — the lean and the smear — would only smudge a slow, deliberate crawl.
    */
-  private glide(next: Point, ms: number, frames?: Keyframe[]): void {
-    const from = this.point;
+  private glide(next: Point, fixedMs?: number, frames?: Keyframe[]): void {
+    const from = this.seen();
+    this.flight?.cancel();
+    this.flight = null;
     this.point = next;
     this.cursor.style.transform = `translate3d(${next.x}px, ${next.y}px, 0)`;
     if (!from || this.reduced) return;
 
     const { distance, tilt, trail } = travelMotion(from, next);
     if (distance < 1.5) return;
+    const ms = fixedMs ?? glideMs(distance, TRAVEL_MS);
 
     if (frames) {
-      this.play(this.cursor, frames, ms, 'linear', null);
+      this.flight = this.play(this.cursor, frames, ms, 'linear', null);
       return;
     }
 
     // A shallow arc sampled from a curve, eased as a whole: a hand bends toward its target.
-    this.play(
+    this.flight = this.play(
       this.cursor,
       arcPath(from, next).map(at => ({ transform: `translate3d(${at.x}px, ${at.y}px, 0)` })),
       ms,
@@ -701,7 +737,7 @@ export class Presence {
       this.smear,
       [
         { opacity: 0, transform: `rotate(${trail}deg) scaleX(0.2)` },
-        { opacity: 0.8, transform: `rotate(${trail}deg) scaleX(${stretch})`, offset: 0.3 },
+        { opacity: 0.8, transform: `rotate(${trail}deg) scaleX(${stretch})`, offset: 0.35 },
         { opacity: 0.32, transform: `rotate(${trail}deg) scaleX(${faded})`, offset: 0.62 },
         { opacity: 0, transform: `rotate(${trail}deg) scaleX(0.15)` },
       ],
@@ -722,6 +758,8 @@ export class Presence {
     this.chip.textContent = text;
     this.placeChip(point, rect);
     this.chip.classList.add('on');
+    // It appears where the pointer is heading once the pointer is nearly there; sliding along, it covered the pointer.
+    this.play(this.chip, [{ opacity: 0 }, { opacity: 0, offset: 0.4 }, { opacity: 1 }], SLOW, SOFT_EASING, [{ opacity: 0 }, { opacity: 1 }]);
     this.chipTimer = setTimeout(() => this.chip.classList.remove('on'), CHIP_REST_MS);
   }
 
@@ -743,10 +781,10 @@ export class Presence {
     this.play(
       this.halo,
       [
-        { opacity: 0, transform: 'scale(0.985)' },
-        { opacity: 1, transform: 'scale(1)', offset: 0.26 },
+        { opacity: 0, transform: 'scale(1.06)' },
+        { opacity: 1, transform: 'scale(1)', offset: 0.3 },
         { opacity: 0.85, transform: 'scale(1)', offset: 0.72 },
-        { opacity: 0, transform: 'scale(1.015)' },
+        { opacity: 0, transform: 'scale(1)' },
       ],
       ms,
     );

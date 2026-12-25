@@ -18,7 +18,7 @@ export const AgentSight = ({ screenshot, isActive }: AgentSightProps) => {
   const dialogRef = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
-    if (screenshot) setShot(screenshot);
+    setShot(screenshot);
   }, [screenshot]);
 
   useEffect(() => {

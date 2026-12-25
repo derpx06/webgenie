@@ -3,30 +3,29 @@ import type { SwarmPart, TaskMode } from '../components/SwarmParts';
 import type { ResearchDepth, ResearchPlan } from '../components/ResearchPlanCard';
 import { Actors, type Message } from '@extension/storage';
 import { t } from '@extension/i18n';
+import { IDLE_PROGRESS, type TaskProgress } from '../types/event';
 import type { ResumableTask } from './useAgentConnection';
 
 type OutgoingMessage = Record<string, unknown>;
-type UiMessage = Pick<Message, 'actor' | 'content' | 'timestamp'>;
 
 interface UseTaskExecutionProps {
     portRef: React.MutableRefObject<chrome.runtime.Port | null>;
     sessionIdRef: React.MutableRefObject<string | null>;
-    isHistoricalSession: boolean;
-    isFollowUpMode: boolean;
-    appendMessage: (message: UiMessage, sessionId?: string) => void;
+    appendMessage: (message: Message, sessionId?: string) => void;
     createNewSession: (title: string) => Promise<string>;
     setupConnection: () => void;
     sendMessage: (message: OutgoingMessage) => void;
     setInputEnabled: (enabled: boolean) => void;
     setShowStopButton: (show: boolean) => void;
-    setIsFollowUpMode: (mode: boolean) => void;
-    setIsHistoricalSession: (historical: boolean) => void;
     setIsReplaying: (replaying: boolean) => void;
     isWaitingForHuman: boolean;
     /** A task is running: what the user sends now steers it instead of starting another. */
     isTaskRunning: boolean;
     setIsWaitingForHuman: (waiting: boolean) => void;
+    pausedReason: string | null;
     setPausedReason: (reason: string | null) => void;
+    setTaskProgress: (progress: TaskProgress) => void;
+    stoppingRef: React.MutableRefObject<boolean>;
     resumableTask: ResumableTask | null;
     setResumableTask: (task: ResumableTask | null) => void;
     /** Normal, Auto (the agent decides whether to split) or Parallel; sent with a new task only. */
@@ -39,7 +38,7 @@ interface UseTaskExecutionProps {
 const getActiveTabId = async (): Promise<number> => {
     const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
     const tabId = tabs[0]?.id;
-    if (!tabId) throw new Error('No active tab found');
+    if (!tabId) throw new Error(t('errors_noActiveTab'));
     return tabId;
 };
 
@@ -53,21 +52,20 @@ const getActiveTabId = async (): Promise<number> => {
 export const useTaskExecution = ({
     portRef,
     sessionIdRef,
-    isHistoricalSession,
-    isFollowUpMode,
     appendMessage,
     createNewSession,
     setupConnection,
     sendMessage,
     setInputEnabled,
     setShowStopButton,
-    setIsFollowUpMode,
-    setIsHistoricalSession,
     setIsReplaying,
     isWaitingForHuman,
     isTaskRunning,
     setIsWaitingForHuman,
+    pausedReason,
     setPausedReason,
+    setTaskProgress,
+    stoppingRef,
     resumableTask,
     setResumableTask,
     taskMode,
@@ -75,6 +73,9 @@ export const useTaskExecution = ({
     researchPlan,
     setResearchPlan,
 }: UseTaskExecutionProps) => {
+    // Paused by something other than the Pause button (its tab closed, the provider limiting requests, no answer in
+    // time): the background saved the task and ended the run, so there is nothing left to resume, steer or cancel there.
+    const endedPaused = pausedReason !== null && pausedReason !== t('exec_task_pause');
 
     const reportError = useCallback(
         (err: unknown) => {
@@ -107,7 +108,6 @@ export const useTaskExecution = ({
      */
     const handleCommand = useCallback(
         async (command: string): Promise<boolean> => {
-            // ... implementation
             try {
                 if (!portRef.current) setupConnection();
 
@@ -128,12 +128,11 @@ export const useTaskExecution = ({
                 });
                 return true;
             } catch (err) {
-                const errorMessage = err instanceof Error ? err.message : String(err);
-                appendMessage({ actor: Actors.SYSTEM, content: errorMessage, timestamp: Date.now() });
+                reportError(err);
                 return true;
             }
         },
-        [appendMessage, portRef, setupConnection, sendMessage],
+        [appendMessage, portRef, reportError, setupConnection, sendMessage],
     );
 
     /**
@@ -144,37 +143,34 @@ export const useTaskExecution = ({
      */
     const handleSendMessage = useCallback(
         async (text: string, displayText?: string, secrets?: string[], files?: { name: string; type: string; data: string }[]) => {
-            // ... implementation
             const trimmedText = text.trim();
             if (!trimmedText) return;
 
-            if (trimmedText.startsWith('/')) {
+            // An answer to a question is never a command, even one that starts with a slash.
+            if (trimmedText.startsWith('/') && !isWaitingForHuman) {
                 const wasHandled = await handleCommand(trimmedText);
                 if (wasHandled) return;
             }
 
-            if (isHistoricalSession) {
-                setIsHistoricalSession(false);
-                setIsFollowUpMode(true);
-            }
-
             // While a task runs, a message steers it: it joins the conversation and the next step plans with it.
-            if (isTaskRunning && !isWaitingForHuman) {
+            if (isTaskRunning && !isWaitingForHuman && !endedPaused) {
                 appendMessage({ actor: Actors.USER, content: displayText || text, timestamp: Date.now() }, sessionIdRef.current ?? undefined);
-                if (!portRef.current) setupConnection();
-                await sendMessage({ type: 'steer_task', task: text });
+                postControl({ type: 'steer_task', task: text, files });
                 return;
             }
 
             try {
                 const tabId = await getActiveTabId();
 
+                stoppingRef.current = false;
+                setPausedReason(null);
                 setInputEnabled(false);
                 setShowStopButton(true);
                 // Sending something else moves on from a saved-task offer.
                 setResumableTask(null);
 
-                if (isWaitingForHuman) {
+                // A task that ended paused goes on from where it was saved, with this message, as a late answer does.
+                if (isWaitingForHuman || endedPaused) {
                     const userMessage = {
                         actor: Actors.USER,
                         content: displayText || text,
@@ -186,15 +182,24 @@ export const useTaskExecution = ({
 
                     await sendMessage({
                         type: 'human_response',
+                        // For an answer that comes after the task stopped waiting: the background resumes the saved task.
+                        taskId: sessionIdRef.current ?? undefined,
+                        tabId,
                         response: text,
                         secrets: secrets ?? [],
                         files,
                     });
+                    // Paused by hand just before the question came: answering is also asking it to go on.
+                    if (pausedReason !== null && !endedPaused) sendMessage({ type: 'resume_task' });
                     setIsWaitingForHuman(false);
                     return;
                 }
 
-                if (!isFollowUpMode) {
+                // Whatever is on screen is the conversation this message continues: after an answer, a stop, or reopened
+                // from history alike. Only an empty chat starts a new one.
+                const isFollowUp = sessionIdRef.current !== null;
+                setTaskProgress(IDLE_PROGRESS);
+                if (!isFollowUp) {
                     const titleText = displayText || text;
                     await createNewSession(titleText.substring(0, 50) + (titleText.length > 50 ? '...' : ''));
                 }
@@ -209,7 +214,7 @@ export const useTaskExecution = ({
 
                 if (!portRef.current) setupConnection();
 
-                const taskType = isFollowUpMode ? 'follow_up_task' : 'new_task';
+                const taskType = isFollowUp ? 'follow_up_task' : 'new_task';
                 setSwarmParts([]);
                 setResearchPlan(null);
                 await sendMessage({
@@ -223,55 +228,49 @@ export const useTaskExecution = ({
                     ...(taskMode === 'research' ? { depth: 'standard' } : {}),
                 });
             } catch (err) {
-                const errorMessage = err instanceof Error ? err.message : String(err);
-                appendMessage({ actor: Actors.SYSTEM, content: errorMessage, timestamp: Date.now() });
+                reportError(err);
                 setInputEnabled(true);
                 setShowStopButton(false);
             }
         },
-        [appendMessage, handleCommand, isFollowUpMode, isHistoricalSession, isWaitingForHuman, sendMessage, setupConnection, createNewSession, sessionIdRef, portRef, setInputEnabled, setShowStopButton, setIsFollowUpMode, setIsHistoricalSession, setIsWaitingForHuman, setResumableTask, taskMode, setSwarmParts, setResearchPlan],
+        [appendMessage, handleCommand, isTaskRunning, isWaitingForHuman, pausedReason, endedPaused, postControl, reportError, sendMessage, setupConnection, createNewSession, sessionIdRef, portRef, setInputEnabled, setShowStopButton, setIsWaitingForHuman, setPausedReason, setTaskProgress, stoppingRef, setResumableTask, taskMode, setSwarmParts, setResearchPlan],
     );
 
-    /**
-     * Sends a cancellation command to the background agent to stop the current task.
-     */
-    const handleStopTask = useCallback(async () => {
-        // Immediately reflect cancellation intent in UI instead of waiting for roundtrip events.
+    /** Stops the current task, shown at once rather than when the background confirms it. False while that event is still to come. */
+    const handleStopTask = useCallback(() => {
+        stoppingRef.current = true;
         setShowStopButton(false);
         setInputEnabled(true);
         setIsWaitingForHuman(false);
         setIsReplaying(false);
-        setIsFollowUpMode(false);
         setPausedReason(null);
-
-        try {
-            if (!portRef.current) setupConnection();
-            sendMessage({ type: 'cancel_task' });
-        } catch (err) {
-            const errorMessage = err instanceof Error ? err.message : String(err);
-            appendMessage({ actor: Actors.SYSTEM, content: errorMessage, timestamp: Date.now() });
+        if (!endedPaused) {
+            postControl({ type: 'cancel_task' });
+            return false;
         }
-    }, [
-        appendMessage,
-        portRef,
-        sendMessage,
-        setInputEnabled,
-        setIsFollowUpMode,
-        setPausedReason,
-        setIsReplaying,
-        setIsWaitingForHuman,
-        setShowStopButton,
-        setupConnection,
-    ]);
+        // Nothing is running that could report the stop.
+        postControl({ type: 'discard_saved_task', taskId: sessionIdRef.current });
+        appendMessage({ actor: Actors.SYSTEM, content: t('exec_task_cancel'), timestamp: Date.now(), isFailed: false, isCancelled: true });
+        return true;
+    }, [appendMessage, endedPaused, postControl, sessionIdRef, setInputEnabled, setIsReplaying, setIsWaitingForHuman, setPausedReason, setShowStopButton, stoppingRef]);
 
     /** Pauses the running task. Shown as paused right away; the task.pause event then gives the reason. */
     const handlePauseTask = useCallback(() => {
         if (postControl({ type: 'pause_task' })) setPausedReason(t('exec_task_pause'));
     }, [postControl, setPausedReason]);
 
-    const handleResumeTask = useCallback(() => {
-        if (postControl({ type: 'resume_task' })) setPausedReason(null);
-    }, [postControl, setPausedReason]);
+    const handleResumeTask = useCallback(async () => {
+        let message: OutgoingMessage = { type: 'resume_task' };
+        if (endedPaused) {
+            try {
+                message = { type: 'resume_saved_task', taskId: sessionIdRef.current, tabId: await getActiveTabId() };
+            } catch (err) {
+                reportError(err);
+                return;
+            }
+        }
+        if (postControl(message)) setPausedReason(null);
+    }, [endedPaused, postControl, reportError, sessionIdRef, setPausedReason]);
 
     /** Continues the saved task offered by `task_resumable` in the active tab. */
     const handleResumeSavedTask = useCallback(async () => {
@@ -287,7 +286,7 @@ export const useTaskExecution = ({
 
         setResumableTask(null);
         setPausedReason(null);
-        setIsHistoricalSession(false);
+        stoppingRef.current = false;
         // A task that was waiting for an answer takes the next message as that answer, as after act.ask_human.
         const waitingForAnswer = resumableTask.status === 'waiting_human';
         setIsWaitingForHuman(waitingForAnswer);
@@ -298,11 +297,11 @@ export const useTaskExecution = ({
         reportError,
         resumableTask,
         setInputEnabled,
-        setIsHistoricalSession,
         setPausedReason,
         setIsWaitingForHuman,
         setResumableTask,
         setShowStopButton,
+        stoppingRef,
     ]);
 
     const handleDiscardSavedTask = useCallback(() => {
@@ -322,11 +321,13 @@ export const useTaskExecution = ({
                 return;
             }
             if (!postControl({ type: 'research_start', task: researchPlan.task, taskId: researchPlan.runId, tabId, questions, depth })) return;
+            stoppingRef.current = false;
+            setTaskProgress(IDLE_PROGRESS);
             setResearchPlan(null);
             setInputEnabled(false);
             setShowStopButton(true);
         },
-        [postControl, reportError, researchPlan, setInputEnabled, setResearchPlan, setShowStopButton],
+        [postControl, reportError, researchPlan, setInputEnabled, setResearchPlan, setShowStopButton, setTaskProgress, stoppingRef],
     );
 
     const handleCancelResearch = useCallback(() => setResearchPlan(null), [setResearchPlan]);

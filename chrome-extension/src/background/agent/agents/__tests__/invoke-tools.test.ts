@@ -64,6 +64,9 @@ beforeEach(() => {
   resetCallLatencies();
 });
 
+// These tests check the limits themselves; the waits before asking again have their own test.
+LLM_RETRY_DELAYS.timeoutMs = [];
+
 describe('invokeTools', () => {
   it('returns valid parallel calls from one request and forces a tool choice', async () => {
     const { chatModel, stub } = stubModel([
@@ -204,6 +207,15 @@ describe('slow calls', () => {
     const { chatModel, stub } = stubModel([() => Promise.reject(new Error('400 Bad Request')), new AIMessage({ content: 'never' })]);
     await expect(invokeLLM(chatModel, packet, { component: 'test', timeoutMs: 5_000, hedgeAfterMs: 2_000 })).rejects.toThrow('400');
     expect(stub.invoke).toHaveBeenCalledTimes(1);
+  });
+
+  it('ends a stalled call on time even when the client ignores the signal', async () => {
+    const stalled = { invoke: () => new Promise(() => {}) } as never;
+    await expect(invokeLLM(stalled, packet, { component: 'test', model: 'stalled-model', timeoutMs: 40, hedge: 'off', retryDelaysMs: [] } as never)).rejects.toThrow(/timed out/);
+    const stop = new AbortController();
+    const call = invokeLLM(stalled, packet, { component: 'test', model: 'stalled-model', timeoutMs: 60_000, hedge: 'off', signal: stop.signal } as never);
+    stop.abort();
+    await expect(call).rejects.toThrow(/abort/i);
   });
 
   it('sends no duplicate at all to a provider that serves one request at a time', async () => {
@@ -441,6 +453,9 @@ describe('rate limits and quotas', () => {
   });
 
   it('treats a spent billing or daily quota as final, and a per-minute limit as a rate limit', async () => {
+    // Gemini words a limit that lifts in a minute the same way, and names it in the details.
+    const busy = new Error('[429 Too Many Requests] You exceeded your current quota, please check your plan and billing details. {"quotaId":"GenerateRequestsPerMinutePerProjectPerModel-FreeTier","retryDelay":"31s"}');
+    expect([isQuotaExhaustedError(busy), isRateLimitError(busy)]).toEqual([false, true]);
     const spent = new Error('429 You exceeded your current quota, please check your plan and billing details.');
     expect(isQuotaExhaustedError(spent)).toBe(true);
     expect(isRateLimitError(spent)).toBe(false);
@@ -503,6 +518,21 @@ describe('invokeLLM', () => {
     const error = await invokeLLM(chatModel, packet, { component: 'test', timeoutMs: 20 }).catch(e => e);
     expect(String(error.message)).toMatch(/timed out/);
     expect(isAbortedError(error)).toBe(false);
+  });
+
+  it('waits and asks again when the model let both attempts time out', async () => {
+    const saved = LLM_RETRY_DELAYS.timeoutMs;
+    LLM_RETRY_DELAYS.timeoutMs = [1];
+    try {
+      const hang = (signal?: AbortSignal) => new Promise<AIMessage>((_, reject) => signal?.addEventListener('abort', () => reject(new Error('Aborted'))));
+      const back = stubModel([hang, hang, new AIMessage({ content: 'back' })]);
+      expect((await invokeLLM(back.chatModel, packet, { component: 'test', timeoutMs: 20 })).content).toBe('back');
+      const gone = stubModel([hang, hang, hang, new AIMessage({ content: 'never' })]);
+      await expect(invokeLLM(gone.chatModel, packet, { component: 'test', timeoutMs: 20 })).rejects.toThrow(/timed out/);
+      expect(gone.stub.invoke).toHaveBeenCalledTimes(3);
+    } finally {
+      LLM_RETRY_DELAYS.timeoutMs = saved;
+    }
   });
 
   it('retries an overloaded provider with spaced waits, three times and once more, and then gives up', async () => {

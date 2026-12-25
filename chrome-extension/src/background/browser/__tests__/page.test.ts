@@ -13,7 +13,7 @@ vi.mock('puppeteer-core/lib/esm/puppeteer/puppeteer-core-browser.js', () => {
   };
 });
 
-import Page, { boxMoving, build_initial_state, coverBlocker, getAdaptiveDomRetryDelayMs, needsReload, normalizeKeyCombo, pointerTarget, READ_STATE_CAP_MS, settleSparseRead, toNativeInputValue, typingDelayMs, typingMethod } from '../page';
+import Page, { boxMoving, build_initial_state, coverBlocker, getAdaptiveDomRetryDelayMs, needsReload, normalizeKeyCombo, pointerTarget, popupCloser, READ_STATE_CAP_MS, settleSparseRead, suggestionsSettled, toNativeInputValue, typingDelayMs, typingMethod } from '../page';
 import { DOMElementNode } from '../dom/views';
 import { URLNotAllowedError } from '../views';
 import type { IBrowserAdapter } from '../../adapters/IBrowserAdapter';
@@ -153,6 +153,19 @@ describe('Page state cache', () => {
     expect(reported.selectorMap.size).toBe(0);
     expect(reported.url).toBe('https://slow.test/');
 
+    // The one that joins it is not held either: it once waited eight minutes on a frozen page. A page whose script
+    // answers nothing is called frozen, and the reads after that return in a second instead of the whole cap.
+    const evaluate = vi.fn(() => new Promise(() => undefined));
+    Object.assign(page as unknown as Record<string, unknown>, { _puppeteerPage: { evaluate } });
+    const joined = page.getState();
+    await vi.advanceTimersByTimeAsync(READ_STATE_CAP_MS + 1010);
+    expect(await joined).toMatchObject({ unreadable: true, frozen: true });
+    const quick = page.getState();
+    await vi.advanceTimersByTimeAsync(1010);
+    expect(await quick).toMatchObject({ frozen: true });
+    evaluate.mockRejectedValue(new Error('Execution context was destroyed'));
+    (page as unknown as { _generation: number })._generation--;
+
     // The read is still the pending one, so nothing starts a second read of the same page.
     const second = page.getState();
     expect(readState).toHaveBeenCalledTimes(1);
@@ -234,6 +247,7 @@ describe('normalizeKeyCombo', () => {
     ['page down', [], 'PageDown'],
     ['F5', [], 'F5'],
     ['space', [], 'Space'],
+    [' ', [], 'Space'],
     ['ctrl+a', ['Control'], 'a'],
     ['Control+Shift+T', ['Control', 'Shift'], 'T'],
     ['cmd+c', ['Meta'], 'c'],
@@ -669,7 +683,13 @@ describe('boxMoving', () => {
     } as unknown as Element;
   };
 
+  beforeEach(() => vi.stubGlobal('document', { hidden: false }));
   afterEach(() => vi.unstubAllGlobals());
+
+  it('waits for no frame in a tab nobody sees', async () => {
+    vi.stubGlobal('document', { hidden: true });
+    await expect(boxMoving(element([[0, 100, 200, 30], [0, 140, 200, 30]]))).resolves.toBe(false);
+  });
 
   it('reports a box that moved between two frames', async () => {
     vi.stubGlobal('requestAnimationFrame', (fn: () => void) => setTimeout(fn, 0));
@@ -806,8 +826,9 @@ describe('coverBlocker', () => {
     contains(other: Fake): boolean {
       return other === this || this.children.some(kid => kid.contains(other));
     }
-    closest() {
-      return null;
+    closest(selector: string): Fake | null {
+      if (selector === 'label') return null;
+      return this.matches(selector) ? this : (this.parentElement?.closest(selector) ?? null);
     }
     descendants(): Fake[] {
       return this.children.flatMap(kid => [kid, ...kid.descendants()]);
@@ -838,6 +859,8 @@ describe('coverBlocker', () => {
   beforeEach(() => {
     all = [];
     vi.stubGlobal('getComputedStyle', (node: Fake) => ({ position: node.position }));
+    vi.stubGlobal('innerWidth', 1000);
+    vi.stubGlobal('innerHeight', 800);
   });
   afterEach(() => vi.unstubAllGlobals());
 
@@ -853,6 +876,7 @@ describe('coverBlocker', () => {
       covered: true,
       message: 'The element is covered by <div> "Your privacy choices"',
       buttons: ['Accept all', 'Close'],
+      bar: true,
     });
   });
 
@@ -936,6 +960,37 @@ describe('coverBlocker', () => {
     expect(mount(target, bar, new Fake('BODY', {}, [bar, target]))?.clickThrough).toBeUndefined();
   });
 
+  it('tells an empty layer over the whole window apart as a loading screen', () => {
+    const layer = new Fake('DIV', {}, [], '', 'fixed');
+    layer.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1000, height: 800 });
+    const target = new Fake('BUTTON', {}, [], 'Search');
+    expect(mount(target, layer, new Fake('BODY', {}, [layer, target]))).toMatchObject({ covered: true, loading: true });
+  });
+
+  it('closes a pop-up only by a control that says so, and never one holding a choice already made', () => {
+    const closer = (layer: Fake) => popupCloser(layer as unknown as Element);
+    const x = new Fake('BUTTON', { 'aria-label': 'Close dialog' }, [], '×');
+    const offer = new Fake('BUTTON', {}, [], 'Claim my 35% off');
+    expect(closer(new Fake('DIV', {}, [offer, x], '', 'fixed'))).toBe(x);
+    expect(closer(new Fake('DIV', {}, [offer], '', 'fixed'))).toBeNull();
+    // A link that leads elsewhere, an ordinary box, and a dialog with a ticked option are left to the model.
+    expect(closer(new Fake('DIV', {}, [new Fake('A', { href: '/signup' }, [], 'Close')], '', 'fixed'))).toBeNull();
+    expect(closer(new Fake('DIV', {}, [new Fake('BUTTON', {}, [], 'Close')]))).toBeNull();
+    const ticked = new Fake('DIV', { role: 'checkbox', 'aria-checked': 'true' }, [], 'Pool');
+    expect(closer(new Fake('DIV', { role: 'dialog' }, [ticked, new Fake('BUTTON', {}, [], 'Close')]))).toBeNull();
+  });
+
+  it('waits for a suggestion that holds what was typed, and only on fields that offer some', async () => {
+    let labels = ['Yogyakarta'];
+    const root = { querySelectorAll: () => labels.map(label => ({ getAttribute: () => label, textContent: '', getClientRects: () => [1] })) };
+    const field = (attrs: Record<string, string>, value: string) => ({ value, getAttribute: (name: string) => attrs[name] ?? null, getRootNode: () => root }) as unknown as Element;
+    expect(await suggestionsSettled(field({}, '85747'), 200)).toBe(false);
+    setTimeout(() => (labels = ['85747 AZ']), 80);
+    expect(await suggestionsSettled(field({ role: 'combobox' }, '85747'), 1000)).toBe(true);
+    // Left over from the first letters: they are not an answer to the whole text.
+    expect(await suggestionsSettled(field({ 'aria-autocomplete': 'list' }, 'Yellowstone'), 150)).toBe(false);
+  });
+
   it('does not refuse a target that is on top', () => {
     const target = new Fake('BUTTON');
     expect(mount(target, target, new Fake('BODY', {}, [target]))).toBeNull();
@@ -943,10 +998,42 @@ describe('coverBlocker', () => {
 });
 
 describe('typingDelayMs', () => {
-  it('types short text at a human pace and long text within the budget', () => {
+  it('types quickly, and long text within the budget', () => {
     expect(typingDelayMs(0)).toBe(0);
-    expect(typingDelayMs(8)).toBe(45);
-    expect(typingDelayMs(100)).toBe(15);
-    expect(typingDelayMs(300) * 300).toBeLessThanOrEqual(1500);
+    expect(typingDelayMs(8)).toBe(20);
+    expect(typingDelayMs(100)).toBe(4);
+    expect(typingDelayMs(300) * 300).toBeLessThanOrEqual(450);
+  });
+});
+
+describe('Page inputTextNode on a page that replaces itself', () => {
+  const field = () => new DOMElementNode({ tagName: 'input', xpath: null, attributes: {}, children: [], isVisible: true });
+  const pageWhere = (typeInto: ReturnType<typeof vi.fn>) => {
+    const page = new Page(1, 'https://example.com/', 'Example', {}, {} as IBrowserAdapter);
+    const afterFreshRead = vi.fn().mockImplementation(async () => field());
+    Object.assign(page as unknown as Record<string, unknown>, { _typeInto: typeInto, _afterFreshRead: afterFreshRead });
+    return { page, afterFreshRead };
+  };
+  const done = { matched: true, secret: false, actualLength: 4, actual: 'shoe' };
+
+  it.each([
+    'Protocol error (DOM.resolveNode): {"code":-32000,"message":"Node with given id does not belong to the document"}',
+    'Protocol error (DOM.resolveNode): {"code":-32000,"message":"No node with given id found"}',
+    'Protocol error (Runtime.callFunctionOn): {"code":-32000,"message":"Cannot find context with specified id"}',
+    'Node is detached from document',
+  ])('finds the field again after "%s", twice if need be', async message => {
+    const typeInto = vi.fn().mockRejectedValueOnce(new Error(message)).mockRejectedValueOnce(new Error(message)).mockResolvedValue(done);
+    const { page } = pageWhere(typeInto);
+    await expect(page.inputTextNode(field(), 'shoe')).resolves.toEqual(done);
+    expect(typeInto).toHaveBeenCalledTimes(3);
+  });
+
+  it('gives up after three tries with what to do next, and never retries another failure', async () => {
+    const lost = vi.fn().mockRejectedValue(new Error('Node is detached from document'));
+    await expect(pageWhere(lost).page.inputTextNode(field(), 'shoe')).rejects.toThrow(/no longer available.*not filled.*wait_for/);
+    expect(lost).toHaveBeenCalledTimes(3);
+    const refused = vi.fn().mockRejectedValue(new Error('The field is disabled'));
+    await expect(pageWhere(refused).page.inputTextNode(field(), 'shoe')).rejects.toThrow(/disabled/);
+    expect(refused).toHaveBeenCalledTimes(1);
   });
 });

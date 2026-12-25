@@ -7,13 +7,16 @@ import {
   arcPath,
   clampPoint,
   exactPoint,
+  glideMs,
   DEFAULT_STAGE,
   haloBox,
+  isQuestion,
   motion,
   ringOffset,
   STAGE_COLORS,
   stageColors,
   stageForAction,
+  statusLine,
   targetPoint,
   travelMotion,
   truncateGoal,
@@ -50,6 +53,13 @@ describe('stage colours', () => {
     expect(stageForAction('error')).toBe('error');
     expect(stageForAction('ask')).toBe(stageForAction('wait'));
   });
+});
+
+it('tells a question to the person from any other status', () => {
+  expect(isQuestion('{"question":"Which colour?","options":["Blue"]}')).toBe(true);
+  expect(isQuestion('Clicking Add to basket')).toBe(false);
+  expect(isQuestion('{"broken')).toBe(false);
+  expect(isQuestion(undefined)).toBe(false);
 });
 
 describe('truncateGoal', () => {
@@ -418,5 +428,31 @@ describe('arcPath', () => {
   });
   it('leaves a short move straight', () => {
     expect(arcPath(from, { x: 110, y: 105 })).toHaveLength(2);
+  });
+});
+
+describe('statusLine', () => {
+  it('shows a question, never its JSON, with or without the name of the part that asks', () => {
+    const json = JSON.stringify({ question: 'Which size?', options: ['S', 'M'] });
+    expect(statusLine(json)).toBe('Which size?');
+    expect(statusLine(`Hotels: ${json}`)).toBe('Which size?');
+  });
+
+  it('never shows a task id', () => {
+    expect(statusLine('0b2c6e1a-9a44-4c39-8d53-1f0f1f5a7b11')).toBe('');
+    expect(statusLine('0b2c6e1a-9a44-4c39-8d53-1f0f1f5a7b11:q2')).toBe('');
+  });
+
+  it('leaves ordinary text alone', () => {
+    expect(statusLine('Open the {"beta"} page')).toBe('Open the {"beta"} page');
+    expect(statusLine(undefined)).toBe('');
+  });
+});
+
+describe('glideMs', () => {
+  it('takes longer over a longer way, within its limits', () => {
+    expect(glideMs(0, 420)).toBe(200);
+    expect(glideMs(100, 420)).toBeLessThan(glideMs(400, 420));
+    expect(glideMs(5000, 420)).toBe(420);
   });
 });

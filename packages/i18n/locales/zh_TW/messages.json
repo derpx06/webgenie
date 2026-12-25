@@ -11,13 +11,13 @@
     "message": "發生問題，請再試一次。"
   },
   "errors_conn_serviceWorker": {
-    "message": "連線至 Service Worker 失敗"
+    "message": "無法連線到 WebGenie。請關閉此面板後重新開啟。"
   },
   "errors_conn_lost": {
     "message": "與 WebGenie 的連線中斷了。請重新開啟此面板以重新連線。"
   },
   "errors_cmd_unknown": {
-    "message": "不支援的指令：$COMMAND$。\n\n可用指令：/state、/nohighlight、/replay <historySessionId>",
+    "message": "不支援的指令：$COMMAND$。\n\n可用指令：/state、/nohighlight",
     "placeholders": {
       "command": {
         "content": "$1",
@@ -120,6 +120,12 @@
   },
   "chat_answer_cancelled": {
     "message": "已停止"
+  },
+  "chat_input_followup_placeholder": {
+    "message": "繼續追問"
+  },
+  "trail_checkingPage": {
+    "message": "先檢查頁面，再進行下一步"
   },
   "chat_input_placeholder": {
     "message": "有什麼需要協助的嗎？"
@@ -428,19 +434,19 @@
     "message": "OpenRouter 基礎 URL (選填，預設為 https://openrouter.ai/api/v1)"
   },
   "options_models_providers_placeholders_baseUrl_llama": {
-    "message": "Llama API 基礎 URL (預設為 https://api.llama.com/v1)"
+    "message": "Meta API 基礎 URL (預設為 https://api.meta.ai/v1)"
   },
   "options_models_providers_placeholders_baseUrl_ollama": {
     "message": "Ollama 基礎 URL"
   },
   "options_models_providers_placeholders_azureDeployment": {
-    "message": "請輸入 Azure 模型的部署名稱 (例如 gpt-4o, gpt-4o-mini)"
+    "message": "請輸入 Azure 模型的部署名稱 (例如 gpt-6.2-sol, gpt-6-luna)"
   },
   "options_models_providers_placeholders_azureApiVersion": {
     "message": "例如：2025-04-01-preview"
   },
   "options_models_providers_deployment_desc": {
-    "message": "輸入模型名稱後，按下 Enter 或空格鍵以完成設定。為獲得最佳的相容性，部署名稱建議與 OpenAI 的模型名稱 (例如 gpt-4o) 保持一致。"
+    "message": "輸入模型名稱後，按下 Enter 或空格鍵以完成設定。為獲得最佳的相容性，部署名稱建議與 OpenAI 的模型名稱 (例如 gpt-6.2-sol) 保持一致。"
   },
   "options_models_providers_models_instructions": {
     "message": "輸入後按下 Enter 或空格鍵以新增。"
@@ -677,11 +683,11 @@
     }
   },
   "act_click_start": {
-    "message": "正在點選索引為 $INDEX$ 的元素",
+    "message": "點選$NAME$",
     "placeholders": {
-      "index": {
+      "name": {
         "content": "$1",
-        "example": "5"
+        "example": "“Search”"
       }
     }
   },
@@ -729,11 +735,11 @@
     "message": "已開啟新分頁，正在切換至該分頁"
   },
   "act_inputText_start": {
-    "message": "正在於索引為 $INDEX$ 的欄位中輸入文字",
+    "message": "在$NAME$輸入文字",
     "placeholders": {
-      "index": {
+      "name": {
         "content": "$1",
-        "example": "5"
+        "example": "“Search”"
       }
     }
   },
@@ -889,15 +895,15 @@
     }
   },
   "act_selectDropdownOption_start": {
-    "message": "正在從索引為 $INDEX$ 的下拉式選單中選取 \"$TEXT$\" 選項",
+    "message": "在$NAME$選取「$TEXT$」",
     "placeholders": {
       "text": {
         "content": "$1",
         "example": "Option 1"
       },
-      "index": {
+      "name": {
         "content": "$2",
-        "example": "5"
+        "example": "“Search”"
       }
     }
   },
@@ -961,7 +967,7 @@
     "message": "瀏覽器資料工具"
   },
   "options_advanced_browserDataTools_desc": {
-    "message": "允許代理程式讀取及變更您的書籤、瀏覽紀錄、下載項目、閱讀清單、分頁群組、工作階段與擴充功能，並清除瀏覽資料。預設為關閉：網頁可能會試圖誘使代理程式使用這些工具。"
+    "message": "允許代理程式讀取及變更您的書籤、瀏覽紀錄、下載項目、閱讀清單、分頁群組、工作階段與擴充功能，並清除瀏覽資料。預設為開啟，但 Chrome 會先徵求您的同意才授予存取權。網頁可能會試圖誘使代理程式使用這些工具；關閉此選項也會收回存取權。"
   },
   "options_tabs_traces": {
     "message": "Traces"
@@ -1155,7 +1161,7 @@
     "message": "進階工具"
   },
   "options_advanced_advancedTools_desc": {
-    "message": "允許代理程式在頁面中執行 JavaScript 運算式、讀取網站自己的 JSON 端點，並下載及讀取檔案（pdf、csv、xlsx、docx）。預設為關閉：較短的工具清單讓代理程式更準確，而這些工具會觸及頁面以外的範圍。"
+    "message": "允許代理程式在頁面中執行 JavaScript 運算式、讀取網站自己的 JSON 端點，並下載及讀取檔案（pdf、csv、xlsx、docx）。預設為開啟。這些工具會觸及頁面顯示以外的範圍；關閉後代理程式只會處理頁面本身。"
   },
   "status_phase_idle": {
     "message": "就緒"
@@ -1188,7 +1194,7 @@
     "message": "因錯誤停止"
   },
   "status_phase_cancelled": {
-    "message": "已取消"
+    "message": "已停止"
   },
   "status_stepOf": {
     "message": "第 $1 步，共 $2 步"
@@ -1203,7 +1209,7 @@
     "message": "失敗"
   },
   "trail_cancelled": {
-    "message": "已取消"
+    "message": "已停止"
   },
   "trail_steps": {
     "message": "$1 個步驟"
@@ -1284,7 +1290,7 @@
     "message": "AI 服務表示此金鑰沒有權限。請檢查其權限，或使用其他金鑰。"
   },
   "options_models_agents_fallback": {
-    "message": "備用模型（選用）。若主要模型的服務在任務中斷線或持續拒絕，WebGenie 會在該任務剩餘部分改用此模型。"
+    "message": "選填。主要模型忙碌或服務中斷時，由它完成剩餘任務。未設定時，WebGenie 會改用同一服務的下一個模型。"
   },
   "swarm_runsAsOne": {
     "message": "以單一代理執行：$REASON$。",
@@ -2200,7 +2206,7 @@
     "message": "徹底"
   },
   "options_thorough_exhaustive_hint": {
-    "message": "大量選項和來源；需要較長時間。"
+    "message": "大量選項和來源；需要較長時間，且至少允許 100 個步驟。"
   },
   "options_personal_title": {
     "message": "個人記憶"
@@ -2255,5 +2261,651 @@
   },
   "answer_followUps": {
     "message": "建議的後續步驟"
+  },
+  "firstrun_step": {
+    "message": "第 $CURRENT$ 步，共 $TOTAL$ 步",
+    "placeholders": {
+      "current": {
+        "content": "$1"
+      },
+      "total": {
+        "content": "$2"
+      }
+    }
+  },
+  "connect_title": {
+    "message": "連接你的 AI"
+  },
+  "connect_sub": {
+    "message": "我使用你選擇的 AI 服務和你自己的金鑰運作。金鑰只存放在這個瀏覽器，也只會傳送給該服務。"
+  },
+  "connect_service": {
+    "message": "服務"
+  },
+  "connect_key": {
+    "message": "$SERVICE$ API 金鑰",
+    "placeholders": {
+      "service": {
+        "content": "$1"
+      }
+    }
+  },
+  "connect_getKey": {
+    "message": "取得金鑰"
+  },
+  "connect_keyPlaceholder": {
+    "message": "貼上你的金鑰"
+  },
+  "connect_note": {
+    "message": "儲存前，我會先向該服務確認金鑰可用。"
+  },
+  "connect_action": {
+    "message": "連接"
+  },
+  "connect_checking": {
+    "message": "正在確認金鑰…"
+  },
+  "connect_unverified": {
+    "message": "$SERVICE$ 不接受這個金鑰，或目前無法連線。請檢查金鑰後再試一次。",
+    "placeholders": {
+      "service": {
+        "content": "$1"
+      }
+    }
+  },
+  "connect_failed": {
+    "message": "無法儲存金鑰。請再試一次，或改用設定頁面。"
+  },
+  "connect_saveAnyway": {
+    "message": "仍然儲存"
+  },
+  "connect_otherService": {
+    "message": "使用其他服務或本機模型"
+  },
+  "models_err_url": {
+    "message": "這個網址無法使用。請輸入完整網址，例如 https://example.com/v1。"
+  },
+  "models_err_azureUrl": {
+    "message": "請使用資源本身的端點，例如 https://my-resource.openai.azure.com。"
+  },
+  "models_err_vertexProject": {
+    "message": "請填入您的 Google Cloud 專案 ID：這類金鑰需在專案內使用。"
+  },
+  "models_err_save": {
+    "message": "無法儲存這個服務。請檢查輸入的內容後再試一次。"
+  },
+  "models_check_busyNow": {
+    "message": "正在向服務確認…"
+  },
+  "models_check_ok": {
+    "message": "可以使用。有 $COUNT$ 個模型可用。",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "models_check_noModels": {
+    "message": "已連線，但服務尚未列出任何聊天模型。請在服務中加入模型，或在下方輸入模型 ID。"
+  },
+  "models_check_unchecked": {
+    "message": "無法在這裡測試這個服務。執行第一個任務時就會知道設定是否可用。"
+  },
+  "models_check_rejected": {
+    "message": "$SERVICE$ 不接受這把金鑰。請從您的帳戶重新完整複製，並確認它沒有被刪除或過期。如果剛剛才建立，請等一分鐘再試。",
+    "placeholders": {
+      "service": {
+        "content": "$1"
+      }
+    }
+  },
+  "models_check_denied": {
+    "message": "$SERVICE$ 認得這把金鑰，但不允許在此使用。請檢查金鑰的權限，以及您的帳戶是否已啟用該服務。",
+    "placeholders": {
+      "service": {
+        "content": "$1"
+      }
+    }
+  },
+  "models_check_ollamaOrigins": {
+    "message": "Ollama 正在執行，但拒絕了這個擴充功能。請設定 OLLAMA_ORIGINS=chrome-extension://*，然後重新啟動 Ollama。"
+  },
+  "models_check_ollamaDown": {
+    "message": "Ollama 在這個網址沒有回應。請啟動 Ollama 後再試一次。"
+  },
+  "models_check_notFound": {
+    "message": "這個網址沒有 AI 服務。請檢查端點，它通常以 /v1 結尾。"
+  },
+  "models_check_busy": {
+    "message": "$SERVICE$ 表示這個帳戶已超過限額或額度不足。請查看帳單頁面，或稍後再試。",
+    "placeholders": {
+      "service": {
+        "content": "$1"
+      }
+    }
+  },
+  "models_check_unreachable": {
+    "message": "無法連線到 $SERVICE$。請檢查網路連線和端點後再試一次。",
+    "placeholders": {
+      "service": {
+        "content": "$1"
+      }
+    }
+  },
+  "models_check_savedAnyway": {
+    "message": "已儲存，但未通過檢查。"
+  },
+  "models_moved": {
+    "message": "已不再提供：$OLD$。原本使用它的工作現在改用 $NEW$。",
+    "placeholders": {
+      "old": {
+        "content": "$1"
+      },
+      "new": {
+        "content": "$2"
+      }
+    }
+  },
+  "models_remove_confirm": {
+    "message": "要移除 $SERVICE$ 嗎？它的金鑰會從此瀏覽器刪除。使用它的工作會改用其他已連線的服務（如果有）。",
+    "placeholders": {
+      "service": {
+        "content": "$1"
+      }
+    }
+  },
+  "models_service_test": {
+    "message": "測試"
+  },
+  "models_service_unnamed": {
+    "message": "新服務"
+  },
+  "models_field_namePlaceholder": {
+    "message": "我的伺服器"
+  },
+  "models_field_showAll": {
+    "message": "顯示全部 $COUNT$ 個模型",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "models_field_showFewer": {
+    "message": "顯示較少"
+  },
+  "models_field_gone": {
+    "message": "$MODEL$（目前無法使用）",
+    "placeholders": {
+      "model": {
+        "content": "$1"
+      }
+    }
+  },
+  "models_pick_sub": {
+    "message": "選擇您的金鑰所屬的公司或伺服器。"
+  },
+  "models_pick_search": {
+    "message": "搜尋服務"
+  },
+  "models_pick_none": {
+    "message": "找不到相符的服務。"
+  },
+  "models_pick_close": {
+    "message": "關閉"
+  },
+  "models_pick_popular": {
+    "message": "熱門"
+  },
+  "models_pick_open": {
+    "message": "開放模型"
+  },
+  "models_pick_business": {
+    "message": "企業帳戶與其他"
+  },
+  "models_pick_hosted": {
+    "message": "需要 API 金鑰"
+  },
+  "models_pick_onComputer": {
+    "message": "在您的電腦上執行"
+  },
+  "models_pick_company": {
+    "message": "企業雲端帳戶"
+  },
+  "models_pick_many": {
+    "message": "一把金鑰，多種模型"
+  },
+  "models_pick_ownAddress": {
+    "message": "您自己的網址"
+  },
+  "models_pick_custom": {
+    "message": "OpenAI 相容"
+  },
+  "options_search_noKey": {
+    "message": "沒有 $SERVICE$ 金鑰時，WebGenie 會改用 DuckDuckGo 搜尋。",
+    "placeholders": {
+      "service": {
+        "content": "$1"
+      }
+    }
+  },
+  "options_personal_failed": {
+    "message": "操作失敗：$REASON$",
+    "placeholders": {
+      "reason": {
+        "content": "$1"
+      }
+    }
+  },
+  "options_personal_clearConfirm": {
+    "message": "要忘記 WebGenie 記住的所有關於您的資訊嗎？此動作無法復原。"
+  },
+  "sites_rules_title": {
+    "message": "網站規則"
+  },
+  "sites_rules_sub": {
+    "message": "變更會從下一個任務開始生效"
+  },
+  "sites_toggle": {
+    "message": "使用網站規則"
+  },
+  "sites_state_off": {
+    "message": "已關閉。WebGenie 可以開啟您自己能開啟的任何網站。"
+  },
+  "sites_state_only": {
+    "message": "已開啟。WebGenie 只會開啟下方允許的項目（$COUNT$）。",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "sites_state_except": {
+    "message": "已開啟。除了下方封鎖的項目（$COUNT$）以外，WebGenie 可以開啟任何網站。",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "sites_state_none": {
+    "message": "已開啟，但尚未設定規則，因此 WebGenie 可以開啟任何網站。"
+  },
+  "sites_kind": {
+    "message": "規則的作用"
+  },
+  "sites_allow": {
+    "message": "允許"
+  },
+  "sites_block": {
+    "message": "封鎖"
+  },
+  "sites_placeholder": {
+    "message": "網站，例如 example.com"
+  },
+  "sites_hint": {
+    "message": "網站規則也包含其子網域。您可以貼上完整網址，也可以一次貼上多個。"
+  },
+  "sites_err_notASite": {
+    "message": "不是網址：$ENTRY$",
+    "placeholders": {
+      "entry": {
+        "content": "$1"
+      }
+    }
+  },
+  "sites_note_noEnding": {
+    "message": "已新增，但「$ENTRY$」沒有 .com 之類的結尾，可能不會符合任何網站。",
+    "placeholders": {
+      "entry": {
+        "content": "$1"
+      }
+    }
+  },
+  "sites_pageOnly": {
+    "message": "僅此頁面"
+  },
+  "sites_how_title": {
+    "message": "規則如何運作"
+  },
+  "sites_how_sub": {
+    "message": "哪一條規則優先"
+  },
+  "sites_how": {
+    "message": "沒有規則時，所有網站都可開啟。\n只有封鎖的網站時，其他網站仍可開啟。\n只要允許了一個網站，WebGenie 就只會開啟允許的網站。\n網站被封鎖時，其子網域也會被封鎖，即使子網域在允許清單中。\n含有路徑的規則（例如 example.com/page）只適用於該確切網址，並優先於整個網站的規則。"
+  },
+  "dev_title": {
+    "message": "開發人員選項"
+  },
+  "dev_sub": {
+    "message": "用來找出任務出錯原因的記錄"
+  },
+  "dev_enable": {
+    "message": "啟用開發人員選項"
+  },
+  "dev_enable_desc": {
+    "message": "顯示下方的記錄選項。關閉後會全部停止。"
+  },
+  "dev_dom": {
+    "message": "記錄模型看到的內容"
+  },
+  "dev_dom_desc": {
+    "message": "在每個步驟中，將傳送給模型的頁面內容寫入 service worker 主控台。"
+  },
+  "dev_traces": {
+    "message": "擷取追蹤記錄"
+  },
+  "dev_traces_desc": {
+    "message": "將記錄、模型呼叫和時間保存在此瀏覽器中，包含頁面文字和提示。不含 API 金鑰。資料不會離開瀏覽器。"
+  },
+  "dev_traces_download": {
+    "message": "下載追蹤記錄"
+  },
+  "dev_traces_clear": {
+    "message": "清除追蹤記錄"
+  },
+  "dev_traces_downloaded": {
+    "message": "已下載 $COUNT$ 筆追蹤記錄。",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "dev_traces_none": {
+    "message": "尚無追蹤記錄。請開啟「擷取追蹤記錄」並執行任務。"
+  },
+  "dev_traces_cleared": {
+    "message": "已清除追蹤記錄。"
+  },
+  "dev_confirmations_clear": {
+    "message": "清除記住的確認"
+  },
+  "dev_confirmations_cleared": {
+    "message": "已清除記住的確認：$COUNT$。",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "dev_failed": {
+    "message": "操作失敗：$REASON$",
+    "placeholders": {
+      "reason": {
+        "content": "$1"
+      }
+    }
+  },
+  "dev_langsmith": {
+    "message": "LangSmith"
+  },
+  "dev_langsmith_sub": {
+    "message": "將模型呼叫傳送到您自己的 LangSmith 帳戶"
+  },
+  "dev_langsmith_enable": {
+    "message": "傳送到 LangSmith"
+  },
+  "dev_langsmith_enable_desc": {
+    "message": "將每個提示和回答（包含所讀頁面的文字）傳送到 LangSmith。"
+  },
+  "dev_langsmith_key": {
+    "message": "LangSmith API 金鑰"
+  },
+  "dev_langsmith_key_desc": {
+    "message": "保存在此瀏覽器中，只會傳送到下方的端點。"
+  },
+  "dev_langsmith_key_missing": {
+    "message": "輸入金鑰之前不會傳送任何資料。"
+  },
+  "dev_langsmith_endpoint": {
+    "message": "端點"
+  },
+  "dev_langsmith_endpoint_desc": {
+    "message": "除非您使用其他區域或自己的伺服器，否則請保持不變。"
+  },
+  "dev_langsmith_project": {
+    "message": "專案"
+  },
+  "dev_langsmith_project_desc": {
+    "message": "呼叫記錄所歸屬的 LangSmith 專案。"
+  },
+  "usage_title": {
+    "message": "您的使用量"
+  },
+  "usage_sub": {
+    "message": "在此瀏覽器中計算和保存"
+  },
+  "usage_tokensIn": {
+    "message": "傳送給模型的權杖數"
+  },
+  "usage_tokensOut": {
+    "message": "收到的權杖數"
+  },
+  "usage_chatsRecent": {
+    "message": "最近 30 天的對話"
+  },
+  "usage_chatsTotal": {
+    "message": "保存的對話"
+  },
+  "usage_messages": {
+    "message": "對話中的訊息"
+  },
+  "usage_note": {
+    "message": "模型依權杖計費，一個權杖約為四分之三個英文單字。失敗的請求不計入，因此確切金額請以服務的帳單為準。"
+  },
+  "usage_report_title": {
+    "message": "使用情況報告"
+  },
+  "usage_report_sub": {
+    "message": "除非您開啟，否則為關閉"
+  },
+  "usage_report_toggle": {
+    "message": "傳送使用情況報告"
+  },
+  "usage_report_toggle_desc": {
+    "message": "向 WebGenie 開發人員傳送一份小型報告。下方列出了其中的所有內容。"
+  },
+  "usage_report_sends": {
+    "message": "傳送給 PostHog 的內容："
+  },
+  "usage_report_sends_desc": {
+    "message": "任務開始、完成、失敗或取消的時間，以及隨機任務編號、所花時間和大致的錯誤類別；還有代理程式開啟的每個網站的名稱（例如 example.com）；全部以您開啟此功能後在此裝置上產生的隨機 ID 記錄。"
+  },
+  "usage_report_never": {
+    "message": "絕不傳送的內容："
+  },
+  "usage_report_never_desc": {
+    "message": "您要求代理程式做的事、頁面上的任何內容、任何頁面的完整網址、您的回答、您的 API 金鑰，或任務以外的瀏覽活動。"
+  },
+  "usage_report_provider": {
+    "message": "您的 AI 服務是另一回事：無論此功能是否開啟，代理程式正在處理的頁面一律會使用您自己的金鑰傳送給您選擇的服務。"
+  },
+  "errors_noActiveTab": {
+    "message": "找不到可以操作的分頁。請先開啟一個網頁，再試一次。"
+  },
+  "chat_input_answer_placeholder": {
+    "message": "輸入您的回答…"
+  },
+  "chat_input_fileTooBig": {
+    "message": "未附加，超過 10 MB：$1"
+  },
+  "trail_continued": {
+    "message": "於下方繼續"
+  },
+  "trail_unfinished": {
+    "message": "未完成"
+  },
+  "fail_details": {
+    "message": "技術細節"
+  },
+  "fail_openSettings": {
+    "message": "開啟設定"
+  },
+  "fail_tryAgain": {
+    "message": "再試一次"
+  },
+  "research_tooMany": {
+    "message": "此深度最多 $1 個問題。請移除 $2 個，或選擇更深入的設定。"
+  },
+  "history_confirmDeleteOne": {
+    "message": "要刪除這個對話嗎？此操作無法復原。"
+  },
+  "history_confirmDelete": {
+    "message": "要刪除 $1 個對話嗎？此操作無法復原。"
+  },
+  "empty_saved": {
+    "message": "已儲存"
+  },
+  "menu_summarize": {
+    "message": "請 WebGenie 摘要此頁面"
+  },
+  "menu_explain": {
+    "message": "請 WebGenie 解釋「%s」"
+  },
+  "omnibox_run": {
+    "message": "WebGenie: %s"
+  },
+  "omnibox_ask": {
+    "message": "請 WebGenie 執行：$TASK$",
+    "placeholders": {
+      "task": {
+        "content": "$1",
+        "example": "find a mug"
+      }
+    }
+  },
+  "research_filesNotUsed": {
+    "message": "研究模式只會閱讀網頁，因此不會使用附加的檔案。若要處理這些檔案，請切換到一般模式並重新傳送。"
+  },
+  "swarm_filesRunAsOne": {
+    "message": "此任務附有檔案，因此由一個代理完成全部工作。"
+  },
+  "run_otherChat": {
+    "message": "另一個對話中有任務正在執行。在此傳送訊息會停止該任務。"
+  },
+  "run_otherChatAsks": {
+    "message": "另一個對話中的任務正在等待您的回答。在此傳送訊息會停止該任務。"
+  },
+  "run_otherWindow": {
+    "message": "此任務正在另一個視窗中執行。"
+  },
+  "run_openChat": {
+    "message": "開啟該對話"
+  },
+  "run_showHere": {
+    "message": "在此顯示"
+  },
+  "chat_hitl_leftBlank": {
+    "message": "（留空）"
+  },
+  "panel_crashed_title": {
+    "message": "面板已停止運作"
+  },
+  "panel_crashed_body": {
+    "message": "請重新載入以繼續。執行中的任務已儲存，可從其對話中繼續。"
+  },
+  "panel_crashed_reload": {
+    "message": "重新載入面板"
+  },
+  "header_finished": {
+    "message": "任務已完成"
+  },
+  "header_failed": {
+    "message": "任務失敗"
+  },
+  "header_stopped": {
+    "message": "任務已停止"
+  },
+  "models_err_vertexKeyFile": {
+    "message": "這不是完整的 Google 金鑰檔案。請開啟您下載的 .json 檔案，並貼上全部內容。"
+  },
+  "models_field_vertexProject": {
+    "message": "專案 ID 或端點（使用 API 金鑰時不需要）"
+  },
+  "models_field_vertexKey": {
+    "message": "API 金鑰，或服務帳戶 .json 檔案的內容"
+  },
+  "models_check_vertexNotFound": {
+    "message": "此專案在這個位置沒有常用的 Gemini 模型。請檢查專案 ID；若您設定了其他位置，請改用「global」。"
+  },
+  "models_check_reason": {
+    "message": "$SERVICE$ 表示：「$REASON$」",
+    "placeholders": {
+      "service": {
+        "content": "$1"
+      },
+      "reason": {
+        "content": "$2"
+      }
+    }
+  },
+  "fail_tokenExpired": {
+    "message": "您的 Google 登入權杖已過期，有效時間約一小時。請在設定中改用 API 金鑰或服務帳戶金鑰，它們可持續使用。"
+  },
+  "exec_model_backup": {
+    "message": "$FROM$忙碌或沒有回應，這項任務改用 $TO$",
+    "placeholders": {
+      "from": {
+        "content": "$1"
+      },
+      "to": {
+        "content": "$2"
+      }
+    }
+  },
+  "options_foldhint_tune": {
+    "message": "任務最多可執行幾個步驟，以及等待頁面的時間"
+  },
+  "options_foldhint_tools": {
+    "message": "檔案、下載與頁面資料，以及經你允許的書籤與瀏覽記錄"
+  },
+  "options_foldhint_usage": {
+    "message": "權杖與任務數量，只在此瀏覽器中統計"
+  },
+  "options_foldhint_developer": {
+    "message": "記錄與追蹤，用來找出任務出錯的原因"
+  },
+  "options_foldhint_traces": {
+    "message": "每個近期任務的逐步經過"
+  },
+  "act_hover_start": {
+    "message": "指向$NAME$",
+    "placeholders": {
+      "name": {
+        "content": "$1",
+        "example": "“Search”"
+      }
+    }
+  },
+  "act_rightClick_start": {
+    "message": "在$NAME$按右鍵",
+    "placeholders": {
+      "name": {
+        "content": "$1",
+        "example": "“Search”"
+      }
+    }
+  },
+  "act_drag_start": {
+    "message": "拖曳$NAME$",
+    "placeholders": {
+      "name": {
+        "content": "$1",
+        "example": "“Search”"
+      }
+    }
+  },
+  "act_unnamed": {
+    "message": "沒有標籤的項目"
+  },
+  "trail_checkingAnswer": {
+    "message": "正在檢查答案"
+  },
+  "trail_finishing": {
+    "message": "正在完成"
+  },
+  "trail_pageChanged": {
+    "message": "頁面這部分已變更，重新查看"
   }
 }

@@ -1,6 +1,6 @@
 import { HumanMessage, SystemMessage } from '@langchain/core/messages';
 import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type BrowserContext from '../../../browser/context';
 import { ResponseParseError } from '../errors';
 import { PlannerAgent, planToolSchema } from '../planner';
@@ -13,6 +13,8 @@ import type { EventManager } from '../../event/manager';
 import { ExecutionState, type AgentEvent } from '../../event/types';
 import type { BrowserObservation } from '../../validation/types';
 import { plannerSystemPromptTemplate } from '../../prompts/templates/planner';
+
+vi.mock('@extension/i18n', () => ({ t: (key: string) => key }));
 
 class ParseFailingPlannerAgent extends PlannerAgent {
   protected override async invokeWithTools(): Promise<never> {

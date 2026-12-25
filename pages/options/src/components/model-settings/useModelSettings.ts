@@ -10,9 +10,76 @@ import {
   getDefaultAgentModelParams,
   getDefaultProviderConfig,
   getProviderTypeByProviderId,
-  type ProviderConfig, getLlmCapabilities, fetchProviderModels, mergeModelLists } from '@extension/storage';
+  type ProviderConfig,
+  type ProviderCheck,
+  getLlmCapabilities,
+  fetchProviderModels,
+  mergeModelLists,
+  withModelEdits,
+  checkProvider,
+  assignDefaultAgentModels,
+  disconnectProvider,
+  googleLogin,
+  googleTarget,
+  isGoogleAccount,
+} from '@extension/storage';
 import { isAnthropicModel } from './ModelSettingsUtils';
 import { t } from '@extension/i18n';
+
+/** What the last save or test of a service came to, shown on its card. `canForce` offers to save it unchecked. */
+export interface ProviderNote {
+  tone: 'busy' | 'ok' | 'err';
+  text: string;
+  canForce?: boolean;
+}
+
+const without = <T,>(record: Record<string, T>, id: string): Record<string, T> => Object.fromEntries(Object.entries(record).filter(([key]) => key !== id));
+
+/** What is wrong with a form before anything is sent, or null. The background refuses each of these when a task starts. */
+const formProblem = (config: ProviderConfig): string | null => {
+  const url = config.baseUrl?.trim();
+  if (config.type === ProviderTypeEnum.VertexAI) {
+    if (config.apiKey.startsWith('{') && !googleLogin(config.apiKey)) return t('models_err_vertexKeyFile');
+    // An account works in a project; an API key works without one.
+    return isGoogleAccount(config.apiKey) && !googleTarget(config).project ? t('models_err_vertexProject') : null;
+  }
+  if (url) {
+    let parsed: URL;
+    try {
+      parsed = new URL(url);
+    } catch {
+      return t('models_err_url');
+    }
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return t('models_err_url');
+    if (config.type === ProviderTypeEnum.AzureOpenAI && !/^[^.]+\.openai\.azure\./i.test(parsed.hostname)) return t('models_err_azureUrl');
+  }
+  return null;
+};
+
+/** A check's result in plain words: what happened and what to do about it. */
+const checkNote = (check: ProviderCheck, name: string, type: ProviderTypeEnum | undefined): ProviderNote => {
+  const note = statusNote(check, name, type);
+  return check.status !== 'ok' && check.detail ? { ...note, text: `${note.text} ${t('models_check_reason', [name, check.detail])}` } : note;
+};
+
+const statusNote = (check: ProviderCheck, name: string, type: ProviderTypeEnum | undefined): ProviderNote => {
+  switch (check.status) {
+    case 'ok':
+      return check.models.length > 0 ? { tone: 'ok', text: t('models_check_ok', [String(check.models.length)]) } : { tone: 'ok', text: t('models_check_noModels') };
+    case 'unchecked':
+      return { tone: 'ok', text: t('models_check_unchecked') };
+    case 'rejected':
+      return { tone: 'err', text: t('models_check_rejected', [name]) };
+    case 'denied':
+      return { tone: 'err', text: type === ProviderTypeEnum.Ollama ? t('models_check_ollamaOrigins') : t('models_check_denied', [name]) };
+    case 'notFound':
+      return { tone: 'err', text: type === ProviderTypeEnum.VertexAI ? t('models_check_vertexNotFound') : t('models_check_notFound') };
+    case 'busy':
+      return { tone: 'err', text: t('models_check_busy', [name]) };
+    default:
+      return { tone: 'err', text: type === ProviderTypeEnum.Ollama ? t('models_check_ollamaDown') : t('models_check_unreachable', [name]) };
+  }
+};
 
 export const useModelSettings = (_isDarkMode: boolean) => {
   void _isDarkMode;
@@ -40,7 +107,10 @@ export const useModelSettings = (_isDarkMode: boolean) => {
   const [newModelInputs, setNewModelInputs] = useState<Record<string, string>>({});
   const [isProviderSelectorOpen, setIsProviderSelectorOpen] = useState(false);
   const newlyAddedProviderRef = useRef<string | null>(null);
-  const [nameErrors, setNameErrors] = useState<Record<string, string>>({});
+  const [notes, setNotes] = useState<Record<string, ProviderNote>>({});
+  const [movedNote, setMovedNote] = useState('');
+  const modifiedRef = useRef(modifiedProviders);
+  modifiedRef.current = modifiedProviders;
   const [visibleApiKeys, setVisibleApiKeys] = useState<Record<string, boolean>>({});
   const [availableModels, setAvailableModels] = useState<
     Array<{ provider: string; providerName: string; model: string }>
@@ -54,7 +124,7 @@ export const useModelSettings = (_isDarkMode: boolean) => {
     if (typeof error === 'string' && error.trim()) {
       return error;
     }
-    return 'Failed to save provider configuration. Please verify your settings and try again.';
+    return t('models_err_save');
   };
 
   /**
@@ -62,118 +132,86 @@ export const useModelSettings = (_isDarkMode: boolean) => {
    * hard-coded list went stale as providers retired models, and tasks then failed with a 404 for the chosen model.
    */
   const liveModelNames = async (provider: string, config: ProviderConfig): Promise<string[] | null> => {
-    const type = (config.type ?? getProviderTypeByProviderId(provider)) as ProviderTypeEnum;
+    const type = config.type ?? getProviderTypeByProviderId(provider);
     const live = await fetchProviderModels(type, config);
-    return live ? mergeModelLists(llmProviderModelNames[type as keyof typeof llmProviderModelNames] ?? [], live) : null;
+    return live && recommendedFirst(type, live);
   };
 
-  /**
-   * Brings every saved provider's model list up to date, and moves an agent off a model its provider no longer offers
-   * onto the first one it does (the recommended model where it is still offered).
-   */
+  const recommendedFirst = (type: ProviderTypeEnum | undefined, live: string[]) =>
+    mergeModelLists(llmProviderModelNames[type as keyof typeof llmProviderModelNames] ?? [], live);
+
+  /** Moves an agent off a model its service no longer lists, onto the first one it does, and says so on the page. */
+  const moveOffMissingModels = async (provider: string) => {
+    const saved = await llmProviderStore.getProvider(provider);
+    const names = saved?.modelNames ?? saved?.azureDeploymentNames;
+    if (!names?.length) return;
+    const moved: string[] = [];
+    for (const agentName of Object.values(AgentNameEnum)) {
+      const chosen = await agentModelStore.getAgentModel(agentName);
+      if (!chosen || chosen.provider !== provider || names.includes(chosen.modelName)) continue;
+      await agentModelStore.setAgentModel(agentName, { ...chosen, modelName: names[0] });
+      moved.push(chosen.modelName);
+    }
+    if (moved.length === 0) return;
+    setMovedNote(t('models_moved', [[...new Set(moved)].join(', '), names[0]]));
+    await loadAgentModels();
+  };
+
+  /** Brings every saved provider's model list up to date. */
   const refreshSavedModelLists = async (saved: Record<string, ProviderConfig>) => {
-    let changed = false;
-    for (const [provider, config] of Object.entries(saved)) {
-      if (config.type === ProviderTypeEnum.AzureOpenAI) continue;
-      const names = await liveModelNames(provider, config);
-      if (!names || names.length === 0) continue;
-      if (JSON.stringify(names) !== JSON.stringify(config.modelNames ?? [])) {
-        await llmProviderStore.setProvider(provider, { ...config, modelNames: names });
-        setProviders(prev => (prev[provider] ? { ...prev, [provider]: { ...prev[provider], modelNames: names } } : prev));
-        changed = true;
-      }
-      for (const agentName of [AgentNameEnum.Navigator, AgentNameEnum.Planner, AgentNameEnum.Fallback]) {
-        const chosen = await agentModelStore.getAgentModel(agentName);
-        if (!chosen || chosen.provider !== provider || names.includes(chosen.modelName)) continue;
-        await agentModelStore.setAgentModel(agentName, { ...chosen, modelName: names[0] });
-        setSelectedModels(prev => ({ ...prev, [agentName]: `${provider}>${names[0]}` }));
-        changed = true;
+    await Promise.all(
+      Object.entries(saved).map(async ([provider, config]) => {
+        const names = await liveModelNames(provider, config);
+        if (!names) return;
+        // Only the list is written: the read can take seconds, and the user may have changed the key or removed the service.
+        await llmProviderStore.setModelNames(provider, names);
+        setProviders(prev => (prev[provider] ? { ...prev, [provider]: { ...prev[provider], modelNames: withModelEdits(names, prev[provider]) } } : prev));
+        await moveOffMissingModels(provider);
+      }),
+    );
+    setAvailableModels(await getAvailableModelsCallback());
+  };
+
+  /** Reads the saved services; a card with unsaved edits keeps them. */
+  const loadProviders = async () => {
+    const saved = await llmProviderStore.getAllProviders();
+    setProvidersFromStorage(new Set(Object.keys(saved)));
+    setProviders(prev => ({ ...saved, ...Object.fromEntries(Object.entries(prev).filter(([id]) => modifiedRef.current.has(id))) }));
+    setAvailableModels(await getAvailableModelsCallback());
+    return saved;
+  };
+
+  const loadAgentModels = async () => {
+    for (const agent of Object.values(AgentNameEnum)) {
+      const config = await agentModelStore.getAgentModel(agent);
+      setSelectedModels(prev => ({ ...prev, [agent]: config ? `${config.provider}>${config.modelName}` : '' }));
+      setReasoningEffort(prev => ({ ...prev, [agent]: config?.reasoningEffort }));
+      if (config) {
+        const { temperature, topP } = config.parameters as { temperature: number; topP: number };
+        setModelParameters(prev => ({ ...prev, [agent]: { temperature, topP } }));
       }
     }
-    if (changed) setAvailableModels(await getAvailableModelsCallback());
   };
 
   useEffect(() => {
-    const loadProviders = async () => {
-      try {
-        const allProviders = await llmProviderStore.getAllProviders();
-        const migrationProviders = { ...allProviders };
-        Object.keys(migrationProviders).forEach(id => {
-          if (!migrationProviders[id].type) {
-            migrationProviders[id].type = getProviderTypeByProviderId(id);
-          }
-        });
-
-        const fromStorage = new Set(Object.keys(migrationProviders));
-        setProvidersFromStorage(fromStorage);
-
-        setProviders(prev => ({
-          ...migrationProviders,
-          ...prev,
-        }));
-        // In the background: the page is usable at once with the saved lists.
-        void refreshSavedModelLists(migrationProviders).catch(error => console.error('Could not refresh model lists:', error));
-      } catch (error) {
-        console.error('Error loading providers:', error);
-        setProvidersFromStorage(new Set());
-      }
-    };
-
-    loadProviders();
+    loadProviders()
+      // In the background: the page is usable at once with the saved lists.
+      .then(refreshSavedModelLists)
+      .catch(error => console.error('Could not load the connected services:', error));
+    loadAgentModels().catch(error => console.error('Could not load the chosen models:', error));
+    // A service connected in the side panel meanwhile shows when the user comes back to this page.
+    const onFocus = () => void Promise.all([loadProviders(), loadAgentModels()]).catch(() => {});
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
   }, []);
 
-  useEffect(() => {
-    const loadAgentModels = async () => {
-      try {
-        const models: Record<AgentNameEnum, string> = {
-          [AgentNameEnum.Planner]: '',
-          [AgentNameEnum.Navigator]: '',
-          [AgentNameEnum.Fallback]: '',
-        };
-
-        for (const agent of Object.values(AgentNameEnum)) {
-          const config = await agentModelStore.getAgentModel(agent);
-          if (config) {
-            models[agent] = `${config.provider}>${config.modelName}`;
-            if (config.parameters?.temperature !== undefined || config.parameters?.topP !== undefined) {
-              setModelParameters(prev => ({
-                ...prev,
-                [agent]: {
-                  temperature: config.parameters?.temperature ?? prev[agent].temperature,
-                  topP: config.parameters?.topP ?? prev[agent].topP,
-                },
-              }));
-            }
-            if (config.reasoningEffort) {
-              setReasoningEffort(prev => ({
-                ...prev,
-                [agent]: config.reasoningEffort as 'minimal' | 'low' | 'medium' | 'high',
-              }));
-            }
-          }
-        }
-        setSelectedModels(models);
-      } catch (error) {
-        console.error('Error loading agent models:', error);
-      }
-    };
-
-    loadAgentModels();
-  }, []);
+  const loadSpeechToTextModel = async () => {
+    const config = await speechToTextModelStore.getSpeechToTextModel();
+    setSelectedSpeechToTextModel(config ? `${config.provider}>${config.modelName}` : '');
+  };
 
   useEffect(() => {
-    const loadSpeechToTextModel = async () => {
-      try {
-        const config = await speechToTextModelStore.getSpeechToTextModel();
-        if (config) {
-          setSelectedSpeechToTextModel(`${config.provider}>${config.modelName}`);
-        }
-      } catch (error) {
-        console.error('Error loading speech-to-text model:', error);
-      }
-    };
-
-    loadSpeechToTextModel();
+    loadSpeechToTextModel().catch(error => console.error('Could not load the voice model:', error));
   }, []);
 
   useEffect(() => {
@@ -231,75 +269,24 @@ export const useModelSettings = (_isDarkMode: boolean) => {
     return models;
   }, []);
 
-  useEffect(() => {
-    const updateAvailableModels = async () => {
-      const models = await getAvailableModelsCallback();
-      setAvailableModels(models);
-    };
-    updateAvailableModels();
-  }, [getAvailableModelsCallback]);
-
-  const handleApiKeyChange = (provider: string, apiKey: string, baseUrl?: string) => {
+  /** One edit to a card's form; it is stored by Save. */
+  const edit = (provider: string, change: (config: ProviderConfig) => Partial<ProviderConfig>) => {
     setModifiedProviders(prev => new Set(prev).add(provider));
-    setProviders(prev => ({
-      ...prev,
-      [provider]: {
-        ...prev[provider],
-        apiKey: apiKey.trim(),
-        baseUrl: baseUrl !== undefined ? baseUrl.trim() : prev[provider]?.baseUrl,
-      },
-    }));
+    setNotes(prev => without(prev, provider));
+    setProviders(prev => ({ ...prev, [provider]: { ...prev[provider], ...change(prev[provider]) } }));
   };
 
-  const handleRegionChange = (provider: string, region: string) => {
-    setModifiedProviders(prev => new Set(prev).add(provider));
-    setProviders(prev => ({
-      ...prev,
-      [provider]: {
-        ...prev[provider],
-        region: region.trim(),
-      },
-    }));
-  };
-
-  const handleSecretKeyChange = (provider: string, secretKey: string) => {
-    setModifiedProviders(prev => new Set(prev).add(provider));
-    setProviders(prev => ({
-      ...prev,
-      [provider]: {
-        ...prev[provider],
-        bedrockSecretKey: secretKey.trim(),
-      },
-    }));
-  };
-
-  const handleSessionTokenChange = (provider: string, sessionToken: string) => {
-    setModifiedProviders(prev => new Set(prev).add(provider));
-    setProviders(prev => ({
-      ...prev,
-      [provider]: {
-        ...prev[provider],
-        bedrockSessionToken: sessionToken.trim(),
-      },
-    }));
-  };
+  const handleApiKeyChange = (provider: string, apiKey: string, baseUrl?: string) =>
+    edit(provider, config => ({ apiKey: apiKey.trim(), baseUrl: baseUrl !== undefined ? baseUrl.trim() : config.baseUrl }));
+  const handleRegionChange = (provider: string, region: string) => edit(provider, () => ({ region: region.trim() }));
+  const handleSecretKeyChange = (provider: string, secretKey: string) => edit(provider, () => ({ bedrockSecretKey: secretKey.trim() }));
+  const handleSessionTokenChange = (provider: string, sessionToken: string) => edit(provider, () => ({ bedrockSessionToken: sessionToken.trim() }));
+  // Trimmed on save, not here: trimming each keystroke made it impossible to type a space.
+  const handleNameChange = (provider: string, name: string) => edit(provider, () => ({ name }));
+  const handleAzureApiVersionChange = (provider: string, version: string) => edit(provider, () => ({ azureApiVersion: version.trim() }));
 
   const toggleApiKeyVisibility = (provider: string) => {
-    setVisibleApiKeys(prev => ({
-      ...prev,
-      [provider]: !prev[provider],
-    }));
-  };
-
-  const handleNameChange = (provider: string, name: string) => {
-    setModifiedProviders(prev => new Set(prev).add(provider));
-    setProviders(prev => ({
-      ...prev,
-      [provider]: {
-        ...prev[provider],
-        name: name.trim(),
-      },
-    }));
+    setVisibleApiKeys(prev => ({ ...prev, [provider]: !prev[provider] }));
   };
 
   const handleModelsChange = (provider: string, modelsString: string) => {
@@ -316,177 +303,133 @@ export const useModelSettings = (_isDarkMode: boolean) => {
   const addModel = (provider: string, model: string) => {
     const name = model.trim();
     if (!name) return;
-    setModifiedProviders(prev => new Set(prev).add(provider));
-    setProviders(prev => {
-      const providerData = prev[provider] || {};
-      const field = listField(providerData);
-      const current =
-        providerData[field] ??
-        (field === 'modelNames' ? [...(llmProviderModelNames[provider as keyof typeof llmProviderModelNames] || [])] : []);
-      if (current.includes(name)) return prev;
-      return { ...prev, [provider]: { ...providerData, [field]: [...current, name] } };
+    edit(provider, config => {
+      const field = listField(config);
+      const current = config[field] ?? [];
+      if (current.includes(name)) return {};
+      if (field === 'azureDeploymentNames') return { azureDeploymentNames: [...current, name] };
+      return {
+        modelNames: [name, ...current],
+        addedModels: [...(config.addedModels ?? []), name],
+        hiddenModels: config.hiddenModels?.filter(hidden => hidden !== name),
+      };
     });
     setNewModelInputs(prev => ({ ...prev, [provider]: '' }));
   };
 
-  const removeModel = (provider: string, modelToRemove: string) => {
-    setModifiedProviders(prev => new Set(prev).add(provider));
-    setProviders(prev => {
-      const providerData = prev[provider] || {};
-      const field = listField(providerData);
-      const current =
-        providerData[field] ??
-        (field === 'modelNames' ? llmProviderModelNames[provider as keyof typeof llmProviderModelNames] || [] : []);
-      return { ...prev, [provider]: { ...providerData, [field]: current.filter(model => model !== modelToRemove) } };
+  const removeModel = (provider: string, model: string) =>
+    edit(provider, config => {
+      const field = listField(config);
+      const left = (config[field] ?? []).filter(name => name !== model);
+      if (field === 'azureDeploymentNames') return { azureDeploymentNames: left };
+      // Remembered, or the next refresh from the service would bring it back.
+      return { modelNames: left, addedModels: config.addedModels?.filter(name => name !== model), hiddenModels: [...(config.hiddenModels ?? []), model] };
     });
-  };
 
-  const handleAzureApiVersionChange = (provider: string, version: string) => {
-    setModifiedProviders(prev => new Set(prev).add(provider));
-    setProviders(prev => ({ ...prev, [provider]: { ...prev[provider], azureApiVersion: version.trim() } }));
-  };
-
-  const getButtonProps = (provider: string) => {
-    const isInStorage = providersFromStorage.has(provider);
-    const isModified = modifiedProviders.has(provider);
-
-    if (isInStorage && !isModified) {
-      return {
-        variant: 'danger',
-        children: t('options_models_providers_btnDelete'),
-        disabled: false,
-      };
-    }
-
-    let hasInput = false;
+  /** Whether everything this kind of service needs is filled in. */
+  const canSave = (provider: string): boolean => {
     const config = providers[provider];
-    const providerType = config?.type;
-
-    if (providerType === ProviderTypeEnum.CustomOpenAI || providerType === ProviderTypeEnum.Ollama) {
-      hasInput = Boolean(config?.baseUrl?.trim());
-    } else if (providerType === ProviderTypeEnum.AzureOpenAI) {
-      hasInput = Boolean(config?.apiKey?.trim()) && Boolean(config?.baseUrl?.trim()) && Boolean(config?.azureDeploymentNames?.length) && Boolean(config?.azureApiVersion?.trim());
-    } else if (providerType === ProviderTypeEnum.OpenRouter || providerType === ProviderTypeEnum.Llama || providerType === ProviderTypeEnum.VertexAI) {
-      hasInput = Boolean(config?.apiKey?.trim()) && Boolean(config?.baseUrl?.trim());
-    } else if (providerType === ProviderTypeEnum.Bedrock) {
-      hasInput = Boolean(config?.apiKey?.trim()) && Boolean(config?.region?.trim()) && Boolean(config?.bedrockSecretKey?.trim());
-    } else {
-      hasInput = Boolean(config?.apiKey?.trim());
+    const key = Boolean(config?.apiKey?.trim());
+    const url = Boolean(config?.baseUrl?.trim());
+    switch (config?.type) {
+      case ProviderTypeEnum.CustomOpenAI:
+      case ProviderTypeEnum.Ollama:
+        return url;
+      case ProviderTypeEnum.AzureOpenAI:
+        return key && url && Boolean(config.azureDeploymentNames?.length) && Boolean(config.azureApiVersion?.trim());
+      case ProviderTypeEnum.OpenRouter:
+      case ProviderTypeEnum.Llama:
+        return key && url;
+      case ProviderTypeEnum.Bedrock:
+        return key && Boolean(config.region?.trim()) && Boolean(config.bedrockSecretKey?.trim());
+      default:
+        return key;
     }
+  };
 
-    return {
-      variant: 'primary',
-      children: t('options_models_providers_btnSave'),
-      disabled: !hasInput || !isModified,
-    };
+  const setNote = (provider: string, note: ProviderNote) => setNotes(prev => ({ ...prev, [provider]: note }));
+
+  /** Checks a saved service again without changing anything. */
+  const handleTest = async (provider: string) => {
+    const config = providers[provider];
+    setNote(provider, { tone: 'busy', text: t('models_check_busyNow') });
+    setNote(provider, checkNote(await checkProvider(config.type, config), config.name || provider, config.type));
   };
 
   /**
-   * Give both roles a model the first time a provider is saved.
-   *
-   * Saving a key used to configure nothing, so a new user reached a welcome screen that never went away: the agent
-   * refuses to start without a planner and a navigator, and nothing in the UI said so. A role the user has already
-   * chosen is never overwritten.
+   * Checks the key with the service, then saves it and gives each role without a model one. A key the service refuses is
+   * not saved unless the user says so (`force`): it used to be stored without a word, and every task then failed.
    */
-  const assignDefaultModels = async (provider: string, config: ProviderConfig) => {
-    const names = config.modelNames ?? [];
-    if (names.length === 0) return;
-    for (const agentName of [AgentNameEnum.Navigator, AgentNameEnum.Planner]) {
-      try {
-        if (await agentModelStore.getAgentModel(agentName)) continue;
-        const modelName = names[0];
-        const effort = reasoningEffortSupported(`${provider}>${modelName}`)
-          ? getLlmCapabilities(config.type ?? provider, modelName).reasoning === 'openai_effort' &&
-            agentName === AgentNameEnum.Navigator
-            ? 'minimal'
-            : 'low'
-          : undefined;
-        await agentModelStore.setAgentModel(agentName, {
-          provider,
-          modelName,
-          parameters: modelParameters[agentName],
-          reasoningEffort: effort,
-        });
-        setSelectedModels(prev => ({ ...prev, [agentName]: `${provider}>${modelName}` }));
-        setReasoningEffort(prev => ({ ...prev, [agentName]: effort }));
-      } catch (error) {
-        console.error(`Could not assign a default model for ${agentName}:`, error);
-      }
+  const handleSave = async (provider: string, force = false) => {
+    const form = providers[provider];
+    const name = form.name?.trim() || getDefaultDisplayNameFromProviderId(form.type ?? provider);
+    const config: ProviderConfig = { ...form, name, apiKey: form.apiKey ?? '', createdAt: form.createdAt || Date.now() };
+    const problem = formProblem(config);
+    // Whatever was typed (a project ID, a console address) is kept as the address it stands for.
+    if (config.type === ProviderTypeEnum.VertexAI) {
+      const { project, location } = googleTarget(config);
+      config.baseUrl = project ? `https://aiplatform.googleapis.com/v1/projects/${project}/locations/${location}` : '';
     }
-  };
+    if (problem) return setNote(provider, { tone: 'err', text: problem });
 
-  const handleSave = async (provider: string) => {
+    setNote(provider, { tone: 'busy', text: t('models_check_busyNow') });
     try {
-      // Spaces are now allowed in custom provider names as we use stable unique IDs
+      const check = await checkProvider(config.type, config);
+      const note = checkNote(check, name, config.type);
+      if (note.tone === 'err' && !force) return setNote(provider, { ...note, canForce: true });
+      // The service's own list, so a new key never starts on a retired model.
+      if (check.status === 'ok' && check.models.length > 0) config.modelNames = withModelEdits(recommendedFirst(config.type, check.models), config);
 
-      if (
-        (providers[provider].type === ProviderTypeEnum.CustomOpenAI ||
-          providers[provider].type === ProviderTypeEnum.Ollama ||
-          providers[provider].type === ProviderTypeEnum.AzureOpenAI ||
-          providers[provider].type === ProviderTypeEnum.OpenRouter ||
-          providers[provider].type === ProviderTypeEnum.VertexAI ||
-          providers[provider].type === ProviderTypeEnum.Llama) &&
-        (!providers[provider].baseUrl || !providers[provider].baseUrl.trim())
-      ) {
-        alert(t('options_models_providers_errors_baseUrlRequired', getDefaultDisplayNameFromProviderId(provider)));
-        return;
-      }
-
-      const configToSave: ProviderConfig = {
-        ...providers[provider],
-        apiKey: providers[provider].apiKey || '',
-        name: providers[provider].name || getDefaultDisplayNameFromProviderId(provider),
-        type: providers[provider].type as ProviderTypeEnum,
-        createdAt: providers[provider].createdAt || Date.now(),
-      };
-
-      if (configToSave.type === ProviderTypeEnum.AzureOpenAI) {
-        configToSave.modelNames = undefined;
-      } else {
-        // The provider's own list when the key can read it, so a new key never starts on a retired model.
-        configToSave.modelNames =
-          (await liveModelNames(provider, configToSave)) ??
-          providers[provider].modelNames ??
-          llmProviderModelNames[provider as keyof typeof llmProviderModelNames] ??
-          [];
-        setProviders(prev => ({ ...prev, [provider]: { ...prev[provider], modelNames: configToSave.modelNames } }));
-      }
-
-      await llmProviderStore.setProvider(provider, configToSave);
-      setNameErrors(prev => { const n = { ...prev }; delete n[provider]; return n; });
+      await llmProviderStore.setProvider(provider, config);
+      const saved = (await llmProviderStore.getProvider(provider)) ?? config;
+      setProviders(prev => ({ ...prev, [provider]: saved }));
       setProvidersFromStorage(prev => new Set(prev).add(provider));
-      setModifiedProviders(prev => { const n = new Set(prev); n.delete(provider); return n; });
-      const models = await getAvailableModelsCallback();
-      setAvailableModels(models);
-      await assignDefaultModels(provider, configToSave);
+      setModifiedProviders(prev => new Set([...prev].filter(id => id !== provider)));
+      await assignDefaultAgentModels(provider, saved);
+      await moveOffMissingModels(provider);
+      await loadAgentModels();
+      setAvailableModels(await getAvailableModelsCallback());
+      setNote(provider, note.tone === 'err' ? { tone: 'ok', text: t('models_check_savedAnyway') } : note);
     } catch (error) {
-      console.error('Error saving API key:', error);
-      alert(getErrorMessage(error));
+      console.error('Could not save the service:', error);
+      setNote(provider, { tone: 'err', text: getErrorMessage(error) });
     }
   };
 
+  /** Removes a service, or drops a card that was never saved. */
   const handleDelete = async (provider: string) => {
+    const isSaved = providersFromStorage.has(provider);
+    if (isSaved && !window.confirm(t('models_remove_confirm', [providers[provider]?.name || provider]))) return;
     try {
-      await llmProviderStore.removeProvider(provider);
-      setProvidersFromStorage(prev => { const n = new Set(prev); n.delete(provider); return n; });
-      setProviders(prev => { const n = { ...prev }; delete n[provider]; return n; });
-      setModifiedProviders(prev => { const n = new Set(prev); n.delete(provider); return n; });
-      const models = await getAvailableModelsCallback();
-      setAvailableModels(models);
+      if (isSaved) await disconnectProvider(provider);
+      setModifiedProviders(prev => new Set([...prev].filter(id => id !== provider)));
+      setProviders(prev => without(prev, provider));
+      setNotes(prev => without(prev, provider));
+      setProvidersFromStorage(prev => new Set([...prev].filter(id => id !== provider)));
+      setAvailableModels(await getAvailableModelsCallback());
+      await loadAgentModels();
+      await loadSpeechToTextModel();
     } catch (error) {
-      console.error('Error deleting provider:', error);
+      console.error('Could not remove the service:', error);
+      setNote(provider, { tone: 'err', text: getErrorMessage(error) });
     }
   };
 
   const handleProviderSelection = (type: ProviderTypeEnum) => {
-    const providerId = type === ProviderTypeEnum.CustomOpenAI ? `custom_${Date.now()}` : type;
+    // A second Azure resource gets its own ID (the background knows the azure_openai_ prefix); reusing the first one's
+    // blanked its card, and saving that overwrote its key.
+    const another = type === ProviderTypeEnum.AzureOpenAI && Boolean(providers[type]);
+    const providerId = type === ProviderTypeEnum.CustomOpenAI ? `custom_${Date.now()}` : another ? `${type}_${Date.now()}` : type;
     newlyAddedProviderRef.current = providerId;
     setProviders(prev => ({
       ...prev,
       [providerId]: {
         ...getDefaultProviderConfig(type),
         type,
-        name: type === ProviderTypeEnum.CustomOpenAI ? '' : getDefaultDisplayNameFromProviderId(type),
+        name:
+          type === ProviderTypeEnum.CustomOpenAI
+            ? ''
+            : `${getDefaultDisplayNameFromProviderId(type)}${another ? ` ${Object.values(providers).filter(config => config.type === type).length + 1}` : ''}`,
       },
     }));
     setModifiedProviders(prev => new Set(prev).add(providerId));
@@ -511,11 +454,10 @@ export const useModelSettings = (_isDarkMode: boolean) => {
 
     try {
       if (model) {
-        // OpenAI reasoning models default low for the planner and minimal for the navigator; Gemini defaults to
-        // low, the same thinking budget used when no effort is stored.
+        // The same defaults the background uses when no effort is stored: planning thinks more than acting does.
         const [, modelName] = modelValue.split('>');
         const openAIEffort = getLlmCapabilities(providers[provider]?.type ?? provider, modelName).reasoning === 'openai_effort';
-        const defaultEffort = openAIEffort && agentName === AgentNameEnum.Navigator ? 'minimal' : 'low';
+        const defaultEffort = agentName === AgentNameEnum.Planner ? 'medium' : openAIEffort ? 'minimal' : 'low';
         const effort = reasoningEffortSupported(modelValue) ? reasoningEffort[agentName] || defaultEffort : undefined;
         setReasoningEffort(prev => ({ ...prev, [agentName]: effort }));
 
@@ -609,7 +551,9 @@ export const useModelSettings = (_isDarkMode: boolean) => {
     newModelInputs,
     isProviderSelectorOpen,
     setIsProviderSelectorOpen,
-    nameErrors,
+    notes,
+    movedNote,
+    handleTest,
     visibleApiKeys,
     availableModels,
     selectedSpeechToTextModel,
@@ -623,7 +567,7 @@ export const useModelSettings = (_isDarkMode: boolean) => {
     handleModelsChange,
     addModel,
     removeModel,
-    getButtonProps,
+    canSave,
     handleSave,
     handleDelete,
     handleProviderSelection,

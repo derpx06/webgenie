@@ -229,6 +229,17 @@ a.wg-chip:hover {
   background: rgb(var(--wg-n-rgb) / 0.07);
   border-color: var(--wg-border-strong);
 }
+/* A sentence rather than a name: it takes the lines it needs instead of running off a narrow panel. */
+.wg-chip-wrap {
+  height: auto;
+  min-height: 28px;
+  max-width: 100%;
+  padding: 6px 12px;
+  border-radius: 14px;
+  line-height: 1.35;
+  white-space: normal;
+  text-align: left;
+}
 .wg-chip[aria-pressed='true'] {
   background: rgb(var(--wg-n-rgb) / 0.1);
   color: var(--wg-text);
@@ -269,7 +280,8 @@ a.wg-chip:hover {
   border-radius: 4px;
   background: var(--wg-surface-3);
   color: var(--wg-text);
-  font-size: 9px;
+  font-size: 11px;
+  line-height: 1;
   font-weight: 700;
   text-transform: uppercase;
 }
@@ -885,7 +897,7 @@ button.wg-brand:hover {
   flex: none;
   margin-top: 2px;
   font-size: var(--wg-fs-micro);
-  color: var(--wg-text-4);
+  color: var(--wg-text-3);
   font-variant-numeric: tabular-nums;
 }
 .wg-step-badge {
@@ -1067,9 +1079,12 @@ button.wg-brand:hover {
   border: 0;
   border-top: 1px solid var(--wg-border);
 }
+.wg-table {
+  margin: 0 0 12px;
+  overflow-x: auto;
+}
 .wg-answer table {
   width: 100%;
-  margin: 0 0 12px;
   border-collapse: separate;
   border-spacing: 0;
   font-size: var(--wg-fs-base);
@@ -1087,6 +1102,7 @@ button.wg-brand:hover {
   color: var(--wg-text-3);
 }
 .wg-answer td {
+  min-width: 88px;
   padding: 10px 12px;
   border-top: 1px solid var(--wg-border);
   vertical-align: top;
@@ -1238,7 +1254,7 @@ button.wg-brand:hover {
   transition: border-color var(--wg-dur-1) var(--wg-ease), box-shadow var(--wg-dur-1) var(--wg-ease);
 }
 .wg-input::placeholder {
-  color: var(--wg-text-4);
+  color: var(--wg-text-3);
 }
 .wg-input:focus {
   outline: none;
@@ -1348,7 +1364,7 @@ button.wg-brand:hover {
   outline: none;
 }
 .wg-composer-text::placeholder {
-  color: var(--wg-text-4);
+  color: var(--wg-text-3);
 }
 
 .wg-composer-bar {
@@ -1399,7 +1415,6 @@ button.wg-brand:hover {
 .wg-parts {
   display: flex;
   flex-direction: column;
-  margin: 14px 16px 0;
   border-radius: var(--wg-r-lg);
   border: 1px solid var(--wg-border);
   background: var(--wg-surface);
@@ -1553,6 +1568,7 @@ button.wg-brand:hover {
 }
 .wg-search input {
   flex: 1;
+  align-self: stretch;
   min-width: 0;
   border: 0;
   outline: 0;
@@ -1562,7 +1578,7 @@ button.wg-brand:hover {
   font-size: var(--wg-fs-base);
 }
 .wg-search input::placeholder {
-  color: var(--wg-text-4);
+  color: var(--wg-text-3);
 }
 .wg-group-label {
   margin: 10px 12px 4px;

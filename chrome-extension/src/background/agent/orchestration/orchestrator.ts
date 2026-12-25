@@ -49,6 +49,10 @@ export interface OrchestratorDeps {
   maxVerifyRounds?: number;
   /** Combine the parts' answers with one writer call (default). Research writes its own report and turns this off. */
   combine?: boolean;
+  /** Every part that could finish has, and the rest wait for the user or the provider: the run is about to pause. */
+  onWaiting?: (reason: string) => void;
+  /** What the user added after the plan was made, for the call that writes the answer. */
+  notes?: () => string[];
 }
 
 const wait = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
@@ -57,7 +61,7 @@ export class Orchestrator {
   private readonly checkpoints: RunCheckpointStore;
   private readonly supervisor: Supervisor;
   private readonly now: () => number;
-  private stopping = new AbortController();
+  private readonly stopping = new AbortController();
 
   constructor(private readonly deps: OrchestratorDeps) {
     this.checkpoints = new RunCheckpointStore(deps.storage);
@@ -73,14 +77,15 @@ export class Orchestrator {
   async run(dag: PlanDag): Promise<RunOutcome> {
     const problems = validateDag(dag);
     if (problems.length > 0) throw new Error(`the plan cannot run: ${problems.join('; ')}`);
+    // An earlier run under this id (a follow-up in the same chat) left its facts under the same key.
+    await this.checkpoints.clear(dag.runId).catch(() => undefined);
     const blackboard = new Blackboard(dag.runId, this.deps.storage, this.now);
     return this.drive(dag, initialStates(dag), blackboard, 0);
   }
 
   /**
    * Picks a run up where it stopped: the plan, the blackboard and every finished subtask come back from the
-   * checkpoint, and only what was still running or still pending runs again. The browser state comes back the way a
-   * single task's does — each worker restores its own tab and its own step checkpoint (`contracts/checkpoint.ts`).
+   * checkpoint, and only what was still running or still pending runs again, from its start and in a new tab.
    */
   async resume(runId: string): Promise<RunOutcome> {
     const checkpoint = await this.checkpoints.load(runId);
@@ -91,7 +96,6 @@ export class Orchestrator {
       if (state.status === 'running') state.status = 'pending';
     }
     const blackboard = await Blackboard.load(runId, this.deps.storage, this.now);
-    this.stopping = new AbortController();
     return this.drive(checkpoint.dag, states, blackboard, checkpoint.spentTokens);
   }
 
@@ -108,20 +112,26 @@ export class Orchestrator {
     governor.spend(alreadySpent);
     const byId = new Map(dag.nodes.map(node => [node.id, node]));
     const running = new Map<string, Promise<void>>();
+    /** Parts set aside until the run is resumed, and what each waits for. */
+    const waiting = new Map<string, string>();
     const sleep = this.deps.sleep ?? wait;
     this.emit({ kind: 'run.start', runId: dag.runId, detail: `${dag.nodes.length} nodes, concurrency ${baseConcurrency}` });
 
+    // A checkpoint that cannot be written costs a resume, never the run: thrown from here, it ended the run and left the
+    // other workers going with nothing able to stop them.
     const save = (status: RunCheckpoint['status'], verification?: VerificationReport) =>
-      this.checkpoints.save({
-        runId: dag.runId,
-        task: dag.task,
-        dag,
-        nodes: states,
-        spentTokens: governor.spentTokens,
-        status,
-        verification,
-        updatedAt: this.now(),
-      });
+      this.checkpoints
+        .save({
+          runId: dag.runId,
+          task: dag.task,
+          dag,
+          nodes: states,
+          spentTokens: governor.spentTokens,
+          status,
+          verification,
+          updatedAt: this.now(),
+        })
+        .catch(error => logger.warning(`the run checkpoint was not saved: ${error instanceof Error ? error.message : String(error)}`));
 
     const attempt = async (node: PlanNode): Promise<void> => {
       const state = states[node.id];
@@ -136,6 +146,8 @@ export class Orchestrator {
         model: state.escalated ? 'strong' : policy.model,
       });
       brief.attempt = state.attempts;
+      // Before the work, not only after it: a service worker that died during the first part left nothing to resume.
+      await save('running');
       this.emit({ kind: 'node.start', runId: dag.runId, nodeId: node.id, detail: `attempt ${state.attempts}` });
       record({ level: 'info', kind: 'span', component: 'Orchestrator', msg: 'node.start', data: { runId: dag.runId, nodeId: node.id, attempt: state.attempts, model: brief.model, vision: brief.useVision } });
 
@@ -156,6 +168,16 @@ export class Orchestrator {
         for (const fact of outcome.result.facts ?? []) await blackboard.append('fact', node.id, fact);
         await blackboard.append('artifact', node.id, node.goal, outcome.result.answer);
         this.emit({ kind: 'node.done', runId: dag.runId, nodeId: node.id, detail: outcome.result.answer.slice(0, 120) });
+        await save('running');
+        return;
+      }
+
+      if (outcome.result?.waiting && !this.stopping.signal.aborted) {
+        // It waited too long for the user or the provider: not a failure to try again, which asked the same question anew.
+        // The other parts finish first, then the run pauses with this one still to do.
+        waiting.set(node.id, outcome.result.waiting);
+        state.status = 'pending';
+        state.attempts -= 1;
         await save('running');
         return;
       }
@@ -192,7 +214,7 @@ export class Orchestrator {
       for (;;) {
         const policy = governor.policy();
         const slots = policy.concurrency - running.size;
-        const ready = policy.exhausted || this.stopping.signal.aborted ? [] : readyNodes(dag, states, slots, running.size);
+        const ready = policy.exhausted || this.stopping.signal.aborted ? [] : readyNodes(dag, states, slots, running.size, waiting);
         for (const node of ready) {
           const promise = attempt(node).finally(() => running.delete(node.id));
           running.set(node.id, promise);
@@ -203,6 +225,10 @@ export class Orchestrator {
         }
         const pending = Object.entries(states).filter(([, state]) => state.status === 'pending');
         if (pending.length === 0) return;
+        if (waiting.size > 0 && !this.stopping.signal.aborted) {
+          this.deps.onWaiting?.([...waiting.values()][0]);
+          this.stop();
+        }
         // A stopped run keeps its pending nodes pending: that is what resume() picks up.
         if (this.stopping.signal.aborted) return;
         // Nothing runs and nothing can start: a dependency failed, or the budget is gone.
@@ -220,7 +246,10 @@ export class Orchestrator {
 
     let verification: VerificationReport | undefined;
     const rounds = this.deps.maxVerifyRounds ?? 2;
-    const verifiable = this.deps.ask && (!isSingleNode(dag) || this.deps.verifySingleNode) && !this.stopping.signal.aborted;
+    // Checked only when the verdict can change the outcome: a research run writes from quoted facts, and a split with a part
+    // missing goes to the single agent whatever the check says.
+    const complete = Object.values(states).every(state => state.status === 'done');
+    const verifiable = this.deps.ask && this.deps.combine !== false && complete && (!isSingleNode(dag) || this.deps.verifySingleNode) && !this.stopping.signal.aborted;
     for (let round = 0; verifiable && round < rounds; round++) {
       const claims: Claim[] = topologicalOrder(dag)
         .filter(node => states[node.id].status === 'done')
@@ -281,6 +310,7 @@ export class Orchestrator {
     const prompt = [
       'Several workers each did one part of the user\'s request. Write the final answer to the request from their answers.',
       `Request: ${dag.task}`,
+      ...(this.deps.notes?.() ?? []),
       '',
       'Answers from the parts:',
       ...topologicalOrder(dag).map(node => `- ${node.goal}\n  ${states[node.id].answer ?? ''}`),

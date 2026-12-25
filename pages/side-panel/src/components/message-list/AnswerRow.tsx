@@ -13,6 +13,8 @@ interface AnswerRowProps {
   until?: number;
   /** Set on the newest answer only: sends a suggested follow-up as the next request. */
   onFollowUp?: (text: string) => void;
+  /** Sends the request again: set on the newest answer, for a failure that may pass by itself. */
+  onRetry?: () => void;
 }
 
 const PERSONAL_KEY = 'wg_mem:personal';
@@ -52,10 +54,13 @@ const Remembered = ({ since, until }: { since: number; until: number }) => {
 
 type Outcome = 'completed' | 'failed' | 'cancelled';
 
-/** The sites an answer links to, one chip per host, in the order they first appear. */
+/** The sites an answer names, one chip per host, in the order they first appear. */
 const sourcesOf = (text: string) => {
   const hosts = new Map<string, string>();
-  for (const [, url] of text.matchAll(/\]\((https?:\/\/[^\s)]+)\)/g)) {
+  for (const [match] of text.matchAll(/https?:\/\/[^\s<>"'`[\]]+/g)) {
+    // What follows an address in prose or closes a Markdown link is not part of it; a bracket it opened itself is.
+    let url = match;
+    while (/[.,;:!?*|]$/.test(url) || (url.endsWith(')') && url.split(')').length > url.split('(').length)) url = url.slice(0, -1);
     try {
       const host = new URL(url).hostname.replace(/^www\./, '');
       if (!hosts.has(host)) hosts.set(host, url);
@@ -64,6 +69,27 @@ const sourcesOf = (text: string) => {
     }
   }
   return [...hosts].slice(0, 8);
+};
+
+/** Failures the background explains in plain words before the raw error, and what helps with each. */
+const FAILURE_HELP: [Parameters<typeof t>[0], 'settings' | 'retry'][] = [
+  ['fail_badKey', 'settings'],
+  ['fail_noCredit', 'settings'],
+  ['fail_noAccess', 'settings'],
+  ['fail_modelGone', 'settings'],
+  ['fail_offline', 'retry'],
+  ['fail_rateLimit', 'retry'],
+];
+
+/** Splits a failure into what to read and the raw error, which is only worth showing on request. */
+const explainFailure = (text: string) => {
+  for (const [key, help] of FAILURE_HELP) {
+    const at = text.indexOf(t(key));
+    if (at === -1) continue;
+    const end = at + t(key).length;
+    return { shown: text.slice(0, end), raw: text.slice(end).trim(), help };
+  }
+  return { shown: text, raw: '', help: null };
 };
 
 /** Copy the answer, or save it as a Markdown file: a cited report is something people keep. */
@@ -107,7 +133,7 @@ const AnswerTools = ({ text }: { text: string }) => {
  * What the agent came back with. An error answer is drawn in the error tone so a failure
  * is visible without reading the prose.
  */
-export const AnswerRow: FC<AnswerRowProps> = ({ messages, since, until, onFollowUp }) => {
+export const AnswerRow: FC<AnswerRowProps> = ({ messages, since, until, onFollowUp, onRetry }) => {
   // The badge follows the task state the event recorded on the message (task.ok / task.fail / task.cancel), never the
   // wording. Rows with no recorded state, such as errors the panel reports itself, get no badge.
   const outcome: Outcome | null = messages.some(m => m.isFailed)
@@ -123,18 +149,26 @@ export const AnswerRow: FC<AnswerRowProps> = ({ messages, since, until, onFollow
   const answeredAt = messages[messages.length - 1]?.timestamp ?? 0;
   const sources = outcome === 'completed' ? sourcesOf(text) : [];
 
-  const body = messages.map((m, i) => (
-    <div key={i} className="wg-answer">
-      {/* Links open in a new tab: inside the panel they would replace the panel itself. */}
+  const markdown = (content: string, key?: number) => (
+    <div key={key} className="wg-answer">
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
-        components={{ a: ({ href, children }) => <a href={href} target="_blank" rel="noreferrer noopener">{children}</a> }}>
-        {m.content}
+        components={{
+          // Links open in a new tab: inside the panel they would replace the panel itself.
+          a: ({ href, children }) => <a href={href} target="_blank" rel="noreferrer noopener">{children}</a>,
+          // A wide table scrolls on its own; squeezed into the panel, its columns broke words letter by letter.
+          table: ({ children }) => <div className="wg-table"><table>{children}</table></div>,
+          // An image in an answer is a link, never fetched: a page could make the agent write one whose address carries
+          // what it read, and loading it would send that out without a click.
+          img: ({ src, alt }) => <a href={src} target="_blank" rel="noreferrer noopener">{alt || src}</a>,
+        }}>
+        {content}
       </ReactMarkdown>
     </div>
-  ));
+  );
 
   if (outcome === 'failed') {
+    const { shown, raw, help } = explainFailure(text);
     return (
       <div className="wg-callout wg-tone-err">
         <div className="wg-callout-head">
@@ -143,16 +177,29 @@ export const AnswerRow: FC<AnswerRowProps> = ({ messages, since, until, onFollow
           </span>
           <span>{t('chat_answer_failed')}</span>
         </div>
-        {body}
+        {markdown(shown)}
+        {raw && (
+          <details className="wg-callout-note">
+            <summary className="cursor-pointer py-0.5">{t('fail_details')}</summary>
+            <p className="mt-1 whitespace-pre-wrap break-words">{raw}</p>
+          </details>
+        )}
+        {(help === 'settings' || (help === 'retry' && onRetry)) && (
+          <div className="wg-callout-actions">
+            <button type="button" className="wg-btn wg-btn-primary" onClick={help === 'settings' ? () => void chrome.runtime.openOptionsPage() : onRetry}>
+              {help === 'settings' ? t('fail_openSettings') : t('fail_tryAgain')}
+            </button>
+          </div>
+        )}
       </div>
     );
   }
 
   return (
     <div className="flex flex-col gap-3">
-      {body}
+      {messages.map((m, i) => (outcome === 'cancelled' && m.content === t('exec_task_cancel') ? null : markdown(m.content, i)))}
       {sources.length > 0 && (
-        <div className="wg-sources" aria-label={t('answer_sources')}>
+        <div className="wg-sources" role="group" aria-label={t('answer_sources')}>
           {sources.map(([host, url]) => (
             <a key={host} className="wg-chip" href={url} target="_blank" rel="noreferrer noopener">
               <span className="wg-fav">{host[0]}</span>
@@ -164,9 +211,9 @@ export const AnswerRow: FC<AnswerRowProps> = ({ messages, since, until, onFollow
       {outcome === 'completed' && <AnswerTools text={text} />}
       {outcome === 'completed' && since !== undefined && <Remembered since={since} until={until ?? answeredAt + 120_000} />}
       {outcome === 'completed' && onFollowUp && followUps.length > 0 && (
-        <div className="flex flex-wrap gap-2" aria-label={t('answer_followUps')}>
+        <div className="flex flex-wrap gap-2" role="group" aria-label={t('answer_followUps')}>
           {followUps.map(item => (
-            <button key={item} type="button" className="wg-chip" onClick={() => onFollowUp(item)}>
+            <button key={item} type="button" className="wg-chip wg-chip-wrap" onClick={() => onFollowUp(item)}>
               {item}
             </button>
           ))}

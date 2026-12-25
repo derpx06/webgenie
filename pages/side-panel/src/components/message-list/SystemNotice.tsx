@@ -7,12 +7,20 @@ interface SystemNoticeProps {
   children: ReactNode;
   /** Which semantic colour the notice carries. Waiting is the default. */
   tone?: 'wait' | 'err' | 'idle';
+  action?: { label: string; onClick: () => void };
 }
 
 /** A status notice from the agent inside the chat. It is not an answer, so it carries no Completed/Failed badge. */
-export const SystemNotice = ({ children, tone = 'wait' }: SystemNoticeProps) => (
+export const SystemNotice = ({ children, tone = 'wait', action }: SystemNoticeProps) => (
   <div role="status" className={`wg-callout wg-tone-${tone}`}>
     <div className="wg-callout-note">{children}</div>
+    {action && (
+      <div className="wg-callout-actions">
+        <button type="button" className="wg-btn wg-btn-primary" onClick={action.onClick}>
+          {action.label}
+        </button>
+      </div>
+    )}
   </div>
 );
 

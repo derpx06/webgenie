@@ -36,7 +36,7 @@ describe('model-facing tool definitions', () => {
 
   it('covers every action with unique, provider-valid names', () => {
     const names = tools.map(tool => tool.function.name);
-    expect(names).toHaveLength(39);
+    expect(names).toHaveLength(40);
     expect(names).toEqual(expect.arrayContaining(['handle_dialog', 'click_element']));
     // The verbs folded into an argument of a tool the model already reaches for are gone from the menu.
     expect(names).not.toEqual(
@@ -92,15 +92,15 @@ describe('model-facing tool definitions', () => {
     const defaults = new Set([
       'done', 'ask_human', 'search_web', 'go_to_url', 'go_back', 'wait_for',
       'click_element', 'input_text', 'fill_form', 'upload_file',
-      'handle_dialog', 'select_dropdown_option', 'switch_tab',
+      'handle_dialog', 'select_dropdown_option', 'apply_filter', 'switch_tab',
       'read_page', 'find_in_page', 'extract',
       'save_findings', 'task_notes', 'assert', 'calculate', 'scroll', 'view_screenshot', 'send_keys',
       'sniff_api', 'fetch_json', 'eval_js', 'download', 'read_file',
     ]);
     const defaultBlock = tools.filter(tool => defaults.has(tool.function.name));
     expect(defaultBlock).toHaveLength(defaults.size);
-    expect(JSON.stringify(defaultBlock).length).toBeLessThan(22_800); // +calculate: exact counts and rankings, across pages (live E3, E7, E11)
-    expect(JSON.stringify(tools).length).toBeLessThan(31_000);
+    expect(JSON.stringify(defaultBlock).length).toBeLessThan(23_300); // +apply_filter: a filter set in one step; +calculate: exact counts and rankings, across pages (live E3, E7, E11)
+    expect(JSON.stringify(tools).length).toBeLessThan(31_800);
     // No description carries a worked example or a retention detail no call can act on.
     for (const tool of tools) expect(tool.function.description.length).toBeLessThan(260);
   });
@@ -132,7 +132,7 @@ describe('model-facing tool definitions', () => {
     expect(ungated.map(action => action.name)).toEqual([]);
 
     // The tools the model itself must mark, which is what makes `commits` required on them.
-    expect([...COMMIT_DECIDING_TOOLS].sort()).toEqual(['click_element', 'send_keys']);
+    expect([...COMMIT_DECIDING_TOOLS].sort()).toEqual(['click_element', 'download', 'send_keys']);
   });
 
   it('binds to the Google and OpenAI LangChain adapters without schema errors', () => {

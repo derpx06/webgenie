@@ -6,7 +6,7 @@ vi.mock('@extension/i18n', () => ({ t: (key: string) => key }));
 import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { AIMessage, HumanMessage, SystemMessage, ToolMessage } from '@langchain/core/messages';
 import { markCachePrefix, readUsage } from '../agents/base';
-import { getLlmCapabilities, ProviderTypeEnum } from '@extension/storage';
+import { getLlmCapabilities, llmProviderModelNames, ProviderTypeEnum } from '@extension/storage';
 import { createRequire } from 'node:module';
 import type { createChatModel as CreateChatModel } from '../helper';
 
@@ -136,6 +136,37 @@ describe('providers with their own wire format call their host and parse a tool 
   }
 });
 
+describe('an abandoned call stops its network request', () => {
+  const originalWire = wire;
+  afterEach(() => {
+    wire = originalWire;
+  });
+
+  for (const c of CASES) {
+    it(c.type, async () => {
+      const signals: (AbortSignal | null | undefined)[] = [];
+      wire = ((input: RequestInfo | URL, init?: RequestInit) => {
+        const signal = init?.signal ?? (input instanceof Request ? input.signal : undefined);
+        // Cerebras warms its connection up with a GET first and waits for it.
+        if ((init?.method ?? (input as Request).method)?.toUpperCase() !== 'POST') return Promise.resolve(new Response('{}'));
+        signals.push(signal);
+        return new Promise((_, reject) => signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError'))));
+      }) as typeof fetch;
+      const model = createChatModel({ apiKey: 'test-key', type: c.type, modelNames: [c.model], ...c.config } as never, { provider: c.type, modelName: c.model });
+      // Two at once, as a call and its duplicate run: cancelling one leaves the other alone.
+      const [first, second] = [new AbortController(), new AbortController()];
+      const calls = [first, second].map(({ signal }) => model.invoke('hi', { signal }).catch(() => 'stopped'));
+      await vi.waitFor(() => expect(signals).toHaveLength(2));
+      first.abort();
+      expect(await calls[0]).toBe('stopped');
+      expect(signals.map(signal => signal?.aborted)).toEqual([true, false]);
+      second.abort();
+      await calls[1];
+      expect(signals[1]?.aborted).toBe(true);
+    });
+  }
+});
+
 describe('Claude 5 and later get only the request fields they accept', () => {
   const originalWire = wire;
   afterEach(() => {
@@ -228,6 +259,8 @@ describe('cache markers reach each provider where its prefix ends, never on the 
     const turns = body.messages as Array<{ content: unknown }>;
     expect(json(turns[0].content)).toContain('cache_control');
     expect(json(turns[turns.length - 1].content)).not.toContain('cache_control');
+    // The newest tool result ends the history, which grows by a step each call: without a marker there it is never cached.
+    expect(json(turns[turns.length - 2].content)).toContain('cache_control');
     // Input counts the cached part too, as on every other provider.
     expect(readUsage(message)).toMatchObject({ inputTokens: 10_000, cacheReadTokens: 9000 });
   });
@@ -240,6 +273,12 @@ describe('cache markers reach each provider where its prefix ends, never on the 
     expect(json(turns[0].content)).toContain('cachePoint');
     expect(json(turns[turns.length - 1].content)).not.toContain('cachePoint');
     expect(readUsage(message)).toMatchObject({ inputTokens: 10_000, cacheReadTokens: 9000 });
+  });
+
+  it('OpenRouter (Claude): the newest tool result is marked too', async () => {
+    const { body } = await send(ProviderTypeEnum.OpenRouter, 'anthropic/claude-sonnet-5.5', openai);
+    const turns = body.messages as Array<{ role: string; content: unknown }>;
+    expect(json(turns.find(turn => turn.role === 'tool')?.content)).toContain('cache_control');
   });
 
   it('providers that cache on the prefix alone get no marker', async () => {
@@ -273,6 +312,26 @@ describe('Gemini API accepts only user and model roles', () => {
   });
 });
 
+describe('how much Gemini thinks', () => {
+  it.each([ProviderTypeEnum.Gemini, ProviderTypeEnum.VertexAI])('%s: a level for Gemini 3, a token budget for 2.5, never both', async type => {
+    const sent: { generationConfig: { thinkingConfig: object } }[] = [];
+    const originalWire = wire;
+    wire = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      sent.push(JSON.parse(String(init?.body)));
+      return new Response(JSON.stringify(google), { status: 200, headers: { 'content-type': 'application/json' } });
+    }) as typeof fetch;
+    const provider = type === ProviderTypeEnum.VertexAI ? { apiKey: 'ya29.token', baseUrl: 'https://aiplatform.googleapis.com/v1/projects/p1/locations/global' } : { apiKey: 'test-key' };
+    try {
+      for (const modelName of ['gemini-3.5-flash-lite', 'gemini-2.5-flash']) {
+        await createChatModel({ type, name: 'g', ...provider }, { provider: type, modelName, reasoningEffort: 'medium' }).invoke([new HumanMessage('hi')]);
+      }
+    } finally {
+      wire = originalWire;
+    }
+    expect(sent.map(body => body.generationConfig.thinkingConfig)).toEqual([{ thinkingLevel: 'MEDIUM' }, { thinkingBudget: 4096, includeThoughts: true }]);
+  });
+});
+
 describe('cached tokens are read the same way for every provider', () => {
   const reply = (usage: Record<string, unknown>, raw: Record<string, unknown> = {}) =>
     new AIMessage({ content: '', usage_metadata: usage as never, response_metadata: { usage: raw } });
@@ -282,5 +341,109 @@ describe('cached tokens are read the same way for every provider', () => {
     expect(readUsage(reply({ input_tokens: 1000, output_tokens: 5 }, { prompt_tokens_details: { cached_tokens: 640 } }))?.cacheReadTokens).toBe(640);
     // OpenAI and Gemini already include the cached part in input and map it: left as they are.
     expect(readUsage(reply({ input_tokens: 1000, output_tokens: 5, input_token_details: { cache_read: 600 } }))).toMatchObject({ inputTokens: 1000, cacheReadTokens: 600 });
+  });
+});
+
+/**
+ * Every model the settings offer, sent the way a task sends it: a forced tool only where allowed, an earlier tool call
+ * and its result in the history. What each service refuses with a 400 (checked against their documents, December 2026)
+ * must not be in the request.
+ */
+describe('every recommended model gets a request its service accepts', () => {
+  const originalWire = wire;
+  afterEach(() => {
+    wire = originalWire;
+  });
+  const responses = {
+    id: 'resp_1',
+    object: 'response',
+    created_at: 1,
+    model: 'm',
+    status: 'completed',
+    output: [
+      { type: 'reasoning', id: 'rs_1', summary: [] },
+      { type: 'function_call', id: 'fc_1', call_id: 'c1', name: 'click_element', arguments: '{"index":3}', status: 'completed' },
+    ],
+    usage: { input_tokens: 5000, input_tokens_details: { cached_tokens: 4000 }, output_tokens: 20, output_tokens_details: { reasoning_tokens: 10 }, total_tokens: 5020 },
+  };
+  const P = ProviderTypeEnum;
+  const reply: Partial<Record<ProviderTypeEnum, unknown>> = { [P.Anthropic]: anthropic, [P.Gemini]: google, [P.VertexAI]: google, [P.Ollama]: ollama, [P.Bedrock]: bedrock };
+  const config: Partial<Record<ProviderTypeEnum, Record<string, unknown>>> = {
+    [P.VertexAI]: { apiKey: 'ya29.token', baseUrl: 'https://aiplatform.googleapis.com/v1/projects/p1/locations/global' },
+    [P.AzureOpenAI]: { baseUrl: 'https://res.openai.azure.com', azureDeploymentNames: ['gpt-6.2-sol'], azureApiVersion: '2025-04-01-preview' },
+    [P.OpenRouter]: { baseUrl: 'https://openrouter.ai/api/v1' },
+    [P.Llama]: { baseUrl: 'https://api.meta.ai/v1' },
+    [P.Bedrock]: { region: 'us-east-1', bedrockSecretKey: 's' },
+    [P.Ollama]: { baseUrl: 'http://localhost:11434' },
+  };
+
+  const send = async (type: ProviderTypeEnum, modelName: string, reasoningEffort: 'minimal' | 'high' = 'minimal') => {
+    const sent: { url: string; body: Record<string, unknown> }[] = [];
+    const viaResponses = (type === P.OpenAI || type === P.AzureOpenAI) && modelName.startsWith('gpt-6');
+    wire = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const raw = input instanceof Request ? await input.clone().text() : String(init?.body ?? '{}');
+      sent.push({ url: String(input instanceof Request ? input.url : input), body: JSON.parse(raw || '{}') });
+      return new Response(JSON.stringify(viaResponses ? responses : (reply[type] ?? openai)), { status: 200, headers: { 'content-type': 'application/json' } });
+    }) as typeof fetch;
+    const caps = getLlmCapabilities(type, modelName);
+    const chat = createChatModel({ apiKey: 'test-key', type, name: type, ...config[type] }, { provider: type, modelName, reasoningEffort }) as unknown as {
+      bindTools: (t: unknown[], k: unknown) => { invoke: (m: unknown[]) => Promise<AIMessage> };
+    };
+    const bound = chat.bindTools([tool], caps.forceToolChoice ? { tool_choice: 'any' } : {});
+    const history = [
+      new SystemMessage('system prompt'),
+      new HumanMessage('the task'),
+      new AIMessage({ content: '', tool_calls: [{ id: 'c0', name: 'click_element', args: { index: 1 }, type: 'tool_call' }] }),
+      new ToolMessage({ content: 'Clicked', tool_call_id: 'c0' }),
+      new HumanMessage('the page'),
+    ];
+    const message = await bound.invoke(history);
+    expect(message.tool_calls?.[0]).toMatchObject({ name: 'click_element', args: { index: 3 } });
+    const first = sent[sent.length - 1];
+    // A reply sent back with its validation error, as invokeTools does.
+    await bound.invoke([...history, message, new ToolMessage({ content: 'Error: bad index', tool_call_id: message.tool_calls![0].id! })]);
+    return { ...first, again: sent[sent.length - 1].body, message, caps };
+  };
+
+  for (const [type, names] of Object.entries(llmProviderModelNames) as [ProviderTypeEnum, string[]][]) {
+    it(type, async () => {
+      for (const name of names) {
+        const { url, body, again, message, caps } = await send(type, name);
+        const text = JSON.stringify(body);
+        const claude = name.includes('claude');
+        if (type === P.OpenAI || type === P.AzureOpenAI) {
+          expect(url).toContain('/responses');
+          expect(body).toMatchObject({ store: false, tool_choice: 'required', reasoning: { effort: 'low' } });
+          expect(body.max_output_tokens).toBeGreaterThan(4096);
+          // Nothing is stored there, so no stored item may be named, and no empty reply sent.
+          expect(JSON.stringify(again)).not.toMatch(/"(fc|rs|msg|resp)_1"/);
+          expect((again.input as { type: string }[]).map(item => item.type)).toEqual(['message', 'message', 'function_call', 'function_call_output', 'message', 'function_call', 'function_call_output']);
+          expect(readUsage(message)).toMatchObject({ inputTokens: 5000, cacheReadTokens: 4000, reasoningTokens: 10 });
+        }
+        if (claude || name.includes('gpt-6')) expect(text).not.toMatch(/"(temperature|top_p|topP|top_k)"/);
+        if (claude) expect(caps.forceToolChoice).toBe(false);
+        if (type === P.DeepSeek) expect(body).toMatchObject({ thinking: { type: 'disabled' }, tool_choice: 'required' });
+        if (type === P.Grok) expect(body).toMatchObject({ reasoning_effort: 'low', tool_choice: 'required' });
+        if (type === P.Groq || type === P.Cerebras) {
+          expect(body).toMatchObject({ reasoning_effort: 'low', tool_choice: 'required' });
+          expect(body.max_completion_tokens).toBeGreaterThan(4096);
+        }
+        if (type === P.Llama) {
+          expect(url).toBe('https://api.meta.ai/v1/chat/completions');
+          expect(body.reasoning_effort).toBe('low');
+          expect(body).not.toHaveProperty('tool_choice');
+          expect(body.max_tokens).toBeGreaterThan(4096);
+        }
+        if (type === P.Gemini || type === P.VertexAI) {
+          expect(text).toContain('"thinkingLevel":"');
+          expect(text).not.toContain('thinkingBudget');
+        }
+      }
+    });
+  }
+
+  it('an effort the model does not have is sent as the nearest one it has', async () => {
+    expect((await send(P.Grok, 'grok-4.3', 'high')).body.reasoning_effort).toBe('medium');
+    expect((await send(P.OpenAI, 'gpt-5.1')).body).toMatchObject({ reasoning_effort: 'none', tool_choice: 'required' });
   });
 });

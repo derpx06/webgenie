@@ -1,9 +1,8 @@
 import { t } from '@extension/i18n';
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { useState, useCallback, useRef, useEffect } from 'react';
 import type { SwarmPart, TaskMode } from '../components/SwarmParts';
 import type { ResearchPlan } from '../components/ResearchPlanCard';
-import { chatHistoryStore, type ChatSessionMetadata } from '@extension/storage';
+import { Actors, chatHistoryStore, type ChatSessionMetadata } from '@extension/storage';
 
 import { IDLE_PROGRESS, type TaskProgress } from '../types/event';
 import { useAppearance } from './useTheme';
@@ -11,9 +10,13 @@ import { useConfig } from './useConfig';
 import { useChatSession } from './useChatSession';
 import { useAgentConnection } from './useAgentConnection';
 import type { ResumableTask } from './useAgentConnection';
+import type { AwayTask } from './useAgentEventHandler';
 import { useSpeechRecognition } from './useSpeechRecognition';
 import { useFavoritePrompts } from './useFavoritePrompts';
 import { useTaskExecution } from './useTaskExecution';
+
+/** Where a proposed research plan waits, with the user's edits, while another chat or the history is open. */
+const planKey = (runId: string) => `research_plan:${runId}`;
 
 /**
  * useSidePanelController is the main orchestrator for the Side Panel UI.
@@ -40,7 +43,10 @@ export const useSidePanelController = () => {
   // What the agent is doing right now, for the status bar. Rebuilt from events, never persisted.
   const [taskProgress, setTaskProgress] = useState<TaskProgress>(IDLE_PROGRESS);
   const [swarmParts, setSwarmParts] = useState<SwarmPart[]>([]);
-  const [researchPlan, setResearchPlan] = useState<ResearchPlan | null>(null);
+  const [researchPlan, showResearchPlan] = useState<ResearchPlan | null>(null);
+  const [awayTask, setAwayTask] = useState<AwayTask | null>(null);
+  const [runsElsewhere, showRunsElsewhere] = useState(false);
+  const runsElsewhereRef = useRef(false);
   // A new chat starts in the default mode from Appearance settings; switching modes applies to this chat only.
   const appearance = useAppearance();
   const [taskMode, setTaskMode] = useState<TaskMode>(appearance.defaultMode);
@@ -54,36 +60,80 @@ export const useSidePanelController = () => {
   }, [appearance.defaultMode]);
 
   // Refs for specific UI components
-  const setInputTextRef = useRef<((text: string) => void) | null>(null);
+  const setInputTextRef = useRef<((text: string, append?: boolean) => void) | null>(null);
+  const stoppingRef = useRef(false);
+  /** The chat asked about as the panel opened, until something else is on screen. */
+  const askedAboutRef = useRef<string | null>(null);
 
   // Use specialized hooks
-  const isDarkMode = appearance.isDark;
   const { hasConfiguredModels } = useConfig();
   const {
     favoritePrompts,
-    handleBookmarkUpdateTitle,
     handleBookmarkDelete,
-    handleBookmarkReorder,
-    addFavoritePrompt
+    addFavoritePrompt,
   } = useFavoritePrompts();
 
   const {
     messages,
-    currentSessionId,
     sessionIdRef,
     chatSessions,
-    isFollowUpMode,
-    setIsFollowUpMode,
-    isHistoricalSession,
-    setIsHistoricalSession,
-    messagesEndRef,
     appendMessage,
+    saveMessage,
     loadChatSessions,
     handleSessionSelect: loadSessionFromHistory,
-    handleSessionDelete,
+    handleSessionDelete: deleteSession,
     createNewSession,
     resetSession,
   } = useChatSession();
+
+  /** Closing and reopening the panel quickly finds the task still ending: its events open its chat instead of landing in an empty one. */
+  const adoptSession = useCallback(
+    (taskId: string) => {
+      if (taskId !== askedAboutRef.current) return false;
+      askedAboutRef.current = null;
+      sessionIdRef.current = taskId;
+      // After this event is handled, so what it adds to the chat is in the store by the time the chat is read.
+      void Promise.resolve().then(() => loadSessionFromHistory(taskId));
+      return true;
+    },
+    [loadSessionFromHistory, sessionIdRef],
+  );
+
+  /** Shows a plan and keeps it for when its chat is opened again; null drops the one on screen. */
+  const setResearchPlan = useCallback(
+    (plan: ResearchPlan | null) => {
+      if (plan) void chrome.storage.session.set({ [planKey(plan.runId)]: plan });
+      else if (sessionIdRef.current) void chrome.storage.session.remove(planKey(sessionIdRef.current));
+      if (!plan || plan.runId === sessionIdRef.current) showResearchPlan(plan);
+    },
+    [sessionIdRef],
+  );
+
+  /** This chat's task runs in another window's panel, or no longer does: then what happened there is read from the history. */
+  const setRunsElsewhere = useCallback(
+    (elsewhere: boolean, over = false) => {
+      if (runsElsewhereRef.current === elsewhere) return;
+      runsElsewhereRef.current = elsewhere;
+      showRunsElsewhere(elsewhere);
+      if (elsewhere) {
+        setInputEnabled(true);
+        setShowStopButton(false);
+        setIsWaitingForHuman(false);
+        setPausedReason(null);
+        setResumableTask(null);
+        setSwarmParts([]);
+        return;
+      }
+      const chat = sessionIdRef.current;
+      // ponytail: a fixed wait for the other panel to finish writing; storage has no "done" to listen for.
+      setTimeout(() => {
+        if (!chat || chat !== sessionIdRef.current) return;
+        void loadSessionFromHistory(chat).then(() => over && reattachRef.current?.(chat));
+      }, 600);
+    },
+    [loadSessionFromHistory, sessionIdRef],
+  );
+  const reattachRef = useRef<((taskId: string) => void) | null>(null);
 
   const {
     portRef,
@@ -94,11 +144,12 @@ export const useSidePanelController = () => {
     requestReattach,
   } = useAgentConnection({
     appendMessage,
-    setIsFollowUpMode,
+    saveMessage,
+    setAwayTask,
+    setRunsElsewhere,
     setInputEnabled,
     setShowStopButton,
     setIsReplaying,
-    setIsHistoricalSession,
     setIsProcessingSpeech,
     setIsWaitingForHuman,
     setPausedReason,
@@ -109,8 +160,12 @@ export const useSidePanelController = () => {
     setResearchPlan,
     setInputTextRef,
     sessionIdRef,
+    stoppingRef,
+    adoptSession,
     isTaskActive: showStopButton || isWaitingForHuman,
   });
+
+  reattachRef.current = requestReattach;
 
   const { isRecording, handleMicClick } = useSpeechRecognition({
     appendMessage,
@@ -136,21 +191,20 @@ export const useSidePanelController = () => {
   } = useTaskExecution({
     portRef,
     sessionIdRef,
-    isHistoricalSession,
-    isFollowUpMode,
     appendMessage,
     createNewSession,
     setupConnection,
     sendMessage,
     setInputEnabled,
     setShowStopButton,
-    setIsFollowUpMode,
-    setIsHistoricalSession,
     setIsReplaying,
     isWaitingForHuman,
     isTaskRunning: showStopButton,
     setIsWaitingForHuman,
+    pausedReason,
     setPausedReason,
+    setTaskProgress,
+    stoppingRef,
     resumableTask,
     setResumableTask,
     taskMode,
@@ -170,7 +224,9 @@ export const useSidePanelController = () => {
           (newest, session) => (!newest || session.updatedAt > newest.updatedAt ? session : newest),
           null,
         );
-        if (latest && !sessionIdRef.current) requestReattach(latest.id);
+        if (!latest || sessionIdRef.current) return;
+        askedAboutRef.current = latest.id;
+        requestReattach(latest.id);
       })
       .catch(error => console.error('Failed to look up the latest session:', error));
   }, [setupConnection, requestReattach, sessionIdRef]);
@@ -183,28 +239,45 @@ export const useSidePanelController = () => {
     await resumeSavedTask();
   }, [loadSessionFromHistory, resumableTask, resumeSavedTask, sessionIdRef]);
 
-  /**
-   * Resets the current view and background connection to start a fresh interaction.
-   */
+  /** Clears everything shown about a run, which belongs to the chat being left. */
+  const clearRun = useCallback(() => {
+    setInputEnabled(true);
+    setShowStopButton(false);
+    setIsWaitingForHuman(false);
+    setPausedReason(null);
+    setResumableTask(null);
+    setTaskProgress(IDLE_PROGRESS);
+    setSwarmParts([]);
+    showResearchPlan(null);
+    setAwayTask(null);
+    runsElsewhereRef.current = false;
+    showRunsElsewhere(false);
+    // The last frame is often a signed-in page: it never outlives the chat it came from.
+    setLastScreenshot(null);
+  }, []);
+
   const handleNewChat = useCallback(() => {
     // A running or waiting task is cancelled first rather than left running out of sight, once the user confirms:
     // the button sits beside the live badge, so a stray click must not throw a task's work away.
     if (showStopButton || isWaitingForHuman) {
       if (!window.confirm(t('nav_newChat_confirmStop'))) return;
-      void handleStopTask();
+      // The port stays open: closing it here told the background the panel had gone, which turned the stop into a
+      // pause, so the stopped task was offered again later and its border stayed on the page.
+      const recorded = handleStopTask();
+      // The event that says it stopped comes after this chat is closed, so its history gets that line now.
+      if (!recorded) appendMessage({ actor: Actors.SYSTEM, content: t('exec_task_cancel'), timestamp: Date.now(), isFailed: false, isCancelled: true });
+    }
+    askedAboutRef.current = null;
+    try {
+      sendMessage({ type: 'leave_chat' });
+    } catch {
+      // Not connected: nothing to leave.
     }
     resetSession();
     setTaskMode(defaultModeRef.current);
-    setInputEnabled(true);
-    setShowStopButton(false);
-    setPausedReason(null);
-    setResumableTask(null);
-    setTaskProgress(IDLE_PROGRESS);
-    // The last frame of a finished task is often a signed-in page, and it used to outlive the task, the chat and
-    // the session alike — still on screen in a brand new conversation.
-    setLastScreenshot(null);
-    stopConnection();
-  }, [handleStopTask, isWaitingForHuman, resetSession, setLastScreenshot, showStopButton, stopConnection]);
+    clearRun();
+    void loadChatSessions();
+  }, [appendMessage, clearRun, handleStopTask, isWaitingForHuman, loadChatSessions, resetSession, sendMessage, showStopButton]);
 
   // Auto-load sessions on mount so welcome page can show recent history
   useEffect(() => {
@@ -216,48 +289,48 @@ export const useSidePanelController = () => {
     setShowHistory(true);
   }, [loadChatSessions]);
 
-  const handleBackToChat = useCallback((reset = false) => {
-    setShowHistory(false);
-    if (reset) {
-      resetSession();
-      setLastScreenshot(null);
-    }
-  }, [resetSession, setLastScreenshot]);
+  const handleBackToChat = useCallback(() => setShowHistory(false), []);
 
   const handleSessionSelect = useCallback(async (sessionId: string) => {
-    const success = await loadSessionFromHistory(sessionId);
-    if (success) {
-      // An opened conversation is not running yet; the reattach below refills this if it is.
-      setTaskProgress(IDLE_PROGRESS);
-      setShowHistory(false);
-      // Another conversation's last frame is not this one's.
-      setLastScreenshot(null);
-      // The opened session may have a saved task to continue.
+    // The chat already on screen, perhaps with its task running: just show it again.
+    if (sessionId !== sessionIdRef.current) {
+      if (!(await loadSessionFromHistory(sessionId))) return;
+      clearRun();
+      stoppingRef.current = false;
+      // The opened chat may have a task that is running or saved; this brings its controls back.
       requestReattach(sessionId);
+      const kept = (await chrome.storage.session.get(planKey(sessionId)))[planKey(sessionId)] as ResearchPlan | undefined;
+      if (kept && sessionIdRef.current === sessionId) showResearchPlan(kept);
     }
-  }, [loadSessionFromHistory, requestReattach, setLastScreenshot]);
+    setShowHistory(false);
+  }, [clearRun, loadSessionFromHistory, requestReattach, sessionIdRef]);
 
-  const handleSessionBookmark = useCallback(
+  const handleSessionDelete = useCallback(
     async (sessionId: string) => {
-      try {
-        const fullSession = await chatHistoryStore.getSession(sessionId);
-        if (fullSession && fullSession.messages.length > 0) {
-          const sessionTitle = fullSession.title;
-          const title = sessionTitle.split(' ').slice(0, 8).join(' ');
-          const taskContent = fullSession.messages[0]?.content || '';
-          await addFavoritePrompt(title, taskContent);
-          handleBackToChat(true);
-        }
-      } catch (error) {
-        console.error('Failed to pin session to favorites:', error);
+      if (sessionId === sessionIdRef.current) {
+        if (showStopButton || isWaitingForHuman) handleStopTask();
+        clearRun();
       }
+      if (resumableTask?.taskId === sessionId) handleDiscardSavedTask();
+      await deleteSession(sessionId);
     },
-    [addFavoritePrompt, handleBackToChat],
+    [clearRun, deleteSession, handleDiscardSavedTask, handleStopTask, isWaitingForHuman, resumableTask, sessionIdRef, showStopButton],
   );
 
-  const handleBookmarkSelect = useCallback((content: string) => {
-    if (setInputTextRef.current) setInputTextRef.current(content);
-  }, []);
+  /** Moves the task another window is showing to this panel. */
+  const handleShowHere = useCallback(() => {
+    if (sessionIdRef.current) requestReattach(sessionIdRef.current, true);
+  }, [requestReattach, sessionIdRef]);
+
+  /** Saves a past chat's first request, to start from again on the empty screen. */
+  const handleSessionBookmark = useCallback(
+    async (sessionId: string) => {
+      const session = await chatHistoryStore.getSession(sessionId).catch(() => null);
+      const request = session?.messages.find(message => message.actor === Actors.USER)?.content;
+      if (session && request) await addFavoritePrompt(session.title, request);
+    },
+    [addFavoritePrompt],
+  );
 
   useEffect(() => {
     return () => {
@@ -269,14 +342,12 @@ export const useSidePanelController = () => {
     messages,
     inputEnabled,
     showStopButton,
+    isWaitingForHuman,
     isPaused: pausedReason !== null,
     pausedReason,
     resumableTask,
-    currentSessionId,
     showHistory,
     chatSessions,
-    isHistoricalSession,
-    isDarkMode,
     appearance,
     favoritePrompts,
     hasConfiguredModels,
@@ -286,11 +357,14 @@ export const useSidePanelController = () => {
     taskProgress,
     swarmParts,
     researchPlan,
+    setResearchPlan,
+    awayTask,
+    runsElsewhere,
+    handleShowHere,
     handleStartResearch,
     handleCancelResearch,
     taskMode,
     setTaskMode,
-    messagesEndRef,
     setInputTextRef,
     handleSendMessage,
     handleStopTask,
@@ -305,9 +379,6 @@ export const useSidePanelController = () => {
     handleSessionSelect,
     handleSessionDelete,
     handleSessionBookmark,
-    handleBookmarkSelect,
-    handleBookmarkUpdateTitle,
     handleBookmarkDelete,
-    handleBookmarkReorder,
   };
 };

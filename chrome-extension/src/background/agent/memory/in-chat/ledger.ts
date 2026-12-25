@@ -20,6 +20,10 @@ export interface LedgerEntry {
   /** The latest short note: a page title, the reason an action was refused, why a page was left. */
   note: string;
   times: number;
+  /** Why a page was left, in the model's words when they gave a value or a reason: an item ruled out stays ruled out. */
+  verdict?: string;
+  /** What a click on that page brought up (a tab's or section's values): gone from the page's text when it is opened again. */
+  showed?: string;
 }
 
 /**
@@ -66,7 +70,7 @@ const NOISE_PARAM = /^(utm_|ref$|ref_|sid$|session|page$|p$|pg$|start$|offset$|q
 const WEB_SEARCH_HOST = /(^|\.)(google|bing|duckduckgo|yahoo|baidu|yandex|ecosia|startpage)\.[a-z.]+$|^search\.brave\.com$/i;
 /** A page saying its search or listing came back empty. */
 const EMPTY_LISTING =
-  /\b(no (results?|matches|matching (results?|items|products|listings))\b|0 (results?|matches|listings|products)\b|nothing (was )?found|did ?n[o']?t match any|returned no\b|no \w+(?: \w+)? (were|was) found)/i;
+  /\b(no (results?|matches|matching (results?|items|products|listings))\b|0 (results?|matches|listings|products)\b|nothing (was )?found|did ?n[o']?t match any|returned no\b|no \w+(?: \w+)? (were|was) found|no \w+ results\b|no (?!reviews?\b)\w+ (?:are|is|were) available\b)/i;
 /** "1,234 results", "Showing 1-20 of 345 products": the count right before the listing's noun. */
 const COUNT =
   /(\d[\d,.]*)\+?\s+(results?|items|products|matches|listings|jobs|hits|properties|homes|vehicles|cars|hotels|flights|stays|courses|articles|records|entries|recipes|events|deals|rentals|stores|locations)\b/i;
@@ -151,7 +155,27 @@ function short(text: string, maxChars = 70): string {
   return flat.length > maxChars ? `${flat.slice(0, maxChars - 1)}…` : flat;
 }
 
+/** An address cut in its middle: filters sit at its end, and two sets of them cut at the same length read as one. */
+export function shortAddress(text: string, maxChars = 90): string {
+  const flat = text.replace(/\s+/g, ' ').trim();
+  const half = Math.floor(maxChars / 2);
+  return flat.length > maxChars ? `${flat.slice(0, half - 1)}…${flat.slice(-half)}` : flat;
+}
+
+/** `filter.p.m.drinks.color=Red` as `color=Red`: the long names pushed the filters that differ out of the line. */
+export function shortParams(params: string): string {
+  return params.replace(/(^|&)([^=&]+)=/g, (_, joint: string, name: string) => `${joint}${name.replace(/\[\]$/, '').split('.').pop() || name}=`);
+}
+
+/** A note on leaving a page that says what it showed (a value) or why it was left; "going back to the results" says neither. */
+const VERDICT = /\d|\b(because|since|but|not|no|over|exceeds|lacks|without|only|already|unavailable|sold out)\b/i;
+
+/** Share of a page's lines that may differ from the last time and still be the same page (a counter, an advert). */
+const SAME_PAGE = 0.1;
+
 export class TaskLedger {
+  /** Each address the task has been on: the step it left it, what took it away, and the lines the page showed then. */
+  private readonly left = new Map<string, { step: number; times: number; by: string; lines: Set<string> }>();
   private readonly entries = new Map<string, LedgerEntry>();
   private readonly routeEntries = new Map<string, RouteEntry>();
   private lastRoute: RouteEntry | null = null;
@@ -170,12 +194,45 @@ export class TaskLedger {
       if (note) known.note = short(note);
       return;
     }
-    this.entries.set(key, { kind, subject: short(subject, 90), note: short(note), times: 1 });
+    this.entries.set(key, { kind, subject: shortAddress(subject), note: short(note), times: 1 });
   }
 
   /** An address the task landed on, with whatever the page says it is. */
   visited(address: string, note = ''): void {
     this.add('visit', address, note);
+  }
+
+  /**
+   * An action took the task from one address to another. Returns what to tell the model when the new one is a page it
+   * already had and that shows the same as then, else ''. Nothing on such a page says it was read before: failed runs
+   * rebuilt the same filters four times, each time leaving the finished result to start over, and heard of it 30 steps in.
+   */
+  moved(from: { address: string; lines: string[] }, to: { address: string; lines: string[] }, step: number, by: string, why = ''): string {
+    const page = this.entries.get(`visit|${from.address}`);
+    // A page opened again and left without a word keeps what was found the first time.
+    if (page && from.address !== to.address && VERDICT.test(why)) page.verdict = short(why, 140);
+    const times = (this.left.get(from.address)?.times ?? 0) + 1;
+    this.left.set(from.address, { step, times, by: short(by, 90), lines: new Set(from.lines) });
+    const known = this.left.get(to.address);
+    if (!known || to.address === from.address) return '';
+    const now = [...new Set(to.lines)];
+    if (now.filter(line => !known.lines.has(line)).length > now.length * SAME_PAGE) return '';
+    const ago = step - known.step;
+    const { verdict, showed } = this.entries.get(`visit|${to.address}`) ?? {};
+    return (
+      `You already had this page, and it shows the same as when you left it ${ago > 0 ? `${ago} step${ago === 1 ? '' : 's'} ago` : 'just now'} with ${known.by}${known.times > 1 ? ` (left ${known.times} times so far)` : ''}. ` +
+      (verdict ? `Your note on leaving it: "${verdict}". ` : '') +
+      (showed ? `There ${showed}. ` : '') +
+      `Read what it shows against the task and use it now; the same search or filters give the same result again. If it does not have what the task needs, take a route that is not under [ALREADY TRIED].`
+    );
+  }
+
+  /** A click that stayed on the page and brought up values, as `"Nutrition" showed: per serving; kcal; 363`. */
+  brought(address: string, control: string, texts: string[]): void {
+    const page = this.entries.get(`visit|${address}`);
+    const text = texts.join('; ');
+    // A listing's own counts change with every filter: the route ledger keeps those.
+    if (page && control && /\d/.test(text) && resultCount(text) === null) page.showed = `"${short(control, 30)}" showed: ${short(text, 100)}`;
   }
 
   /** An action a guard refused, by tool name, with the start of the reason. */
@@ -272,7 +329,7 @@ export class TaskLedger {
   /** Whether this task already landed on this address: the page has been in front of a model at least once. */
   landedOn(url: string): boolean {
     const address = parseAddress(url)?.address;
-    return !!address && this.all().some(entry => entry.kind === 'visit' && entry.subject.toLowerCase() === short(address, 90).toLowerCase());
+    return !!address && this.all().some(entry => entry.kind === 'visit' && entry.subject.toLowerCase() === shortAddress(address).toLowerCase());
   }
 
   /** The kinds of route whose latest outcome was an empty listing. */
@@ -336,16 +393,16 @@ export class TaskLedger {
     const label = { visit: 'seen', refused: 'refused', dead_end: 'dead end' } as const;
     const count = (times: number) => (times > 1 ? ` x${times}` : '');
     const entryLine = (entry: LedgerEntry, withNote: boolean) =>
-      `- ${label[entry.kind]} ${entry.subject}${count(entry.times)}${withNote && entry.note ? `: ${entry.note}` : ''}`;
+      `- ${label[entry.kind]} ${entry.subject}${count(entry.times)}${withNote && entry.note ? `: ${entry.note}` : ''}${entry.verdict ? ` (left with your note: "${entry.verdict}")` : ''}${entry.showed ? ` (there ${entry.showed})` : ''}`;
     const routeLine = (route: RouteEntry, withNote: boolean) =>
       `- route ${route.kind} ${short(route.place, 60)}${route.query ? ` "${short(route.query, 40)}"` : ''}` +
-      `${route.params ? ` [${short(route.params, 50)}]` : ''}${count(route.times)}${withNote && route.note ? `: ${route.note}` : ''}`;
+      `${route.params ? ` [${short(shortParams(route.params), 80)}]` : ''}${count(route.times)}${withNote && route.note ? `: ${route.note}` : ''}`;
 
-    const rank = (entry: LedgerEntry) => (entry.kind === 'refused' ? 0 : entry.times > 1 ? 1 : 2);
+    const rank = (entry: LedgerEntry) => (entry.kind === 'refused' ? 0 : entry.times > 1 || entry.verdict || entry.showed ? 1 : 2);
     const deadEnds = this.all().filter(entry => entry.kind === 'dead_end');
     const rest = this.all()
       .filter(entry => entry.kind !== 'dead_end')
-      .sort((a, b) => rank(a) - rank(b) || b.times - a.times);
+      .sort((a, b) => rank(a) - rank(b) || Number(!!(b.verdict || b.showed)) - Number(!!(a.verdict || a.showed)) || b.times - a.times);
     if (this.routes().length + deadEnds.length + rest.length === 0) return '';
 
     const kept = (withNote: boolean) => [

@@ -10,6 +10,7 @@ export type ReplanTrigger =
   | 'initial'
   | 'human_needed'
   | 'contract_complete'
+  | 'claim_backed'
   | 'completion_refused'
   | 'navigator_error'
   | 'validation'
@@ -72,6 +73,8 @@ export interface PlannerRequirement {
   requirement: string;
   status: 'applied' | 'not_available' | 'pending';
   evidence?: string;
+  /** Kept from an earlier plan that the latest one left out. */
+  carried?: boolean;
 }
 
 export interface ReplanDecision {
@@ -115,6 +118,11 @@ export interface TaskCheckpoint {
   pendingQuestion?: { type: string; question: string; details?: string; commitKey?: string } | null;
   approvedCommitKey?: string | null;
   declinedCommitKeys?: string[];
+  findings?: string[];
+  requirements?: PlannerRequirement[];
+  requirementsSaid?: number;
+  /** Host of the page the task stopped on. */
+  pageHost?: string;
   /** Why a paused task stopped: the side panel closed, the agent's tab closed, the debugger was detached, no answer came. */
   interruption?: string | null;
 }

@@ -4,10 +4,17 @@ import {
   ProviderTypeEnum,
   type GeneralSettingsConfig,
   geminiThinkingBudget,
+  geminiThinkingLevel,
   isEffortClaude,
   getLlmCapabilities,
   isOpenAIReasoningModel,
+  needsResponsesApi,
+  openAIEffort,
+  googleAccessToken,
+  googleTarget,
+  isGoogleAccount,
 } from '@extension/storage';
+import { t } from '@extension/i18n';
 import { REPO_URL } from '@extension/shared';
 import { ChatOpenAI, AzureChatOpenAI } from '@langchain/openai';
 import { ChatAnthropic } from '@langchain/anthropic';
@@ -22,6 +29,7 @@ import { LangChainTracer } from '@langchain/core/tracers/tracer_langchain';
 import { ChatBedrockConverse } from '@langchain/aws';
 import type { BaseCallbackHandler } from '@langchain/core/callbacks/base';
 import { Client } from 'langsmith';
+import { applyTracingEnv } from './tracing-env';
 import { ChatVertexAI } from '@langchain/google-vertexai-web';
 
 if (typeof globalThis.process === 'undefined') {
@@ -63,13 +71,104 @@ function allowOnlyUserAndModelRoles(model: ChatGoogle): void {
   };
 }
 
+/** ChatOllama looks at the signal only between chunks: a stopped call kept the user's own machine generating until its first token. */
+class ChatOllamaStoppable extends ChatOllama {
+  override async *_streamResponseChunks(...args: Parameters<ChatOllama['_streamResponseChunks']>) {
+    const { signal } = args[1];
+    if (!signal) return yield* super._streamResponseChunks(...args);
+    const shared = this.client as unknown as { fetch: typeof fetch };
+    const client = Object.create(shared);
+    client.fetch = (url: RequestInfo | URL, init?: RequestInit) =>
+      shared.fetch(url, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, signal]) : signal });
+    yield* super._streamResponseChunks.apply(Object.create(this, { client: { value: client } }), args);
+  }
+}
+
+/** ChatCerebras never gives the signal to its client; each call gets a view of the client that does. */
+class ChatCerebrasStoppable extends ChatCerebras {
+  private view(signal: AbortSignal | undefined): this {
+    const { completions } = this.client.chat;
+    const create = (body: never, options?: object) => completions.create(body, { ...options, signal });
+    return Object.create(this, { client: { value: { chat: { completions: { create } } } } });
+  }
+  override _generate(...args: Parameters<ChatCerebras['_generate']>) {
+    return super._generate.apply(this.view(args[1].signal), args);
+  }
+  override async *_streamResponseChunks(...args: Parameters<ChatCerebras['_streamResponseChunks']>) {
+    yield* super._streamResponseChunks.apply(this.view(args[1].signal), args);
+  }
+}
+
+/** The AWS SDK's browser handler wraps the fetch one for WebSockets (not used here) and drops the options, the signal with them. */
+function stoppable(model: ChatBedrockConverse): BaseChatModel {
+  const handler = model.client.config.requestHandler as unknown as { handle: unknown; httpHandler?: { handle: (request: unknown, options: unknown) => unknown } };
+  if (handler.httpHandler) handler.handle = (request: unknown, options: unknown) => handler.httpHandler!.handle(request, options);
+  return model as unknown as BaseChatModel;
+}
+
+/**
+ * Cancels the network request when a call is abandoned. The library races the signal but never hands it to `fetch`: every
+ * call that timed out, lost to its duplicate or was stopped went on in the background, held one of the browser's six
+ * connections to the host, and held up the calls after it (live, 37% of a run's input was answered after nobody waited).
+ */
+function cancelWithSignal(model: ChatGoogle | ChatVertexAI): void {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { connection, streamedConnection } = model as any;
+  for (const each of new Set([connection, streamedConnection])) {
+    const build = each._buildOpts.bind(each);
+    each._buildOpts = async (data: unknown, options: { signal?: AbortSignal } | undefined, headers: unknown) => ({
+      ...(await build(data, options, headers)),
+      signal: options?.signal,
+    });
+  }
+  for (const client of new Set([connection.client, streamedConnection.client])) {
+    const request = client.request;
+    // One view of the shared client per call: a call and its duplicate run side by side, each with its own signal.
+    client.request = (options: { signal?: AbortSignal }) => {
+      const own = Object.create(client);
+      own._fetch = (url: string, init: RequestInit) => client._fetch(url, { ...init, signal: options.signal });
+      return request.call(own, options);
+    };
+  }
+}
+
+/** Sends Gemini 3's thinking level, which this version of the library has no option for. */
+function sendThinkingLevel(model: ChatGoogle | ChatVertexAI, { reasoningEffort, modelName }: ModelConfig): void {
+  const thinkingLevel = geminiThinkingLevel(reasoningEffort, modelName);
+  if (!thinkingLevel) return;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { connection, streamedConnection } = model as any;
+  for (const each of new Set([connection, streamedConnection])) {
+    const build = each._buildOpts.bind(each);
+    each._buildOpts = (data: { generationConfig?: object } | undefined, ...rest: unknown[]) =>
+      build(data && { ...data, generationConfig: { ...data.generationConfig, thinkingConfig: { thinkingLevel } } }, ...rest);
+  }
+}
+
+/** Gives every call a token that is still good: one lasts an hour, and a task or an open chat can outlive it. */
+function signEachCall(model: ChatVertexAI, key: string): void {
+  // The library reads the token from its client's options at each request, and both of its connections share the client.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const client = (model as any).connection.client;
+  const request = client.request.bind(client);
+  client.request = async (options: unknown) => {
+    client.options = { ...client.options, accessToken: await googleAccessToken(key) };
+    return request(options);
+  };
+}
+
 function googleLimits(modelConfig: ModelConfig): { maxOutputTokens: number; maxReasoningTokens?: number } {
   if (getLlmCapabilities(ProviderTypeEnum.Gemini, modelConfig.modelName).reasoning !== 'gemini_budget') {
     return { maxOutputTokens: maxTokens };
   }
+  // A level names no number of tokens, so the room for it is generous; `thinkingLevel` adds the level to the request.
+  if (geminiThinkingLevel(modelConfig.reasoningEffort, modelConfig.modelName)) return { maxOutputTokens: maxTokens + REASONING_ROOM[modelConfig.reasoningEffort ?? 'low'] };
   const budget = geminiThinkingBudget(modelConfig.reasoningEffort, modelConfig.modelName);
   return { maxOutputTokens: maxTokens + budget, maxReasoningTokens: budget };
 }
+
+/** Room for an OpenAI reasoning model's thinking, which counts against max_completion_tokens before the answer does. */
+const REASONING_ROOM: Record<NonNullable<ModelConfig['reasoningEffort']>, number> = { minimal: 1_000, low: 4_000, medium: 10_000, high: 20_000 };
 
 /** The effort level for a Claude model steered by effort (minimal has no equivalent there, so it maps to low). */
 const anthropicEffort = (effort: ModelConfig['reasoningEffort']) => (effort === 'minimal' ? 'low' : effort) ?? 'medium';
@@ -91,88 +190,52 @@ class ChatAnthropicEffort extends ChatAnthropic {
   }
 }
 
-type ChatLlamaConstructorArgs = ConstructorParameters<typeof ChatOpenAI>[0];
+/**
+ * The library's Responses API calls, with what it leaves out put right: it drops a forced tool choice; and a tool call it
+ * replays keeps the id of the stored original, which is refused here because nothing is stored (`store: false`, or
+ * OpenAI keeps every page the agent read for 30 days).
+ */
+function fixResponses<T extends ChatOpenAI>(model: T): T {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const own = model as any;
+  const { responses } = own;
+  own.fields = { ...own.fields, responses }; // binding tools builds the model again from these
+  const params = responses.invocationParams.bind(responses);
+  responses.invocationParams = (options?: { tool_choice?: unknown }) => ({
+    ...params(options),
+    ...(options?.tool_choice === 'any' || options?.tool_choice === 'required' ? { tool_choice: 'required' } : {}),
+  });
+  const convert = responses._convertMessagesToResponsesParams.bind(responses);
+  responses._convertMessagesToResponsesParams = (messages: unknown) =>
+    (convert(messages) as Record<string, unknown>[])
+      .filter(item => !(item.role === 'assistant' && item.content === ''))
+      .map(item => (item.type === 'function_call' ? { ...item, id: undefined } : item));
+  return model;
+}
 
-type LlamaMetric = {
-  metric: string;
-  value: number;
-};
+/** The output limit and effort for a model of another service that takes `reasoning_effort` (its thinking counts as output). */
+function elsewhere({ provider, modelName, reasoningEffort = 'low' }: ModelConfig): { maxTokens: number; modelKwargs?: { reasoning_effort: string } } {
+  if (getLlmCapabilities(provider, modelName).reasoning !== 'openai_effort') return { maxTokens };
+  return { maxTokens: maxTokens + REASONING_ROOM[reasoningEffort], modelKwargs: { reasoning_effort: openAIEffort(reasoningEffort, modelName) } };
+}
 
-type LlamaApiResponse = {
-  id?: string;
-  completion_message?: {
-    content?: {
-      text?: string;
-    };
-    stop_reason?: string;
-  };
-  metrics?: LlamaMetric[];
-};
+/** Adds the effort to every request of a library class that has no option for it. */
+function withEffort<T extends ChatGroq | ChatCerebras>(model: T, config: ModelConfig): T {
+  const extra = elsewhere(config).modelKwargs;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const own = model as any;
+  const params = own.invocationParams.bind(model);
+  if (extra) own.invocationParams = (...args: unknown[]) => ({ ...params(...args), ...extra });
+  return model;
+}
 
-type ChatRequest = {
-  model?: string;
-} & Record<string, unknown>;
-
-// Custom ChatLlama class to handle Llama API response format
-class ChatLlama extends ChatOpenAI {
-  constructor(args: ChatLlamaConstructorArgs) {
-    super(args);
-  }
-
-  // Override the completionWithRetry method to intercept and transform the response
-  async completionWithRetry(request: ChatRequest, options?: Record<string, unknown>): Promise<unknown> {
-    try {
-      // Make the request using the parent's implementation
-      const parentCompletionWithRetry = (ChatOpenAI.prototype as unknown as {
-        completionWithRetry: (this: ChatOpenAI, request: ChatRequest, options?: Record<string, unknown>) => Promise<unknown>;
-      }).completionWithRetry;
-
-      const response = (await parentCompletionWithRetry.call(this, request, options)) as
-        | LlamaApiResponse
-        | unknown;
-
-      // Check if this is a Llama API response format
-      if (typeof response === 'object' && response !== null && 'completion_message' in response) {
-        const llamaResponse = response as LlamaApiResponse;
-        const contentText = llamaResponse.completion_message?.content?.text;
-
-        if (!contentText) {
-          return response;
-        }
-
-        // Transform Llama API response to OpenAI format
-        const transformedResponse = {
-          id: llamaResponse.id || 'llama-response',
-          object: 'chat.completion',
-          created: Date.now(),
-          model: request.model || 'unknown',
-          choices: [
-            {
-              index: 0,
-              message: {
-                role: 'assistant',
-                content: contentText,
-              },
-              finish_reason: llamaResponse.completion_message?.stop_reason || 'stop',
-            },
-          ],
-          usage: {
-            prompt_tokens: llamaResponse.metrics?.find(metric => metric.metric === 'num_prompt_tokens')?.value || 0,
-            completion_tokens:
-              llamaResponse.metrics?.find(metric => metric.metric === 'num_completion_tokens')?.value || 0,
-            total_tokens: llamaResponse.metrics?.find(metric => metric.metric === 'num_total_tokens')?.value || 0,
-          },
-        };
-
-        return transformedResponse;
-      }
-
-      return response;
-    } catch (error: unknown) {
-      console.error(`[ChatLlama] Error during API call:`, error);
-      throw error;
-    }
-  }
+/** What an OpenAI reasoning model is sent beside the messages, for the API its tools work with. */
+function openAIReasoning(modelName: string, effort: ModelConfig['reasoningEffort']) {
+  const room = maxTokens + REASONING_ROOM[effort ?? 'medium'];
+  const level = effort && openAIEffort(effort, modelName);
+  return needsResponsesApi(modelName)
+    ? { useResponsesApi: true, zdrEnabled: true, modelKwargs: { max_output_tokens: room, ...(level ? { reasoning: { effort: level } } : {}) } }
+    : { modelKwargs: { max_completion_tokens: room, ...(level ? { reasoning_effort: level } : {}) } };
 }
 
 function createOpenAIChatModel(
@@ -182,20 +245,7 @@ function createOpenAIChatModel(
   extraFetchOptions: { headers?: Record<string, string> } | undefined,
   callbacks?: BaseCallbackHandler[],
 ): BaseChatModel {
-  const args: {
-    model: string;
-    apiKey?: string;
-    maxRetries?: number;
-    // Configuration should align with ClientOptions from @langchain/openai
-    configuration?: Record<string, unknown>;
-    modelKwargs?: {
-      max_completion_tokens: number;
-      reasoning_effort?: 'none' | 'minimal' | 'low' | 'medium' | 'high';
-    };
-    topP?: number;
-    temperature?: number;
-    maxTokens?: number;
-  } = {
+  const args: ConstructorParameters<typeof ChatOpenAI>[0] & object = {
     model: modelConfig.modelName,
     apiKey: providerConfig.apiKey,
     maxRetries: 0,
@@ -215,26 +265,21 @@ function createOpenAIChatModel(
     args.apiKey = providerConfig.apiKey;
   }
 
-  // O series models have different parameters
-  if (isOpenAIReasoningModel(modelConfig.modelName)) {
-    args.modelKwargs = {
-      max_completion_tokens: maxTokens,
-    };
-
-    // Add reasoning_effort parameter for o-series models if specified
-    if (modelConfig.reasoningEffort) {
-      // if it's gpt-5.1, we need to convert minimal to none, it doesn't support minimal
-      if (modelConfig.modelName.includes('gpt-5.1') && modelConfig.reasoningEffort === 'minimal') {
-        args.modelKwargs.reasoning_effort = 'none';
-      } else {
-        args.modelKwargs.reasoning_effort = modelConfig.reasoningEffort;
-      }
-    }
-  } else {
+  const { modelName, provider } = modelConfig;
+  if (isOpenAIReasoningModel(modelName)) {
+    // A service that only copies OpenAI's older API (a custom address, OpenRouter) keeps to it.
+    const extra = openAIReasoning(provider === ProviderTypeEnum.OpenAI ? modelName : `openai/${modelName}`, modelConfig.reasoningEffort);
+    return fixResponses(new ChatOpenAI({ ...args, ...extra, callbacks }));
+  }
+  const thinks = getLlmCapabilities(providerConfig.type ?? provider, modelName).reasoning === 'openai_effort';
+  if (thinks) args.modelKwargs = { reasoning_effort: openAIEffort(modelConfig.reasoningEffort ?? 'low', modelName) };
+  // Claude 5 and later refuse both, whoever passes them on.
+  if (!isEffortClaude(modelName)) {
     args.topP = (modelConfig.parameters?.topP ?? 0.1) as number;
     args.temperature = (modelConfig.parameters?.temperature ?? 0.1) as number;
-    args.maxTokens = maxTokens;
   }
+  // Most models behind OpenRouter think, and it counts against the same limit as the answer.
+  args.maxTokens = maxTokens + (thinks || provider === ProviderTypeEnum.OpenRouter ? REASONING_ROOM[modelConfig.reasoningEffort ?? 'low'] : 0);
   return new ChatOpenAI({ ...args, callbacks });
 }
 
@@ -311,11 +356,7 @@ function createAzureChatModel(providerConfig: ProviderConfig, modelConfig: Model
     // For O series models, use modelKwargs instead of temperature/topP
     ...(isOSeriesModel
       ? {
-        modelKwargs: {
-          max_completion_tokens: maxTokens,
-          // Add reasoning_effort parameter for Azure o-series models if specified
-          ...(modelConfig.reasoningEffort ? { reasoning_effort: modelConfig.reasoningEffort } : {}),
-        },
+        ...openAIReasoning(deploymentName, modelConfig.reasoningEffort),
       }
       : {
         temperature,
@@ -325,7 +366,7 @@ function createAzureChatModel(providerConfig: ProviderConfig, modelConfig: Model
     // DO NOT pass baseUrl or configuration here
   };
   // console.log('[createChatModel] Azure args passed to AzureChatOpenAI:', args);
-  return new AzureChatOpenAI({ ...args, callbacks });
+  return fixResponses(new AzureChatOpenAI({ ...args, callbacks }));
 }
 
 // create a chat model based on the agent name, the model name and provider
@@ -335,23 +376,13 @@ export function createChatModel(
   generalSettings?: GeneralSettingsConfig,
 ): BaseChatModel {
   const callbacks: BaseCallbackHandler[] = [];
+  applyTracingEnv(generalSettings);
   if (generalSettings?.enableTracing && generalSettings.langsmithApiKey) {
     try {
       const client = new Client({
         apiKey: generalSettings.langsmithApiKey,
         apiUrl: generalSettings.langsmithEndpoint || 'https://api.smith.langchain.com',
       });
-
-      if (typeof globalThis.process !== 'undefined' && globalThis.process.env) {
-        globalThis.process.env.LANGSMITH_TRACING = 'true';
-        globalThis.process.env.LANGSMITH_ENDPOINT = generalSettings.langsmithEndpoint || 'https://api.smith.langchain.com';
-        globalThis.process.env.LANGSMITH_API_KEY = generalSettings.langsmithApiKey;
-        globalThis.process.env.LANGSMITH_PROJECT = generalSettings.langsmithProject || 'web-surfer';
-        globalThis.process.env.LANGCHAIN_TRACING_V2 = 'true';
-        globalThis.process.env.LANGCHAIN_API_KEY = generalSettings.langsmithApiKey;
-        globalThis.process.env.LANGCHAIN_PROJECT = generalSettings.langsmithProject || 'web-surfer';
-        globalThis.process.env.LANGCHAIN_CALLBACKS_BACKGROUND = 'false';
-      }
 
       callbacks.push(
         new LangChainTracer({
@@ -408,6 +439,9 @@ export function createChatModel(
         temperature,
         topP,
         maxRetries: 0,
+        // Its models think unless told not to, and then refuse a forced tool choice and any earlier tool call sent
+        // back without the thinking that led to it.
+        modelKwargs: { thinking: { type: 'disabled' } },
         callbacks,
       };
       return new ChatDeepSeek(args) as BaseChatModel;
@@ -425,6 +459,8 @@ export function createChatModel(
         ...(providerConfig.baseUrl ? { endpoint: new URL(providerConfig.baseUrl).host } : {}),
       });
       allowOnlyUserAndModelRoles(model);
+      sendThinkingLevel(model, modelConfig);
+      cancelWithSignal(model);
       return model;
     }
     case ProviderTypeEnum.VertexAI: {
@@ -439,21 +475,21 @@ export function createChatModel(
         callbacks,
         ...googleLimits(modelConfig),
       };
-      if (providerConfig.baseUrl) {
-        const match = providerConfig.baseUrl.match(/projects\/([^/]+)\/locations\/([^/]+)/);
-        if (match) {
-          args.project = match[1];
-          args.location = match[2];
-        }
-      }
-      // An OAuth access token (e.g. `gcloud auth print-access-token`) must be sent as a Bearer
-      // header; passed as apiKey the library sends X-Goog-Api-Key and Vertex returns 401.
-      // ponytail: gcloud tokens expire after ~1h, dev-only; users need an API key or service-account credentials.
-      if (providerConfig.apiKey?.startsWith('ya29.')) {
-        args.authOptions = { accessToken: providerConfig.apiKey, credentials: { project_id: args.project } };
+      const { project, location } = googleTarget(providerConfig);
+      args.location = location;
+      // An account (an access token, or the JSON of a service account or gcloud login) is sent as a Bearer header on the
+      // project's own address; passed as apiKey the library sends X-Goog-Api-Key and Vertex returns 401.
+      const account = isGoogleAccount(providerConfig.apiKey ?? '');
+      if (account) {
+        if (!project) throw new Error(t('models_err_vertexProject'));
+        args.authOptions = { accessToken: 'set per call', credentials: { project_id: project } };
         delete args.apiKey;
       }
-      return new ChatVertexAI(args) as BaseChatModel;
+      const model = new ChatVertexAI(args);
+      sendThinkingLevel(model, modelConfig);
+      cancelWithSignal(model);
+      if (account) signEachCall(model, providerConfig.apiKey);
+      return model as BaseChatModel;
     }
     case ProviderTypeEnum.Grok: {
       const args = {
@@ -461,9 +497,9 @@ export function createChatModel(
         apiKey: providerConfig.apiKey,
         temperature,
         topP,
-        maxTokens,
         maxRetries: 0,
         configuration: {},
+        ...elsewhere(modelConfig),
         callbacks,
       };
       return new ChatXAI(args) as BaseChatModel;
@@ -474,11 +510,11 @@ export function createChatModel(
         apiKey: providerConfig.apiKey,
         temperature,
         topP,
-        maxTokens,
+        maxTokens: elsewhere(modelConfig).maxTokens,
         maxRetries: 0,
         callbacks,
       };
-      return new ChatGroq(args);
+      return withEffort(new ChatGroq(args), modelConfig);
     }
     case ProviderTypeEnum.Cerebras: {
       const args = {
@@ -486,11 +522,11 @@ export function createChatModel(
         apiKey: providerConfig.apiKey,
         temperature,
         topP,
-        maxTokens,
+        maxCompletionTokens: elsewhere(modelConfig).maxTokens,
         maxRetries: 0,
         callbacks,
       };
-      return new ChatCerebras(args);
+      return withEffort(new ChatCerebrasStoppable(args), modelConfig);
     }
     case ProviderTypeEnum.Ollama: {
       const args: {
@@ -524,7 +560,7 @@ export function createChatModel(
         keepAlive: '30m',
         callbacks,
       };
-      return new ChatOllama(args);
+      return new ChatOllamaStoppable(args);
     }
     case ProviderTypeEnum.OpenRouter: {
       // Call the helper function, passing OpenRouter headers via the third argument
@@ -540,35 +576,6 @@ export function createChatModel(
         },
         callbacks,
       );
-    }
-    case ProviderTypeEnum.Llama: {
-      // Llama API has a different response format, use custom ChatLlama class
-      const args: {
-        model: string;
-        apiKey?: string;
-        maxRetries?: number;
-        configuration?: Record<string, unknown>;
-        topP?: number;
-        temperature?: number;
-        maxTokens?: number;
-        callbacks: BaseCallbackHandler[];
-      } = {
-        model: modelConfig.modelName,
-        apiKey: providerConfig.apiKey,
-        maxRetries: 0,
-        topP: (modelConfig.parameters?.topP ?? 0.1) as number,
-        temperature: (modelConfig.parameters?.temperature ?? 0.1) as number,
-        maxTokens,
-        callbacks,
-      };
-
-      const configuration: Record<string, unknown> = {};
-      if (providerConfig.baseUrl) {
-        configuration.baseURL = providerConfig.baseUrl;
-      }
-      args.configuration = configuration;
-
-      return new ChatLlama(args);
     }
     case ProviderTypeEnum.Bedrock: {
       const args = {
@@ -587,15 +594,15 @@ export function createChatModel(
       };
       if (isEffortClaude(modelConfig.modelName)) {
         // Claude 5 and later on Bedrock refuse sampling parameters too; effort goes through the model's own fields.
-        return new ChatBedrockConverse({
+        return stoppable(new ChatBedrockConverse({
           ...args,
           temperature: undefined,
           topP: undefined,
           maxTokens: EFFORT_CLAUDE_MAX_TOKENS,
           additionalModelRequestFields: { output_config: { effort: anthropicEffort(modelConfig.reasoningEffort) } },
-        }) as unknown as BaseChatModel;
+        }));
       }
-      return new ChatBedrockConverse(args) as unknown as BaseChatModel;
+      return stoppable(new ChatBedrockConverse(args));
     }
     default: {
       // by default, we think it's a openai-compatible provider

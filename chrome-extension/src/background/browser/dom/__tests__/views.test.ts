@@ -292,3 +292,13 @@ describe('long addresses on an element line', () => {
     expect(link.clickableElementsToString(['href'])).toContain('href="https://shop.test/catalo....html?sort=price_asc&page=2&rating=5"');
   });
 });
+
+it('says a long usage hint once, not on every item that carries it', () => {
+  const hint = 'Press space bar to start a drag. When dragging you can use the arrow keys.';
+  const item = (index: number) =>
+    new DOMElementNode({ tagName: 'div', xpath: null, attributes: { role: 'button', 'aria-label': `Item ${index}`, 'aria-description': hint }, children: [], isVisible: true, isInteractive: true, highlightIndex: index });
+  const root = new DOMElementNode({ tagName: 'body', xpath: null, attributes: {}, children: [item(0), item(1), item(2)], isVisible: true });
+  const text = root.clickableElementsToString();
+  expect(text.split('Press space bar')).toHaveLength(2);
+  expect(text).toContain('Item 2');
+});

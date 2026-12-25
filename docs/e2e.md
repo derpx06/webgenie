@@ -100,3 +100,16 @@ A reproducible slice of the Online-Mind2Web benchmark with a WebJudge-style judg
   could have resolved.
 - A rate-limited model that outlasts its budget is `provider_down`, not a failure of the agent; re-run it.
 - `node e2e/firstrun.mjs [dist]` is the first run a new user has, on a fresh profile with nothing seeded: the welcome screen, saving a key assigns both roles a model, the notice gates the agent, and the background refuses a task until it is accepted. Pass an unpacked release zip to test what ships. `E2E_NETLOG=<file>` writes Chromium's net-log for a suite run so the hosts it contacted can be listed.
+
+## Smoke test without a model
+
+`node chrome-extension/e2e/smoke.mjs [dist] [--only name,name] [--shots dir]` drives the built extension through its real
+side panel in Chromium, with a scripted OpenAI-compatible server as the model and a small local site. Nothing leaves the
+machine, so it costs nothing and can run on every build. It covers a task end to end, questions, Stop, steering, a closed
+tab, a reopened panel, New chat, Parallel, Research, a killed service worker, a page that never loads, fixed bars, a bad
+key and the firewall, and prints the time the extension itself takes between two model calls. `SMOKE_DEBUG=300` prints the
+end of every request. It says nothing about how well a real model does; the suites above measure that.
+
+`SMOKE_SITES='https://a|Past,https://b' node chrome-extension/e2e/smoke.mjs <dist> --only real-pages` times opening real
+pages (and clicking the control named after `|`) with no model; run two builds alternately to compare them.
+`SMOKE_TRACE=<file>` writes the extension's own trace of the run.

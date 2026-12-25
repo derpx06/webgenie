@@ -63,6 +63,21 @@ describe('fill_form', () => {
     expect(without.actions.some(action => action.type === 'send_keys')).toBe(false);
   });
 
+  it('chooses the radio called "No" when told no, and leaves "Yes" alone', async () => {
+    const radio = (text: string) => ({ tag: 'input', attributes: { type: 'radio', name: 'gift', checked: 'false', 'aria-label': text }, text });
+    const h = createHarness({
+      task: 'Fill in the form',
+      pages: [{ ...form, elements: [radio('Yes'), radio('No')] }],
+      planner: Array(6).fill(plan()),
+      navigator: [call('fill_form', { fields: [{ index: 0, value: 'no' }, { index: 1, value: 'No' }] }), done('Filled')],
+    });
+    const execution = h.executor.execute();
+    await until(() => h.llm.remaining('navigator') === 0);
+    await h.executor.cancel();
+    await settle(execution);
+    expect(h.browser.actions.filter(action => action.type === 'click').map(action => action.index)).toEqual([1]);
+  });
+
   it('types nothing when one index is not on the page', async () => {
     const { actions, said } = await fillOn({
       fields: [

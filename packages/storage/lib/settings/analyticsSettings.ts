@@ -40,13 +40,7 @@ const storage = createStorage<AnalyticsSettingsConfig>('analytics-settings', DEF
 export const analyticsSettingsStore: AnalyticsSettingsStorage = {
   ...storage,
   async updateSettings(settings: Partial<AnalyticsSettingsConfig>) {
-    const currentSettings = (await storage.get()) || DEFAULT_ANALYTICS_SETTINGS;
-    const updatedSettings = {
-      ...currentSettings,
-      ...settings,
-    };
-
-    await storage.set(updatedSettings);
+    await storage.set(saved => ({ ...DEFAULT_ANALYTICS_SETTINGS, ...saved, ...settings }));
   },
   async getSettings() {
     const settings = await storage.get();
@@ -55,9 +49,8 @@ export const analyticsSettingsStore: AnalyticsSettingsStorage = {
     // The identifier is minted only once the user has turned analytics on. Reading the settings used to mint and
     // persist one, so a stable id existed for every install that had never opened a settings screen.
     if (merged.enabled && !merged.anonymousUserId) {
-      const withId = { ...merged, anonymousUserId: generateAnonymousUserId() };
-      await storage.set(withId);
-      return withId;
+      await storage.set(saved => ({ ...saved, anonymousUserId: saved.anonymousUserId || generateAnonymousUserId() }));
+      return { ...DEFAULT_ANALYTICS_SETTINGS, ...(await storage.get()) };
     }
 
     return merged;
@@ -73,11 +66,11 @@ export const analyticsSettingsStore: AnalyticsSettingsStorage = {
   },
   generateAnonymousUserId,
   async incrementTokens(input: number, output: number) {
-    const current = (await storage.get()) || DEFAULT_ANALYTICS_SETTINGS;
-    await storage.set({
-      ...current,
-      totalInputTokens: (current.totalInputTokens || 0) + input,
-      totalOutputTokens: (current.totalOutputTokens || 0) + output,
-    });
+    await storage.set(saved => ({
+      ...DEFAULT_ANALYTICS_SETTINGS,
+      ...saved,
+      totalInputTokens: (saved.totalInputTokens || 0) + input,
+      totalOutputTokens: (saved.totalOutputTokens || 0) + output,
+    }));
   },
 };

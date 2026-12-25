@@ -16,8 +16,8 @@
 // the provider ended (its last call failed on the provider's side, the agent paused for rate limits, or it ran out of
 // time after two minutes or more of rate-limit waits) is recorded as provider_down and runs again on resume, at most
 // three provider-ended attempts per task; step and token limits are always the agent's own outcome.
-// A site that refuses this network is site_blocked and not scored: its start page answers 401/403/451 or shows a
-// standard refusal page and still does 8 s later, or the task ends on a refusal page of its own site.
+// A site that refuses this network from the start is site_blocked and not scored: its start page answers 401/403/451 or shows a
+// standard refusal page and still does 8 s later. One that refuses later on is noted (refusedAtEnd) and scored like any other.
 // --shard i/n runs every n-th selected task (from i), so n processes, each with its own browser, share one run folder.
 // Results: e2e/results/mind2web-<timestamp>/<task_id>/{result.json,trajectory/,events.jsonl,trace.jsonl,timeline.txt};
 // attempts.jsonl in the run folder keeps one line per attempt, including those a retry replaced.
@@ -58,7 +58,8 @@ const HARNESS_COMMIT = (() => {
     return null;
   }
 })();
-const LIMITS = { maxSteps: 50, maxMs: 2_400_000, maxInputTokens: 500_000 };
+// E2E_TASK_TOKENS: raised for a head-to-head where the other agent has no token cap (steps and time are matched).
+const LIMITS = { maxSteps: 50, maxMs: 2_400_000, maxInputTokens: Number(process.env.E2E_TASK_TOKENS ?? 500_000) };
 // Memory the agent carries from task to task: cold (the default) starts every task with none, warm keeps it.
 const MEMORY = memoryMode();
 /** Provider-ended attempts after which a task keeps the agent's own outcome (flagged providerAffected) instead of running again. */
@@ -239,7 +240,9 @@ function providerStats(records) {
         ? 'timeout'
         : /Failed to fetch|unreachable|network|ERR_|ECONN/i.test(text)
           ? 'network'
-          : /\b401\b|invalid authentication|UNAUTHENTICATED/i.test(text)
+          : /\b401\b|invalid authentication|UNAUTHENTICATED|status code 403|\b403 |PERMISSION_DENIED|permission_error/i.test(
+                text,
+              )
             ? 'auth'
             : /status code 5\d\d|\b50[0-4]\b|UNAVAILABLE|INTERNAL|overloaded/i.test(text)
               ? 'serverError'
@@ -329,9 +332,10 @@ function reclassified(runDir, task, saved) {
   }
   const blamed = heldBackByProvider(saved.agentOutcome, saved.provider, events);
   if (blamed && providerAttempts(runDir, task.task_id) < MAX_PROVIDER_ATTEMPTS) return saved;
-  const { agentOutcome, detail: _detail, ...rest } = saved;
+  const { agentOutcome, ...rest } = saved;
   return writeResult(runDir, task, {
     ...rest,
+    detail: undefined,
     outcome: agentOutcome,
     reclassifiedFrom: 'provider_down',
     ...(blamed ? { providerAffected: true } : {}),
@@ -388,7 +392,14 @@ async function agentPage(harness) {
   const url = await harness.ctl
     .evaluate(async () => {
       const targets = await new Promise(resolve => chrome.debugger.getTargets(resolve));
-      const attached = targets.filter(target => target.attached && target.type === 'page' && target.tabId !== undefined);
+      const attached = targets.filter(
+        target => target.attached && target.type === 'page' && target.tabId !== undefined,
+      );
+      // Attached to several tabs (it opened a second one and kept the first), the one it works in is the one it made
+      // active; the target list's order says nothing about that (an Albion run's 17 screenshots all showed the tab it left).
+      const active = await chrome.tabs.query({ active: true });
+      const working = attached.find(target => active.some(tab => tab.id === target.tabId));
+      if (working) return working.url;
       if (attached.length > 0) return attached.at(-1).url;
       return (await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0]?.url;
     })
@@ -519,12 +530,8 @@ async function runTask(harness, task, runId, runDir) {
     if ((await within(shootPage(page, { path: path.join(dir, 'trajectory', name) }), 10_000)) && !full)
       screenshots.push(name);
   };
-  // A site that starts refusing mid-task used to be found only when the task ended: one round spent 8,074 s and
-  // 3.29M tokens on sites that had already shut the door. Two consecutive refusal reads stop the task there.
-  let blockedDuring = null;
   const shooter = (async () => {
     let seen = 0;
-    let refusals = 0;
     for (;;) {
       await sleep(500);
       const stopping = !driving;
@@ -532,13 +539,6 @@ async function runTask(harness, task, runId, runDir) {
       if (acts > seen) {
         seen = acts;
         await shoot();
-        const page = await agentPage(harness);
-        const refusal = page ? await refusalPage(page, host).catch(() => null) : null;
-        refusals = refusal ? refusals + 1 : 0;
-        if (refusal && refusals >= 2 && !blockedDuring) {
-          blockedDuring = refusal;
-          await harness.post({ type: 'cancel_task', taskId, tabId }).catch(() => {});
-        }
       }
       if (stopping) break;
     }
@@ -568,10 +568,10 @@ async function runTask(harness, task, runId, runDir) {
   fs.writeFileSync(path.join(dir, 'events.jsonl'), run.events.map(e => JSON.stringify(e)).join('\n'));
   fs.writeFileSync(path.join(dir, 'trace.jsonl'), records.map(r => JSON.stringify(r)).join('\n'));
   fs.writeFileSync(path.join(dir, 'timeline.txt'), timeline(records, run.events));
-  // A task that ends on a refusal page of its own site was refused on the way (a car site served "Access Denied" after its
-  // start page had loaded): not measurable from this network either.
+  // Ending on a refusal page of its own site is noted, and the agent's own outcome stands: stopping or relabelling the run here
+  // cost tasks that the other agent, run without either, finished by another route.
   const lastPage = await agentPage(harness);
-  const refusedAtEnd = blockedDuring ?? (lastPage ? await refusalPage(lastPage, host) : null);
+  const refusedAtEnd = lastPage ? await refusalPage(lastPage, host) : null;
   for (const page of await harness.webPages()) await page.close().catch(() => {});
 
   const provider = providerStats(records);
@@ -584,12 +584,11 @@ async function runTask(harness, task, runId, runDir) {
     final_result_response: run.answer,
     action_history: actionHistory(run.events),
     screenshots,
-    outcome: refusedAtEnd ? 'site_blocked' : providerDown ? 'provider_down' : run.outcome,
-    ...(refusedAtEnd
-      ? { detail: `the site refused access during the task: ${refusedAtEnd}`, agentOutcome: run.outcome }
-      : providerDown
-        ? { detail: `ended as ${run.outcome}; held back by the model provider`, agentOutcome: run.outcome }
-        : {}),
+    outcome: providerDown ? 'provider_down' : run.outcome,
+    ...(refusedAtEnd ? { refusedAtEnd } : {}),
+    ...(providerDown
+      ? { detail: `ended as ${run.outcome}; held back by the model provider`, agentOutcome: run.outcome }
+      : {}),
     ...(blamed && !providerDown ? { providerAffected: true } : {}),
     provider,
     startStatus,
@@ -675,6 +674,10 @@ function selfCheck() {
     `timeout ${JSON.stringify(slow)}`,
   );
   assert(heldBackByProvider('limit_time', limited, []), 'last call failed on the provider');
+  const refused = providerStats([
+    llm('llm call x failed', 'Google request failed with status code 403: PERMISSION_DENIED'),
+  ]);
+  assert(refused.auth === 1 && heldBackByProvider('task.fail', refused, []), 'a refused call is not the agent’s');
   assert(!heldBackByProvider('task.ok', limited, []), 'a success stays a success');
   assert(!heldBackByProvider('limit_steps', limited, []), 'the step limit is the agent’s');
   const agentSide = providerStats([
@@ -757,13 +760,15 @@ async function main() {
     throw new Error(`--shard wants i/n with 0 <= i < n, got ${opts.shard}`);
   if (opts['self-check']) return selfCheck();
   if (!fs.existsSync(path.join(DIST, 'manifest.json'))) throw new Error(`No build at ${DIST}; run pnpm build first`);
-  const sourcePath = path.join(HERE, opts.all ? 'Online_Mind2Web.json' : 'slice.json');
+  // E2E_TASKS: a task file of the same shape as Online_Mind2Web.json, used with --all.
+  const sourceFile = process.env.E2E_TASKS ?? 'Online_Mind2Web.json';
+  const sourcePath = path.resolve(HERE, opts.all ? sourceFile : 'slice.json');
   if (!fs.existsSync(sourcePath)) throw new Error(`No ${sourcePath}; see README.md for getting the data`);
   const raw = fs.readFileSync(sourcePath);
   const parsed = JSON.parse(raw.toString('utf8'));
   const pool = opts.all ? parsed : parsed.tasks;
   const source = opts.all
-    ? { file: 'Online_Mind2Web.json', sha256: createHash('sha256').update(raw).digest('hex'), tasks: pool.length }
+    ? { file: path.basename(sourceFile), sha256: createHash('sha256').update(raw).digest('hex'), tasks: pool.length }
     : { seed: parsed.seed, sourceSha256: parsed.sourceSha256 };
   const only = opts.only
     ?.split(',')
@@ -786,7 +791,7 @@ async function main() {
   });
   const shardLabel = shardCount > 1 ? ` (shard ${shardIndex}/${shardCount}: ${mine.length} tasks)` : '';
   console.log(
-    `${tasks.length} tasks selected${shardLabel}, ${mine.length - todo.length} already done, ${todo.length} to run on Vertex ${process.env.E2E_LOCATION ?? 'global'} with build ${BUILD ?? 'unknown'} (${DIST}) -> ${runDir}`,
+    `${tasks.length} tasks selected${shardLabel}, ${mine.length - todo.length} already done, ${todo.length} to run on ${process.env.E2E_GEMINI_KEY ? 'the Gemini API' : `Vertex ${process.env.E2E_LOCATION ?? 'global'}`} with build ${BUILD ?? 'unknown'} (${DIST}) -> ${runDir}`,
   );
 
   let session = await launchSession(null);
@@ -825,7 +830,10 @@ async function main() {
       inSession++;
       if (networkDropped() && result.outcome !== 'harness_error') {
         const was = result.outcome;
-        result = writeResult(runDir, task, { outcome: 'harness_error', detail: `the network dropped during the task (it ended as ${was})` });
+        result = writeResult(runDir, task, {
+          outcome: 'harness_error',
+          detail: `the network dropped during the task (it ended as ${was})`,
+        });
         console.log(`(network dropped during the task; recorded as harness_error, runs again on resume)`);
       }
       const p = result.provider;
@@ -840,6 +848,11 @@ async function main() {
         path.join(runDir, 'attempts.jsonl'),
         `${JSON.stringify({ at: new Date().toISOString(), build: BUILD, shard: opts.shard ?? null, location: process.env.E2E_LOCATION ?? 'global', task_id: task.task_id, outcome: result.outcome, agentOutcome: result.agentOutcome, detail: result.detail, seconds: result.seconds, steps: result.steps, inputTokens: result.metrics?.tokens.input, provider: p })}\n`,
       );
+      // A refused key or project does not clear by itself, and calling on can count against the account.
+      if (p?.calls && p.auth === p.calls) {
+        console.log('the model provider refused every call of this task; stopping the run');
+        break;
+      }
       // The provider is struggling: back off before the next task instead of spending it too.
       if (result.outcome === 'provider_down') {
         const pause = Math.min(300, 60 * ++providerStreak);

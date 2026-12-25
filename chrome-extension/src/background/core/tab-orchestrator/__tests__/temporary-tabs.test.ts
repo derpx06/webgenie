@@ -70,4 +70,13 @@ describe('which tabs tidying up may close', () => {
     await orchestrator.beginTask('v', 'Again', { ...DEFAULT_GENERAL_SETTINGS, enableTabGrouping: true }, 4);
     expect(orchestrator.registry.get(4)?.temporary).toBe(false);
   });
+
+  it('puts a resumed task back in charge after another ran, without taking its tabs for the user\'s', async () => {
+    const orchestrator = TabOrchestrator.getInstance();
+    await orchestrator.beginTask('other', 'Something else', DEFAULT_GENERAL_SETTINGS, 2);
+    await orchestrator.resumeTask('t', 'Compare prices', DEFAULT_GENERAL_SETTINGS);
+    open = [...all, { id: 5, groupId: -1, url: 'https://later.example/' }];
+    await orchestrator.updateActiveTab(5);
+    expect(orchestrator.registry.getEphemeral('t').map(tab => tab.tabId)).toContain(5);
+  });
 });

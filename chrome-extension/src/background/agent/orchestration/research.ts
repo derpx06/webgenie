@@ -62,6 +62,7 @@ export function researchDag(runId: string, task: string, questions: string[], de
     runId,
     task,
     budgetTokens,
+    research: depth,
     nodes: list.map((question, i) => ({
       id: `q${i + 1}`,
       goal: question,
@@ -122,15 +123,19 @@ export function checkCitations(report: string, sources: string[]): { report: str
   let removed = 0;
   const used = new Set<number>();
   // Only one- and two-digit brackets are citations; "[2024]" in the text is a year, not a source number.
-  const body = report.replace(/\[(\d{1,2})\](?!\()/g, (whole, digits: string) => {
-    const n = Number(digits);
-    if (n >= 1 && n <= sources.length) {
-      used.add(n);
-      return whole;
-    }
-    removed++;
-    return '';
-  });
+  const body = report.replace(/\[(\d{1,2}(?:\s*[,;]\s*\d{1,2})*)\](?!\()/g, (_whole, group: string) =>
+    group
+      .split(/\s*[,;]\s*/)
+      .map(Number)
+      .filter(n => {
+        const known = n >= 1 && n <= sources.length;
+        if (known) used.add(n);
+        else removed++;
+        return known;
+      })
+      .map(n => `[${n}]`)
+      .join(''),
+  );
   const cited = [...used].sort((a, b) => a - b).map(n => sources[n - 1]);
   const list = [...used].sort((a, b) => a - b).map(n => `[${n}] ${sources[n - 1]}`);
   return { report: list.length > 0 ? `${body.trim()}\n\n**Sources**\n\n${list.join('\n\n')}` : body.trim(), removed, cited };

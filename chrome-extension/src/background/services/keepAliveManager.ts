@@ -19,6 +19,8 @@ export class KeepAliveManager {
   /** In flight only, so two concurrent starts await one creation rather than racing into an error. */
   private creating: Promise<void> | null = null;
 
+  private sweeping: Promise<void> | null = null;
+
   private constructor() {}
 
   public static getInstance(): KeepAliveManager {
@@ -52,6 +54,8 @@ export class KeepAliveManager {
   }
 
   public async startKeepAlive(): Promise<void> {
+    // A start during the sweep would find the old document open, rely on it and lose it a moment later.
+    await this.sweeping;
     if (this.creating) return this.creating;
     if (await this.isOpen()) return;
 
@@ -90,14 +94,12 @@ export class KeepAliveManager {
   }
 
   /**
-   * Closes a document left behind by a worker that died with a task running. Called on startup, because that is the
-   * one moment we know no task of ours is in flight.
+   * Closes a document left behind by a worker that died with a task running. Called while the worker loads, because
+   * that is the one moment we know no task of ours is in flight.
    */
-  public async sweepOrphan(): Promise<void> {
-    if (await this.isOpen()) {
-      logger.info('Closing an offscreen document left by an earlier service worker.');
-      await this.stopKeepAlive();
-    }
+  public sweepOrphan(): Promise<void> {
+    this.sweeping = this.stopKeepAlive();
+    return this.sweeping;
   }
 }
 

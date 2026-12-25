@@ -9,8 +9,8 @@ import {
 import { COMMIT_DECIDING_TOOLS, REQUIRED_CLICK_TARGET_FIELD, REQUIRED_COMMITS_FIELD, type ActionSchema } from '../../actions/schemas';
 
 /**
- * The tools of one task. The set is fixed when the registry is built (the executor's constructor) and never changes
- * again: every provider's prompt cache is keyed on a prefix that starts with the tool block, so a tool added or
+ * The tools of one task. The set is fixed when the registry is built (the executor's constructor), but for the checklist
+ * tool, which the first plan decides once (`withoutChecklist`), before the navigator's first call. It never changes again: every provider's prompt cache is keyed on a prefix that starts with the tool block, so a tool added or
  * dropped mid-task invalidates it for every later call, and a model that saw a tool in step 1 may still call it.
  */
 export class NavigatorActionRegistry {
@@ -20,6 +20,16 @@ export class NavigatorActionRegistry {
 
   constructor(actions: Action[]) {
     this.actions = Object.fromEntries(actions.map(action => [action.name(), action]));
+  }
+
+  /**
+   * Leaves task_notes out: the planner's requirements are already the task's checklist, shown at every step, and a second
+   * one cost a model call each time it was written alone (199 of 2,922 steps in saved runs). Only before the first call.
+   */
+  withoutChecklist(): void {
+    if (this.tools) return;
+    delete (this.actions as Record<string, Action>).task_notes;
+    this.validators = null;
   }
 
   getTools(): ToolDefinition[] {

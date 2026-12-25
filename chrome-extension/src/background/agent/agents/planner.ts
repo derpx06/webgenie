@@ -1,3 +1,4 @@
+import { t } from '@extension/i18n';
 import { BaseAgent, type BaseAgentOptions, type ExtraAgentOptions } from './base';
 import { createLogger } from '@src/background/log';
 import type { AgentOutput } from '../types';
@@ -10,7 +11,7 @@ import { plannerLLMOutputSchema, type NextStepContract, type PlannerLLMOutput, t
 import { buildToolDefinitions, buildToolValidators } from '../actions/builder';
 import type { ActionSchema } from '../actions/schemas';
 import { ResponseParseError } from './errors';
-import { mergeRequirements } from '../validation/done-evidence';
+import { mergeRequirements, userChanges } from '../validation/done-evidence';
 
 const logger = createLogger('PlannerAgent');
 
@@ -23,6 +24,9 @@ export const planToolSchema: ActionSchema = {
 };
 
 const PLAN_TOOLS = buildToolDefinitions([planToolSchema]);
+// Asked for on every requirement, because models leave optional fields out; a plan without it is still accepted, so
+// forgetting it never costs a re-ask.
+(PLAN_TOOLS[0].function.parameters as { properties: { requirements: { items: { required: string[] } } } }).properties.requirements.items.required.push('evidence');
 const PLAN_VALIDATORS = buildToolValidators([planToolSchema]);
 export type PlannerOutput = PlannerLLMOutput & {
   mode?: PlanningMode;
@@ -51,6 +55,7 @@ export class PlannerAgent extends BaseAgent<PlannerOutput> {
 
       // One tool set for the whole task: providers cache tools ahead of the system prompt, so swapping the plan tool once
       // the brief existed invalidated the planner's whole prefix on every later call. A re-sent brief is ignored below.
+      const changes = userChanges(this.context);
       const { calls } = await this.invokeWithTools(plannerMessages, PLAN_TOOLS, PLAN_VALIDATORS);
       // The user answered a confirmation with something to do first: until it is asked again, finishing is not the
       // model's call. Its done becomes that work and the question, decided here (twice at most, so it cannot loop).
@@ -96,7 +101,7 @@ export class PlannerAgent extends BaseAgent<PlannerOutput> {
       this.context.planOutline = cleanedPlan.done ? [] : ((calls[0].args as unknown as PlannerLLMOutput).plan_outline ?? []).map(String).filter(Boolean).slice(0, 4);
       if (cleanedPlan.requirements) {
         // What the page already shows applied stays applied, so the same filter is not planned and applied again.
-        cleanedPlan.requirements = mergeRequirements(this.context, cleanedPlan.requirements);
+        cleanedPlan.requirements = mergeRequirements(this.context, cleanedPlan.requirements, changes);
         this.context.requirements = cleanedPlan.requirements;
       }
       if (this.context.traceStore) {
@@ -114,12 +119,12 @@ export class PlannerAgent extends BaseAgent<PlannerOutput> {
 
       // UI update
       const eventMessage = cleanedPlan.done
-        ? cleanedPlan.final_answer || this.context.finalAnswer || ''
-        : `Executing Phase: ${cleanedPlan.macro_objective}`;
+        ? t('trail_checkingAnswer') // the answer itself follows as the task's own message
+        : cleanedPlan.next_goal || t('trail_checkingPage');
       const normalizedMessage = eventMessage.trim();
 
       // Reduce noisy repeated planner chatter in UI when the plan hasn't changed.
-      if (cleanedPlan.done || normalizedMessage !== this.lastBroadcastPlan) {
+      if (normalizedMessage !== this.lastBroadcastPlan) {
         this.context.emitEvent(Actors.PLANNER, ExecutionState.STEP_OK, eventMessage);
         this.lastBroadcastPlan = normalizedMessage;
       }
@@ -186,7 +191,7 @@ export class PlannerAgent extends BaseAgent<PlannerOutput> {
       });
     }
 
-    const eventMessage = `Planner returned no valid plan; continuing with a safe fallback contract: ${fallbackPlan.macro_objective}`;
+    const eventMessage = t('trail_checkingPage');
     const normalizedMessage = eventMessage.trim();
     if (normalizedMessage !== this.lastBroadcastPlan) {
       this.context.emitEvent(Actors.PLANNER, ExecutionState.STEP_OK, eventMessage);

@@ -6,7 +6,7 @@ import { ActionResult, AgentContext } from '../../types';
 import type BrowserContext from '../../../browser/context';
 import type { EventManager } from '../../event/manager';
 import { DOMElementNode, DOMTextNode } from '../../../browser/dom/views';
-import { ContextBuilder, localDateTime } from '../in-chat/context-builder';
+import { ContextBuilder, localDateTime, renderTurnsAsText, relativeDates } from '../in-chat/context-builder';
 import { PlannerPrompt } from '../../prompts/planner';
 
 function makeContext() {
@@ -27,6 +27,11 @@ const text = (message: BaseMessage) => String(message.content);
 const toolCallIds = (packet: BaseMessage[]) =>
   packet.filter((m): m is AIMessage => m instanceof AIMessage).flatMap(m => (m.tool_calls ?? []).map(c => c.id));
 
+it('spells out the months around a date, over a year end too', () => {
+  expect(relativeDates(new Date(2026, 11, 25))).toBe('a Friday; last month was November 2026, next month is January 2027');
+  expect(relativeDates(new Date(2026, 0, 31))).toContain('next month is February 2026');
+});
+
 describe('ContextBuilder packets', () => {
   it('sends the system prompt, the task, the recent tool turns, and the state last', () => {
     const { context, messageManager } = makeContext();
@@ -35,19 +40,20 @@ describe('ContextBuilder packets', () => {
 
     const packet = ContextBuilder.buildContextPacket(context, system, state(1), 'navigator');
 
-    expect(text(packet[0])).toMatch(/^navigator system\n\n\[TODAY\]\n\d{4}-\d\d-\d\d \d\d:\d\d\. Dates before it are in the past/);
-    expect(text(packet[1])).toContain('<nano_user_request>');
-    expect(text(packet[1])).toContain('Find the price of the book');
-    expect(packet[2]).toBeInstanceOf(AIMessage);
-    expect(packet[3]).toBeInstanceOf(ToolMessage);
-    expect(text(packet[3])).toBe('Clicked');
+    expect(text(packet[0])).toBe('navigator system');
+    expect(text(packet[1])).toMatch(/^\[TODAY\]\n\d{4}-\d\d-\d\d \d\d:\d\d, a \w+day; last month was \w+ \d{4}, next month is \w+ \d{4}\. Dates before it are in the past/);
+    expect(text(packet[2])).toContain('<nano_user_request>');
+    expect(text(packet[2])).toContain('Find the price of the book');
+    expect(packet[3]).toBeInstanceOf(AIMessage);
+    expect(packet[4]).toBeInstanceOf(ToolMessage);
+    expect(text(packet[4])).toBe('Clicked');
     expect(text(packet[packet.length - 1])).toBe('browser state 1');
   });
 
   it('formats today in the browser time zone for both agents', () => {
     expect(localDateTime(new Date(2026, 8, 7, 5, 3))).toBe('2026-09-07 05:03');
     const { context } = makeContext();
-    expect(text(ContextBuilder.buildContextPacket(context, system, state(1), 'planner')[0])).toContain('[TODAY]');
+    expect(text(ContextBuilder.buildContextPacket(context, system, state(1), 'planner')[1])).toContain('[TODAY]');
   });
 
   it('puts a steering note in the transcript as an update to the same task, not a new one', () => {
@@ -77,9 +83,9 @@ describe('ContextBuilder packets', () => {
       .map(text);
 
     expect(humanTexts.filter(t => t.includes('open the first page'))).toHaveLength(1);
-    expect(humanTexts[1]).toContain('use the blue one');
-    expect(humanTexts[2]).toContain('Follow-up task');
-    expect(humanTexts[2]).toContain('now open the second page');
+    expect(humanTexts[2]).toContain('use the blue one');
+    expect(humanTexts[3]).toContain('Follow-up task');
+    expect(humanTexts[3]).toContain('now open the second page');
   });
 
   it('pairs every tool call with exactly one result, including calls that were not executed', () => {
@@ -171,6 +177,18 @@ describe('ContextBuilder packets', () => {
     expect(text(ContextBuilder.buildContextPacket(context, system, state(1), 'navigator').at(-1)!)).not.toContain('[VALIDATED PROGRESS]');
   });
 
+  it('shows the planner what the page confirmed, and nothing that was not', () => {
+    const { context } = makeContext();
+    context.assertions = [
+      { claim: 'The second stop is Lake Museum', evidence: '2 Lake Museum', url: 'https://a.test/', passed: true },
+      { claim: 'The second stop is Old Mill', evidence: '2 Old Mill', url: 'https://a.test/', passed: false },
+    ];
+    const packet = text(ContextBuilder.buildContextPacket(context, system, state(1), 'planner').at(-1)!);
+    expect(packet).toContain('- The second stop is Lake Museum — "2 Lake Museum"');
+    expect(packet).not.toContain('Old Mill');
+    expect(text(ContextBuilder.buildContextPacket(context, system, state(1), 'navigator').at(-1)!)).not.toContain('Lake Museum');
+  });
+
   it('counts progress for the planner: steps, pages, findings, requirements and route kinds', () => {
     const { context } = makeContext();
     context.ledger.planned(2, 0);
@@ -254,8 +272,18 @@ describe('ContextBuilder packets', () => {
 
     const prefix = (packet: BaseMessage[]) => packet.slice(0, -1).map(message => JSON.stringify(message.toDict()));
     expect(prefix(second)).toEqual(prefix(first));
-    expect(prefix(second)).toHaveLength(2);
+    expect(prefix(second)).toHaveLength(3);
     expect(text(second[second.length - 1])).toContain('Flight A: $120');
+  });
+
+  it('sends the same first message for every task, so a task can reuse what the one before it cached', () => {
+    const first = (task: string, start: string) => {
+      const { context, messageManager } = makeContext();
+      context.taskStartUrl = start;
+      messageManager.addTask(task);
+      return text(ContextBuilder.buildContextPacket(context, system, state(1))[0]);
+    };
+    expect(first('find a kettle', 'https://a.test/')).toBe(first('book a table', 'https://b.test/'));
   });
 
   it('gives the planner the steps as text and no tool-call messages', () => {
@@ -267,8 +295,28 @@ describe('ContextBuilder packets', () => {
     const finalMessage = text(packet[packet.length - 1]);
 
     expect(packet.some(m => m instanceof AIMessage || m instanceof ToolMessage)).toBe(false);
-    expect(finalMessage).toContain('[Steps so far, oldest first]');
+    // First, ahead of the plan and the page: the list only grows at its end, so a provider can cache it.
+    expect(finalMessage.startsWith('[Steps so far, oldest first]')).toBe(true);
     expect(finalMessage).toContain('get_complete_page_content {} → Example Domain');
+  });
+
+  it('drops the oldest planner steps a block at a time, so the start of the list survives a new step', () => {
+    const turns = Array.from({ length: 60 }, (_, i) => ({
+      ai: new AIMessage({ content: '', tool_calls: [{ id: `c${i}`, name: 'scroll', args: { text: `t${i}` } }] }),
+      results: [new ToolMessage({ tool_call_id: `c${i}`, content: `result ${i}` })],
+    }));
+    const line = renderTurnsAsText(turns.slice(0, 1), 1_000).length + 1;
+    const at = (count: number, block?: number) => renderTurnsAsText(turns.slice(0, count), line * 25, block);
+    expect(at(20, 10)).toBe(at(20));
+    expect(at(33, 10).split('\n')[0]).toBe('- ...10 earlier steps omitted');
+    let changes = 0;
+    for (let count = 30; count < 60; count++) if (!at(count + 1, 10).startsWith(at(count, 10))) changes++;
+    expect(changes).toBeLessThanOrEqual(4);
+    // The newest step is never lost to the rounding, and the budget holds.
+    for (let count = 1; count <= 60; count++) {
+      expect(at(count, 10)).toContain(`result ${count - 1}`);
+      expect(at(count, 10).length).toBeLessThan(line * 25 + 60);
+    }
   });
 
   it('ignores messages written by older versions and incomplete turns', () => {
@@ -284,7 +332,8 @@ describe('ContextBuilder packets', () => {
     const packet = ContextBuilder.buildContextPacket(context, system, state(1));
 
     expect(packet.map(text)).toEqual([
-      expect.stringMatching(/^navigator system\n\n\[TODAY\]/),
+      'navigator system',
+      expect.stringMatching(/^\[TODAY\]/),
       expect.stringContaining('read the heading'),
       'browser state 1',
     ]);
@@ -334,6 +383,15 @@ describe('ContextBuilder packets', () => {
     expect(finalMessage.endsWith('browser state 1')).toBe(true);
   });
 
+  it('tells the planner, and only it, to leave out a brief it already wrote', () => {
+    const { context } = makeContext();
+    const sent = (actor: 'planner' | 'navigator') => text(ContextBuilder.buildContextPacket(context, system, state(1), actor).at(-1)!);
+    expect(sent('planner')).not.toContain('[BRIEF]');
+    context.brief = { goal: 'g', deliverable: 'd', targets: [], constraints: [] };
+    expect(sent('planner')).toContain('[BRIEF]\nalready kept');
+    expect(sent('navigator')).not.toContain('[BRIEF]');
+  });
+
   /**
    * The planner paid full price for its 3 253-token prefix on 331 of 339 calls in the r2-cand run (1.6% cache
    * reads, against the navigator's 43%). Nothing before the last message may differ between two calls of one task,
@@ -352,7 +410,7 @@ describe('ContextBuilder packets', () => {
 
     const prefix = (packet: BaseMessage[]) => JSON.stringify(packet.slice(0, -1).map(text));
     expect(prefix(second)).toBe(prefix(first));
-    expect(text(second[0])).toContain('[TASK STARTED ON]\nhttps://example.com/start');
+    expect(text(second[1])).toContain('[TASK STARTED ON]\nhttps://example.com/start');
     // Only the last message moved, and it is the one that carries what changed.
     expect(text(second.at(-1)!)).not.toBe(text(first.at(-1)!));
     expect(text(second.at(-1)!)).toContain('cheapest');

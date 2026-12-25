@@ -8,7 +8,7 @@ const primary = Object.fromEntries(STEPS.map(s => [s, `rgb(var(--wg-p-${s}) / <a
 
 /** Warm neutrals: the components' slate/gray classes keep their light/dark choices but lose the blue cast. */
 const neutral = {
-  50: '#faf8f4', 100: '#f3f0ea', 200: '#e9e5dd', 300: '#d6d1c8', 400: '#a39d94', 500: '#8c867e',
+  50: '#faf8f4', 100: '#f3f0ea', 200: '#e9e5dd', 300: '#d6d1c8', 400: '#a39d94', 500: '#6f695f',
   600: '#615c56', 700: '#3e3b38', 800: '#29282c', 900: '#1d1c1f', 950: '#111012',
 };
 const green = {

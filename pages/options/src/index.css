@@ -94,13 +94,29 @@ body {
   border-radius: 16px;
   background: var(--wg-surface);
 }
-.wg-fold summary {
+.wg-fold > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  list-style: none;
+  border-radius: inherit;
   cursor: pointer;
   user-select: none;
   padding: 16px 20px;
   font-size: 15px;
   font-weight: 500;
 }
+.wg-fold > summary::-webkit-details-marker { display: none; }
+.wg-fold > summary:hover { background: rgb(var(--wg-n-rgb) / 0.03); }
+.wg-fold > summary > svg {
+  flex: none;
+  color: var(--wg-text-3);
+  transition: transform 0.2s var(--wg-ease-out);
+}
+.wg-fold[open] > summary > svg { transform: rotate(180deg); }
+.wg-options ::placeholder { color: var(--wg-text-3); opacity: 1; }
+.wg-unit-input input { min-height: 28px; }
 .wg-tile {
   --wg-tile: var(--wg-primary);
   display: inline-grid;
@@ -502,7 +518,22 @@ body {
 }
 @media (max-width: 640px) {
   .wg-row { flex-direction: column; align-items: stretch; gap: 12px; padding: 16px 18px; }
+  .wg-row > .wg-switch, .wg-row > .wg-stepper, .wg-row > .wg-unit-input { align-self: flex-start; }
+  .wg-text-input { width: 100%; }
+  /* Four choices do not fit side by side: they wrap instead of being cut to "Save to b…". */
+  .wg-seg { grid-auto-flow: row; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); }
 }
+
+/* Dropdown lists follow the scheme: a fixed dark ground under the light scheme's dark text could not be read. */
+.wg-options option,
+.wg-options optgroup {
+  background: var(--wg-surface);
+  color: var(--wg-text);
+}
+
+/* Text size (Appearance). This page is laid out in pixels, so it is scaled rather than re-set. */
+.wg-options[data-text='sm'] :is(.wg-options-side, .wg-options-main > div) { zoom: 0.94; }
+.wg-options[data-text='lg'] :is(.wg-options-side, .wg-options-main > div) { zoom: 1.1; }
 
 /* Sidebar footer: version, then the project's links. */
 .wg-side-foot {

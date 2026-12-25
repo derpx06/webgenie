@@ -8,10 +8,15 @@
  * The supervisor holds no timers: the pool polls `killReason()` while a node runs. That keeps the policy testable
  * without a clock and keeps the timers in one place.
  */
+import { RATE_LIMIT_BUDGET_MS } from '../agents/base';
+
 export type KillReason = 'stuck' | 'looping' | 'over_budget';
 
 export interface SupervisorLimits {
-  /** No progress for this long is a stuck worker. */
+  /**
+   * No progress for this long is a stuck worker. A model call reports nothing while it waits out a rate limit, so this
+   * is longer than that wait plus one slow call: a shorter one killed healthy workers whenever the provider was busy.
+   */
   stuckMs: number;
   /** The same progress signature this many times in a row is a loop. */
   loopThreshold: number;
@@ -24,7 +29,7 @@ export interface SupervisorLimits {
 }
 
 export const DEFAULT_SUPERVISOR_LIMITS: SupervisorLimits = {
-  stuckMs: 90_000,
+  stuckMs: RATE_LIMIT_BUDGET_MS + 90_000,
   loopThreshold: 4,
   maxAttempts: 3,
   escalateAfter: 2,

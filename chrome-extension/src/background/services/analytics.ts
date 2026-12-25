@@ -252,8 +252,9 @@ class AnalyticsService {
       this.enabled = settings.enabled;
 
       if (!wasEnabled && this.enabled) {
-        // Re-initialize if analytics was disabled and now enabled
-        await this.init();
+        // The library loads once: a second init is ignored and leaves the earlier opt-out standing.
+        if (this.initialized) posthog.opt_in_capturing({ captureEventName: false });
+        else await this.init();
       } else if (wasEnabled && !this.enabled) {
         // Opt out if analytics was enabled and now disabled
         if (this.initialized) {

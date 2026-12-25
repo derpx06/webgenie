@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added: filters set in one step, and used
+- A filter or sort is set in a single action: it opens the filter panel and the section in it, picks the choice, presses that
+  panel's Apply and reads back what the page shows. Tried on real shop, job, course and government sites with a scripted
+  model; some layouts still need separate clicks.
+- All the filters a task needs are planned together. An answer sent back because nothing was filtered is no longer accepted
+  in other words: the page's closed filter sections are named and have to be looked at first.
+- Going back to a list keeps the filters it had, also when the address is typed without them.
+
+### Changed: answers you can check
+- Before a task ends, the page moves to where the answer stands, and stops briefly at parts of it that were not on screen.
+- A value the page says is not given is not saved as a finding, and the same finding is not saved twice.
+- When a form holds the opposite of what you asked ("Return" for a one-way trip), it is not sent until that is looked at.
+- When a plan fails or the task goes in circles, the planner thinks longer for that one plan, on models that can.
+
+### Fixed: parts of pages it could not use
+- Pages that scroll inside a large panel are scrolled there.
+- A control the page names but gives no visible area can be pressed, after the same purchase and send checks as any click.
+
+### Changed: look
+- A quieter cursor, halo and border on the page, a clearer first screen, and provider logos and default models brought up to
+  date.
+
 ### Changed: prompt caches that work on every provider, and fewer wrong finishes
 - Measured honestly: on Gemini the planner prompt is under the provider's cache minimum, so token use is about the same as
   before (single-run suites showed no saving, up to +18% on some). The savings apply to providers with lower minimums

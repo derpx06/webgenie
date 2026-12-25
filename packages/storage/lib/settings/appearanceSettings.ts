@@ -50,8 +50,7 @@ const storage = createStorage<AppearanceSettingsConfig>('appearance-settings', D
 export const appearanceSettingsStore: AppearanceSettingsStorage = {
   ...storage,
   async updateSettings(settings) {
-    const current = (await storage.get()) || DEFAULT_APPEARANCE_SETTINGS;
-    await storage.set({ ...current, ...settings });
+    await storage.set(saved => ({ ...DEFAULT_APPEARANCE_SETTINGS, ...saved, ...settings }));
   },
   async getSettings() {
     return { ...DEFAULT_APPEARANCE_SETTINGS, ...(await storage.get()) };

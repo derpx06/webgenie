@@ -9,6 +9,7 @@ import {
   type TextSize,
 } from '@extension/storage';
 import type { Appearance } from '../useAppearance';
+import { radioArrows } from './GeneralSettingsComponents';
 
 /** Each theme's own colours, for its preview card (the card shows the theme, not the one in use). */
 const THEMES: { id: AppearanceTheme; name: () => string; desc: () => string; bg: string; s: string; p: string; q: string }[] = [
@@ -52,7 +53,7 @@ function Segmented<T extends string>({ label, options, value, onChange }: { labe
   return (
     <div className="wg-seg" role="radiogroup" aria-label={label}>
       {options.map(o => (
-        <button key={o.id} type="button" role="radio" aria-checked={value === o.id} onClick={() => onChange(o.id)}>
+        <button key={o.id} type="button" role="radio" aria-checked={value === o.id} tabIndex={value === o.id ? 0 : -1} onKeyDown={radioArrows} onClick={() => onChange(o.id)}>
           {o.label()}
         </button>
       ))}
@@ -95,6 +96,7 @@ export const AppearanceSettings = ({ appearance }: { appearance: Appearance }) =
                 type="button"
                 role="radio"
                 aria-checked={on}
+                tabIndex={on ? 0 : -1} onKeyDown={radioArrows}
                 onClick={() => set({ theme: theme.id })}
                 className="wg-theme-card"
                 style={{ '--c-p': theme.p, '--c-q': theme.q } as CSSProperties}>
@@ -130,7 +132,7 @@ export const AppearanceSettings = ({ appearance }: { appearance: Appearance }) =
       <Section id="default-mode" title={t('appearance_defaultMode')} hint={t('appearance_defaultMode_hint')}>
         <div className="wg-seg" role="radiogroup" aria-label={t('appearance_defaultMode')}>
           {MODES.map(m => (
-            <button key={m.id} type="button" role="radio" aria-checked={appearance.defaultMode === m.id} onClick={() => set({ defaultMode: m.id })}>
+            <button key={m.id} type="button" role="radio" aria-checked={appearance.defaultMode === m.id} tabIndex={appearance.defaultMode === m.id ? 0 : -1} onKeyDown={radioArrows} onClick={() => set({ defaultMode: m.id })}>
               <span className="mr-2 inline-block size-2 rounded-full align-middle" style={{ background: `var(--wg-mode-${m.id})` }} />
               {m.label()}
             </button>

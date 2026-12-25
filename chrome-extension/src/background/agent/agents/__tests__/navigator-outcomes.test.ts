@@ -152,6 +152,152 @@ describe('A search that carries a criterion of the task', () => {
   });
 });
 
+describe('Enter that did nothing', () => {
+  const box = { tag: 'input', attributes: { type: 'search', 'aria-label': 'Search' } };
+  const home = { url: 'https://shop.test/', title: 'Shop', text: ['Welcome'], elements: [box] };
+  const search = call('input_text', { index: 0, text: 'gift card', submit: true });
+
+  it('is said when the page stays as it was', async () => {
+    const same = await run([home, home], [search, done('Searched')]);
+    expect(same.sent()).toContain('Enter changed nothing on the page');
+  });
+
+  it('is not said when the search answered', async () => {
+    const answered = await run([home, { ...home, url: 'https://shop.test/?q=gift', text: ['3 results'] }], [search, done('Searched')]);
+    expect(answered.sent()).not.toContain('Enter changed nothing on the page');
+  });
+});
+
+describe('A second "Add to cart" on the same page', () => {
+  const shop = (url: string) => ({ url, title: 'Shop', text: ['Gift card'], elements: [{ tag: 'button', text: 'Add to cart' }] });
+
+  it('is refused once, pointing to the cart, and goes through when sent again', async () => {
+    const once = await run([shop('https://shop.test/list')], [click(0), click(0), done('Added')]);
+    expect(once.h.browser.actions.filter(action => action.type === 'click')).toHaveLength(1);
+    expect(once.sent()).toContain('"Add to cart" was already pressed on this page');
+    const twice = await run([shop('https://shop.test/list')], [click(0), click(0), click(0), done('Added')]);
+    expect(twice.h.browser.actions.filter(action => action.type === 'click')).toHaveLength(2);
+  });
+
+  it('is not refused on another page', async () => {
+    const { sent } = await run([shop('https://shop.test/a'), shop('https://shop.test/b')], [click(0), click(0), done('Added')]);
+    expect(sent()).not.toContain('was already pressed on this page');
+  });
+});
+
+describe('A list whose cart buttons name their item', () => {
+  const list = { url: 'https://shop.test/list', title: 'Shop', text: ['Sofas'], elements: [{ tag: 'button', text: 'Add "Oslo sofa" to cart' }, { tag: 'button', text: 'Add "Bergen sofa" to cart' }] };
+
+  it('refuses the same item again', async () => {
+    const same = await run([list], [click(0), click(0), done('Added')]);
+    expect(same.sent()).toContain('was already pressed on this page');
+  });
+
+  it('lets another item through', async () => {
+    const other = await run([list], [click(0), click(1), done('Added')]);
+    expect(other.sent()).not.toContain('was already pressed on this page');
+    expect(other.h.browser.actions.filter(action => action.type === 'click')).toHaveLength(2);
+  });
+});
+
+describe('Scripts that read the page one after another', () => {
+  const calculator = { url: 'https://bank.test/calculator', title: 'Calculator', elements: [{ tag: 'input', text: '', attributes: { type: 'range', role: 'slider', 'aria-label': 'Age' } }] };
+  const read = (n: number): Script => call('eval_js', { expression: `document.title + ${n}` });
+
+  it('are refused after three, naming the sliders and how to set them', async () => {
+    const { sent } = await run([calculator], [read(1), read(2), read(3), read(4), done('x')]);
+    expect(sent()).toContain('3 scripts in a row have read this page');
+    expect(sent()).toContain('The sliders here ([0]) are set with input_text');
+  });
+
+  it('start over once something was done on the page', async () => {
+    const { sent } = await run([calculator], [read(1), read(2), click(0), read(3), read(4), done('x')]);
+    expect(sent()).not.toContain('scripts in a row have read this page');
+  });
+});
+
+describe('A sort that a filter put back', () => {
+  const page = (query: string, ...buttons: string[]) => ({
+    url: `https://shop.test/swimsuits${query}`,
+    title: 'Swimsuits',
+    elements: [{ tag: 'a', text: 'Racer one piece', attributes: { href: '/p/racer' } }, ...buttons.map(text => ({ tag: 'button', text }))],
+  });
+  const pages = (after: string) => [
+    page('', 'Bestselling', 'Size'),
+    page('#menu', 'Bestselling', 'Size', 'Price - Low to High'),
+    page('?sort=price', 'Price - Low to High', 'Size'),
+    page('?sort=price&size=l', after, 'Size'),
+    { url: 'https://shop.test/p/racer', title: 'Racer' },
+  ];
+  const open = async (after: string, ...last: Script[]) => {
+    const h = createHarness({
+      task: 'Find the lowest price swimsuit in size large',
+      pages: pages(after),
+      planner: Array(12).fill(plan({ macro_objective: 'SEARCH', next_goal: 'Open the item', requirements: [{ requirement: 'lowest price', status: 'applied', evidence: '"Price - Low to High" sort active' }] })),
+      navigator: [click(1), click(3), click(2), ...last, done('Found')],
+    });
+    const execution = h.executor.execute();
+    await until(() => h.llm.remaining('navigator') === 0);
+    await h.executor.cancel();
+    await settle(execution);
+    return { clicks: h.browser.actions.filter(action => action.type === 'click').length, sent: h.llm.requestsFor('navigator').map(request => textOf(request.messages)).join('\n') };
+  };
+
+  it('stops the first item from being taken, once', async () => {
+    const once = await open('Bestselling', click(0));
+    expect(once.sent).toContain('no longer sorted by "price - low to high"');
+    expect(once.clicks).toBe(3);
+    expect((await open('Bestselling', click(0), click(0))).clicks).toBe(4);
+  });
+
+  it('says nothing while the sort is still on', async () => {
+    const kept = await open('Price - Low to High', click(0));
+    expect(kept.sent).not.toContain('no longer sorted by');
+    expect(kept.clicks).toBe(4);
+  });
+});
+
+describe('A result opened past an unused filter', () => {
+  const course = { tag: 'a', text: 'Python for everyone', attributes: { href: '/learn/python' } };
+  const results = (filter: object) => ({ url: 'https://learn.test/search?q=python', title: 'Results', elements: [course, filter] });
+  const open = (filter: object, navigator: Script[], status: 'pending' | 'applied' = 'pending', goal = 'Open a course') => {
+    const h = createHarness({
+      task: 'Find a beginner level python course',
+      pages: [results(filter), { url: 'https://learn.test/learn/python', title: 'Course' }],
+      planner: Array(12).fill(plan({ macro_objective: 'SEARCH', next_goal: goal, requirements: [{ requirement: 'beginner level', status, evidence: status === 'applied' ? 'Level: Beginner' : '' }] })),
+      navigator,
+    });
+    return (async () => {
+      const execution = h.executor.execute();
+      await until(() => h.llm.remaining('navigator') === 0);
+      await h.executor.cancel();
+      await settle(execution);
+      return { clicks: h.browser.actions.filter(action => action.type === 'click').length, sent: h.llm.requestsFor('navigator').map(request => textOf(request.messages)).join('\n') };
+    })();
+  };
+  const press = call('click_element', { index: 0, target: 'Python for everyone', commits: 'none' });
+  const level = { tag: 'button', text: 'Level' };
+
+  it('is refused once, naming the control, and goes through when sent again', async () => {
+    const once = await open(level, [press, done('Found')]);
+    expect(once.clicks).toBe(0);
+    expect(once.sent).toContain('"beginner level": [1] "Level"');
+    expect((await open(level, [press, press, done('Found')])).clicks).toBe(1);
+  });
+
+  it('is refused a second time when the plan names that control, and never a third', async () => {
+    const goal = "Click 'Level' to filter by beginner level";
+    expect((await open(level, [press, press, done('Found')], 'pending', goal)).clicks).toBe(0);
+    expect((await open(level, [press, press, press, done('Found')], 'pending', goal)).clicks).toBe(1);
+  });
+
+  it('is not refused when the filter is set, the requirement is applied, or no control fits', async () => {
+    expect((await open({ tag: 'input', attributes: { type: 'checkbox', 'aria-label': 'Beginner', checked: 'true' } }, [press, done('Found')])).clicks).toBe(1);
+    expect((await open(level, [press, done('Found')], 'applied')).clicks).toBe(1);
+    expect((await open({ tag: 'button', text: 'Language' }, [press, done('Found')])).clicks).toBe(1);
+  });
+});
+
 describe('Clicks that change nothing useful', () => {
   it('are not passed when only the address fragment changed', async () => {
     const page = { url: 'https://news.test/article', title: 'Article', text: ['Story'], elements: [{ text: 'Next story' }] };

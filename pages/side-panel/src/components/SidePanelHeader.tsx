@@ -15,6 +15,8 @@ interface SidePanelHeaderProps {
   defaultMode: TaskMode;
   /** What a live task is doing, for the badge that replaces the buttons while it runs. */
   live: 'working' | 'waiting' | 'paused' | null;
+  /** How the last task ended, said aloud once. */
+  ended: 'finished' | 'failed' | 'stopped' | null;
   /** When the live task started (ms), for the elapsed time. */
   startedAt: number | null;
   /** A task is running or has run in this chat: the mode is fixed for it. */
@@ -23,7 +25,8 @@ interface SidePanelHeaderProps {
 
 const fmt = (ms: number) => {
   const s = Math.max(0, Math.floor(ms / 1000));
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  const mmss = `${Math.floor(s / 60) % 60}:${String(s % 60).padStart(2, '0')}`;
+  return s < 3600 ? mmss : `${Math.floor(s / 3600)}:${mmss.padStart(5, '0')}`;
 };
 
 /** The elapsed time, ticking once a second while the task runs. */
@@ -47,6 +50,7 @@ const SidePanelHeader = ({
   onModeChange,
   defaultMode,
   live,
+  ended,
   startedAt,
   modeLocked,
 }: SidePanelHeaderProps) => {
@@ -135,8 +139,12 @@ const SidePanelHeader = ({
       </Menu>
 
       <div className="ml-auto flex min-w-0 items-center gap-1.5">
+        {/* Always there: a status that appears together with its text, or goes away at the end, is not read out. */}
+        <span role="status" className="sr-only">
+          {live === 'working' ? t('header_working') : live === 'waiting' ? t('header_needsYou') : live === 'paused' ? t('header_paused') : ended ? t(`header_${ended}`) : ''}
+        </span>
         {live && (
-          <span className={`wg-badge ${live === 'working' ? 'wg-tone-accent' : 'wg-tone-wait'}`} role="status">
+          <span className={`wg-badge ${live === 'working' ? 'wg-tone-accent' : 'wg-tone-wait'}`} aria-hidden="true">
             {live === 'working' ? (
               <>
                 <span className="wg-dot wg-dot-live" aria-hidden="true" />

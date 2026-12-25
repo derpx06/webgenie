@@ -4,7 +4,7 @@ vi.mock('webextension-polyfill', () => ({}));
 vi.mock('@extension/i18n', () => ({ t: (key: string) => key }));
 
 import { NetworkLog, type NetRecord } from '../../../../browser/network-log';
-import { atPath, dataEndpoints, endpointShape } from '../network';
+import { atPath, dataEndpoints, endpointShape, fitRows } from '../network';
 
 const json = (url: string, extra: Partial<NetRecord> = {}): NetRecord => ({
   method: 'GET',
@@ -99,5 +99,25 @@ describe('atPath', () => {
     expect(atPath(reply, 'data.items')).toEqual([1, 2]);
     expect(atPath(reply, '')).toBe(reply);
     expect(atPath(reply, 'data.missing.deep')).toBeUndefined();
+  });
+});
+
+describe('fitRows', () => {
+  const reply = () => ({ count: 50, facets: ['a', 'b'], data: { rows: Array.from({ length: 50 }, (_, id) => ({ id, name: `Fridge ${id}`, sizes: [1, 2, 3] })) } });
+
+  it('keeps whole rows of the longest list, as valid JSON within the limit, and says how many', () => {
+    const fitted = fitRows(reply(), 600)!;
+    const kept = JSON.parse(fitted.body);
+    expect(fitted.body.length).toBeLessThanOrEqual(600);
+    expect(fitted.total).toBe(50);
+    expect(kept.data.rows).toHaveLength(fitted.shown);
+    expect(fitted.shown).toBeGreaterThan(5);
+    expect(kept.data.rows.at(-1)).toEqual({ id: fitted.shown - 1, name: `Fridge ${fitted.shown - 1}`, sizes: [1, 2, 3] });
+    expect(kept.facets).toEqual(['a', 'b']);
+  });
+
+  it('gives up when no list can be cut short enough', () => {
+    expect(fitRows({ text: 'x'.repeat(900) }, 500)).toBeNull();
+    expect(fitRows(['x'.repeat(900), 'y'], 500)).toBeNull();
   });
 });

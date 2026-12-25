@@ -1,8 +1,10 @@
 import { StorageEnum } from '../base/enums';
 import { createStorage } from '../base/base';
 import type { BaseStorage } from '../base/types';
+import { cleanBaseUrl, withModelEdits } from './modelCatalog';
 import { AgentNameEnum, llmProviderModelNames, llmProviderParameters, ProviderTypeEnum } from './types';
 
+const META_URL = 'https://api.meta.ai/v1';
 const AZURE_API_VERSION = '2025-04-01-preview';
 
 // Interface for a single provider configuration
@@ -12,6 +14,9 @@ export interface ProviderConfig {
   apiKey: string; // Must be provided, but may be empty for local models
   baseUrl?: string; // Optional base URL if provided // For Azure: Endpoint
   modelNames?: string[]; // Chosen model names (NOT used for Azure OpenAI)
+  /** Model IDs the user typed in, and ones they took off the list: both survive a refresh from the service. */
+  addedModels?: string[];
+  hiddenModels?: string[];
   createdAt?: number; // Timestamp in milliseconds when the provider was created
   // Azure Specific Fields:
   azureDeploymentNames?: string[]; // Azure deployment names array
@@ -31,6 +36,8 @@ export interface LLMKeyRecord {
 export type LLMProviderStorage = BaseStorage<LLMKeyRecord> & {
   setProvider: (providerId: string, config: ProviderConfig) => Promise<void>;
   getProvider: (providerId: string) => Promise<ProviderConfig | undefined>;
+  /** Replaces a saved provider's model list with the service's own, keeping the user's edits. Does nothing if it was removed. */
+  setModelNames: (providerId: string, live: string[]) => Promise<void>;
   removeProvider: (providerId: string) => Promise<void>;
   hasProvider: (providerId: string) => Promise<boolean>;
   getAllProviders: () => Promise<Record<string, ProviderConfig>>;
@@ -127,7 +134,7 @@ export function getDefaultDisplayNameFromProviderId(providerId: string): string 
     case ProviderTypeEnum.Cerebras:
       return 'Cerebras';
     case ProviderTypeEnum.Llama:
-      return 'Llama';
+      return 'Meta';
     case ProviderTypeEnum.Bedrock:
       return 'AWS Bedrock';
     case ProviderTypeEnum.VertexAI:
@@ -159,10 +166,8 @@ export function getDefaultProviderConfig(providerId: string): ProviderConfig {
           providerId === ProviderTypeEnum.OpenRouter
             ? 'https://openrouter.ai/api/v1'
             : providerId === ProviderTypeEnum.Llama
-              ? 'https://api.llama.com/v1'
-              : providerId === ProviderTypeEnum.VertexAI
-                ? 'https://us-central1-aiplatform.googleapis.com/v1/projects/YOUR_PROJECT_ID/locations/us-central1'
-                : undefined,
+              ? META_URL
+              : undefined,
         modelNames: [...(llmProviderModelNames[providerId] || [])],
         createdAt: Date.now(),
         ...(providerId === ProviderTypeEnum.Bedrock ? { region: 'us-east-1' } : {}),
@@ -224,6 +229,13 @@ function ensureBackwardCompatibility(providerId: string, config: ProviderConfig)
     updatedConfig.type = getProviderTypeByProviderId(providerId);
   }
 
+  // Meta closed its Llama API and moved to another address; a service saved before that can only fail at the old one.
+  if (updatedConfig.type === ProviderTypeEnum.Llama && /^https:\/\/api\.llama\.com/i.test(updatedConfig.baseUrl ?? '')) {
+    updatedConfig.baseUrl = META_URL;
+    updatedConfig.modelNames = [...llmProviderModelNames[ProviderTypeEnum.Llama]];
+    if (updatedConfig.name === 'Llama') updatedConfig.name = 'Meta';
+  }
+
   // Handle Azure specifics
   if (updatedConfig.type === ProviderTypeEnum.AzureOpenAI) {
     // Ensure Azure fields exist, provide defaults if missing
@@ -272,19 +284,18 @@ export const llmProviderStore: LLMProviderStorage = {
     }
 
     const providerType = config.type || getProviderTypeByProviderId(providerId);
-    const providerLabel = getDefaultDisplayNameFromProviderId(providerId);
+    const providerLabel = config.name || getDefaultDisplayNameFromProviderId(providerId);
     const baseUrlRequiredProviders = new Set<ProviderTypeEnum>([
       ProviderTypeEnum.CustomOpenAI,
       ProviderTypeEnum.Ollama,
       ProviderTypeEnum.AzureOpenAI,
       ProviderTypeEnum.OpenRouter,
       ProviderTypeEnum.Llama,
-      ProviderTypeEnum.VertexAI,
     ]);
 
     let normalizedBaseUrl = config.baseUrl;
     if (baseUrlRequiredProviders.has(providerType)) {
-      normalizedBaseUrl = normalizeAndValidateBaseUrl(config.baseUrl || '', providerLabel);
+      normalizedBaseUrl = normalizeAndValidateBaseUrl(cleanBaseUrl(providerType, config.baseUrl), providerLabel);
     }
 
     if (providerType === ProviderTypeEnum.AzureOpenAI) {
@@ -335,6 +346,8 @@ export const llmProviderStore: LLMProviderStorage = {
           }
         : {
             modelNames: config.modelNames || [],
+            ...(config.addedModels?.length ? { addedModels: config.addedModels } : {}),
+            ...(config.hiddenModels?.length ? { hiddenModels: config.hiddenModels } : {}),
           }),
       ...(providerType === ProviderTypeEnum.Bedrock
         ? {
@@ -347,12 +360,13 @@ export const llmProviderStore: LLMProviderStorage = {
 
     // Never log the config: it holds the API key.
 
-    const current = (await storage.get()) || { providers: {} };
-    await storage.set({
-      providers: {
-        ...current.providers,
-        [providerId]: completeConfig,
-      },
+    await storage.set(current => ({ providers: { ...current.providers, [providerId]: completeConfig } }));
+  },
+  async setModelNames(providerId: string, live: string[]) {
+    await storage.set(current => {
+      const config = current.providers[providerId];
+      if (!config) return current;
+      return { providers: { ...current.providers, [providerId]: { ...config, modelNames: withModelEdits(live, config) } } };
     });
   },
   async getProvider(providerId: string) {
@@ -361,10 +375,11 @@ export const llmProviderStore: LLMProviderStorage = {
     return config ? ensureBackwardCompatibility(providerId, config) : undefined;
   },
   async removeProvider(providerId: string) {
-    const current = (await storage.get()) || { providers: {} };
-    const newProviders = { ...current.providers };
-    delete newProviders[providerId];
-    await storage.set({ providers: newProviders });
+    await storage.set(current => {
+      const providers = { ...current.providers };
+      delete providers[providerId];
+      return { providers };
+    });
   },
   async hasProvider(providerId: string) {
     const data = (await storage.get()) || { providers: {} };

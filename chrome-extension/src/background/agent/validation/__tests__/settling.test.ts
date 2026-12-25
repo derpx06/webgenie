@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { waitForActionSettled } from '../settling';
+import type { SinceRead } from '../settling';
 
 describe('waitForActionSettled', () => {
   it('polls until a delayed SPA postcondition becomes visible', async () => {
@@ -48,5 +49,38 @@ describe('waitForActionSettled', () => {
     expect(result.settled).toBe(false);
     expect(result.state.state).toBe('unchanged');
     expect(result.polls).toBe(0);
+  });
+
+  describe('with a watcher that says what became of the page since its last read', () => {
+    const run = async (seen: SinceRead[], settledAt: string, timeoutMs = 300) => {
+      let reads = 0;
+      const result = await waitForActionSettled(async () => ({ state: `read ${++reads}` }), state => state.state === settledAt, {
+        timeoutMs,
+        pollIntervalMs: 5,
+        isSame: () => true,
+        sinceRead: async () => (seen.length > 1 ? seen.shift()! : seen[0]),
+      });
+      return { reads, result };
+    };
+
+    it('does not read an unchanged page again', async () => {
+      expect((await run(['same'], 'read 1')).reads).toBe(1);
+    });
+
+    it('gives a script that waits before asking (a filter, a search box) the time to ask', async () => {
+      const seen: SinceRead[] = [...Array(12).fill('same'), 'pending', 'changed', 'same'];
+      expect((await run(seen, 'read 1', 2000)).reads).toBe(2);
+    });
+
+    it('waits for the request the action started, then reads what it brought', async () => {
+      expect((await run(['pending', 'pending', 'changed'], 'read 1')).reads).toBe(2);
+      expect((await run(['pending', 'same'], 'read 1')).reads).toBe(1);
+    });
+
+    it('reads once more before saying that nothing happened', async () => {
+      const { reads, result } = await run(['same'], 'never', 60);
+      expect(reads).toBe(2);
+      expect(result.settled).toBe(false);
+    });
   });
 });

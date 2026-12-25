@@ -26,7 +26,7 @@ import type {
   TaskBrief,
   ValidatedProgressRecord,
 } from './contracts/types';
-import type { UncommittedField } from './validation/service';
+import { isHandoffQuestion, type UncommittedField } from './validation/service';
 import type { TaskCheckpointStore } from './contracts/checkpoint';
 import type { TraceStore } from './contracts/trace';
 
@@ -138,8 +138,17 @@ export class AgentContext {
   activeObservation?: BrowserObservation;
   /** The last question to the user, so their answer can be read as a decision; `commitKey` marks a system confirmation. */
   pendingQuestion: { type: string; question: string; details?: string; commitKey?: string } | null;
-  /** The agent's own last question the user answered yes to ("Should I send it?"): that yes covers the action it named. */
-  approvedQuestion: string | null = null;
+  /**
+   * The agent's own last question the user answered yes to ("Should I send it?"): that yes covers the action it named.
+   * A hand-off (a CAPTCHA, a sign-in) names none, so its "Proceed" is never kept (nor copied into `yesPending`).
+   */
+  get approvedQuestion(): string | null {
+    return this.approved;
+  }
+  set approvedQuestion(question: string | null) {
+    this.approved = question && isHandoffQuestion(question) ? null : question;
+  }
+  private approved: string | null = null;
   /** The confirmation the user answered with an instruction instead of a yes or no: it must be asked again before done. */
   reconfirm: { question: string; answer: string; rewrites: number } | null = null;
   /** The agent's own question the user just said yes to, until the action it asked about is done (checked once at done). */
@@ -162,12 +171,18 @@ export class AgentContext {
   secrets = new Map<string, { value: string; host: string }>();
   /** Scroll actions in a row; a long run gets a note pointing back to the element list. */
   scrollRun = 0;
+  /** The user has been told that a backup model took over; said once a task, not once a role. */
+  toldOfBackup = false;
   /** Page scrolls in a row that revealed no new element; from six on, page scrolls are refused until another action. */
   emptyScrolls = 0;
   /** Text typed into each field this task (frame key and backend node id), to catch replacing a value the user gave. */
   typedValues = new Map<string, string>();
+  /** Fields whose value was sent with Enter: the next value typed there is a new entry, not a slip over the old one. */
+  sentFields = new Set<string>();
   /** Overwrites of a field this task filled that were refused once (field key and new text); a repeat goes through. */
   overwriteChecked = new Set<string>();
+  /** Responses in a row that typed one field each; stays at 2 or more once the model has been told. */
+  singleFills = 0;
   /** Text typed into a suggestion field that the site has not taken yet (no suggestion chosen, no parameter gained). */
   uncommittedField: UncommittedField | null = null;
   /** Refusals by action (name and arguments, memory aside): a model that repeats a refused action gets told plainly. */
@@ -192,12 +207,22 @@ export class AgentContext {
   recentActions: string[] = [];
   /** The last click, selection or typing that was executed, by action and the control's name: what a finish can be checked against. */
   lastAct: { name: string; label: string } | null = null;
+  /** Presses on an "Add to cart" button in this task: more than one may have put the item in the cart twice. */
+  cartPresses = 0;
+  /** The page (address without its query) of the last "Add to cart" press, null once a second press there was refused. */
+  cartPressedOn: string | null = null;
+  /** How many times in a row the page was read by script (eval_js), with nothing done on it in between. */
+  scriptReads = 0;
   /** Executed actions in a row that changed nothing on the page. */
   stagnantActions = 0;
   /** The action that just failed and why, so an identical retry looks at the current page first. */
   lastFailedAction: { key: string; reason: string } | null = null;
+  /** Actions that failed this task, by action and target, with how often they failed the same way; a third is refused. */
+  failedActions = new Map<string, { times: number; reason: string }>();
   /** Addresses opened with go_to_url this task and how often; a fourth open of one is refused. */
   openedAddresses = new Map<string, number>();
+  /** "address<from" of every address opened by hand: back to a list from another item is no loop. */
+  openedFrom = new Set<string>();
   /** Entries of a list in the task that every value typed since the last other action comes from, and those values. */
   entryCandidates: { entries: Array<{ index: number; text: string }>; values: string[]; url: string } | null = null;
   /** List entries already typed in full on a page (entry text → that page's address); each entry is usually typed once. */
@@ -213,7 +238,9 @@ export class AgentContext {
   /** The task's constraints as the latest plan listed them. */
   requirements: PlannerRequirement[] = [];
   /** The task brief from the first plan, written once per task. */
-  brief: TaskBrief | null = null;
+  brief: (TaskBrief & { seeded?: boolean }) | null = null;
+  /** How many messages the user had sent since the task began when the requirement list was last written. */
+  requirementsSaid = 0;
   /** The latest plan's next steps. */
   planOutline: string[] = [];
   /** Completions refused this task because a requirement was still pending; capped at two. */
@@ -222,10 +249,35 @@ export class AgentContext {
   requirementReopens: Set<string> = new Set();
   /** A go_back off a page showing applied requirements was refused once; the same go_back again goes through. */
   leavingAppliedChecked = false;
-  /** A completion reporting absence was sent back once to read the page first; once per task. */
-  absenceChecked = false;
+  /** An address typed in place of the control the plan named was refused once. */
+  plannedClickRefused = false;
+  /** How many filters, sorts or boxes this task has set: whether anything was filtered is what was done, not what is claimed. */
+  filtersSet = 0;
+  /** Typed addresses whose list was opened with its filters instead: once each, so typing it again drops them on purpose. */
+  listsRestored = new Set<string>();
+  /** Unused controls seen for a requirement still pending, by page (address without query) and requirement: the filter may be scrolled away by the end. */
+  seenControls: Map<string, Map<string, string>> = new Map();
+  /** The last sort chosen: its page, its label, what the sort button read before, and whether the button has read the label since. */
+  sortChosen: { page: string; label: string; before: string; shown: boolean } | null = null;
+  /** How often opening a result past an unused filter or sort was refused: once, and once more when the plan names that control. */
+  unusedControlsRefused = 0;
+  /** A search held back because the form stood on the opposite of what the task says ("Return" for one way). */
+  oppositeChosenRefused = false;
   /** An answer reporting that the site blocked the agent was checked against the current page; once per task. */
   blockedAnswerChecked = false;
+  /** What each dropdown was set to in this task, by page and dropdown. */
+  dropdownChoices: Map<string, string> = new Map();
+  /** Texts that appeared after an action of this task, and whether the last action brought one not among them. */
+  textSeen: Set<string> = new Set();
+  broughtNew = false;
+  /** The page as it was read right after a click that seemed to do nothing: a later read that differs corrects that. */
+  quietClick: string | null = null;
+  /** The site refused the browser and the task was sent to another one: said to the check on addresses the model types. */
+  sentElsewhere = false;
+  /** How many more times done and claims are refused until the page is looked at: set when a give-up became a step. */
+  lookFirst = 0;
+  /** What stood on screen at each page read of this task, in lower case: the places the person watching has seen. */
+  shownText = '';
   /**
    * One model call that fills what `extract` could not parse off the page, installed by the navigator: it takes the
    * caller's JSON Schema and the page text and returns whatever the model could read.
@@ -233,6 +285,8 @@ export class AgentContext {
   extractWithModel?: (schema: Record<string, unknown>, text: string) => Promise<unknown>;
   /** The last page read (read_page, find_in_page or extract) and the address it was read on. */
   pageRead: { url: string; text: string } | null = null;
+  /** The last reply fetch_json read from the site, as the model was shown it: a finding or a claim may quote it. */
+  jsonRead: { url: string; text: string } | null = null;
   /** The page read shown to the models this step; element indexes in their actions refer to it. */
   promptState?: BrowserState;
   /** The element indexes that read showed the models (a long page's list is cut to a window around the viewport). */
@@ -309,6 +363,7 @@ export class AgentContext {
     this.pendingQuestion = null;
     this.approvedQuestion = null;
     this.typedValues.clear();
+    this.sentFields.clear();
     this.lastDragKey = null;
     this.echoRejections = 0;
     this.currentContract = null;

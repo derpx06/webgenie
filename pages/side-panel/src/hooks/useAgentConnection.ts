@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import { Actors, type Message } from '@extension/storage';
 import { EventType, ExecutionState, type AgentEvent, type TaskProgress } from '../types/event';
 import { t } from '@extension/i18n';
-import { useAgentEventHandler } from './useAgentEventHandler';
+import { useAgentEventHandler, type AwayTask } from './useAgentEventHandler';
 import type { SwarmPart } from '../components/SwarmParts';
 import type { ResearchPlan } from '../components/ResearchPlanCard';
 
@@ -25,11 +25,13 @@ export interface ResumableTask {
 
 interface UseAgentConnectionProps {
     appendMessage: (message: Message) => void;
-    setIsFollowUpMode: (mode: boolean) => void;
+    saveMessage: (message: Message, sessionId: string) => void;
+    setAwayTask: (task: AwayTask | null) => void;
+    /** This chat's task runs in another window (true), or it has ended there or is shown here again (false). */
+    setRunsElsewhere: (elsewhere: boolean, over?: boolean) => void;
     setInputEnabled: (enabled: boolean) => void;
     setShowStopButton: (show: boolean) => void;
     setIsReplaying: (replaying: boolean) => void;
-    setIsHistoricalSession: (historical: boolean) => void;
     setIsProcessingSpeech: (processing: boolean) => void;
     setIsWaitingForHuman: (waiting: boolean) => void;
     /** Why the task is paused (shown as a notice), or null when it is not paused. */
@@ -37,12 +39,14 @@ interface UseAgentConnectionProps {
     setResumableTask: (task: ResumableTask | null) => void;
     setLastScreenshot: (screenshot: string | null) => void;
     setTaskProgress: (progress: TaskProgress | ((prev: TaskProgress) => TaskProgress)) => void;
-    setInputTextRef: React.MutableRefObject<((text: string) => void) | null>;
+    setInputTextRef: React.MutableRefObject<((text: string, append?: boolean) => void) | null>;
     /** The parts of a split task and what each is doing. */
     setSwarmParts: (update: SwarmPart[] | ((parts: SwarmPart[]) => SwarmPart[])) => void;
     /** A research plan to review before it runs. */
     setResearchPlan: (plan: ResearchPlan | null) => void;
     sessionIdRef: React.MutableRefObject<string | null>;
+    stoppingRef: React.MutableRefObject<boolean>;
+    adoptSession: (taskId: string) => boolean;
     /** A task is running or waiting for the user: a dropped port is retried instead of resetting the UI. */
     isTaskActive: boolean;
 }
@@ -52,6 +56,8 @@ type RuntimeMessage = {
     error?: string;
     text?: string;
     taskId?: string;
+    /** The chat a split or research run belongs to. */
+    runId?: string;
 };
 
 // Waits between reconnect attempts after the port drops mid-task; the panel gives up after the last one.
@@ -75,11 +81,12 @@ const COMMAND_REPLIES = new Set<string>(['success', 'error', EventType.EXECUTION
  */
 export const useAgentConnection = ({
     appendMessage,
-    setIsFollowUpMode,
+    saveMessage,
+    setAwayTask,
+    setRunsElsewhere,
     setInputEnabled,
     setShowStopButton,
     setIsReplaying,
-    setIsHistoricalSession,
     setIsProcessingSpeech,
     setIsWaitingForHuman,
     setPausedReason,
@@ -90,6 +97,8 @@ export const useAgentConnection = ({
     setResearchPlan,
     setInputTextRef,
     sessionIdRef,
+    stoppingRef,
+    adoptSession,
     isTaskActive,
 }: UseAgentConnectionProps) => {
     const portRef = useRef<chrome.runtime.Port | null>(null);
@@ -106,17 +115,19 @@ export const useAgentConnection = ({
 
     const { handleTaskState } = useAgentEventHandler({
         appendMessage,
-        setIsFollowUpMode,
+        saveMessage,
+        setAwayTask,
         setInputEnabled,
         setShowStopButton,
         setIsReplaying,
-        setIsHistoricalSession,
         setIsWaitingForHuman,
         setPausedReason,
         setLastScreenshot,
         setTaskProgress,
         isReplayingRef,
         sessionIdRef,
+        stoppingRef,
+        adoptSession,
     });
 
     const resetToIdle = useCallback(() => {
@@ -157,7 +168,7 @@ export const useAgentConnection = ({
                 return;
             }
             if (isTaskActiveRef.current) {
-                appendMessage({ actor: Actors.SYSTEM, content: t('errors_conn_lost'), timestamp: Date.now() });
+                appendMessage({ actor: Actors.SYSTEM, content: t('errors_conn_lost'), timestamp: Date.now(), isFailed: true });
             }
             reconnectAttemptRef.current = 0;
             resetToIdle();
@@ -172,10 +183,28 @@ export const useAgentConnection = ({
                 const runtimeMessage = (message ?? {}) as RuntimeMessage;
                 const awaitedTaskCommand = pendingTaskCommandRef.current;
                 if (COMMAND_REPLIES.has(runtimeMessage.type ?? '')) pendingTaskCommandRef.current = false;
+                // A run of another chat (New chat was pressed, or history opened, while it was being planned or stopped).
+                if (runtimeMessage.runId && runtimeMessage.runId !== sessionIdRef.current) {
+                    // Kept for when that chat is opened again.
+                    const { note } = message as { note?: string };
+                    if (runtimeMessage.type === 'research_plan') setResearchPlan(message as ResearchPlan);
+                    if (runtimeMessage.type === 'swarm_note' && note) saveMessage({ actor: Actors.SYSTEM, content: note, timestamp: Date.now() }, runtimeMessage.runId);
+                    return;
+                }
 
-                if (runtimeMessage.type === EventType.EXECUTION) handleTaskState(message as AgentEvent);
-                else if (runtimeMessage.type === 'error') {
-                    appendMessage({ actor: Actors.SYSTEM, content: runtimeMessage.error || t('errors_unknown'), timestamp: Date.now() });
+                if (runtimeMessage.type === EventType.EXECUTION) {
+                    const event = message as AgentEvent;
+                    if (event.data?.taskId?.split(':')[0] === sessionIdRef.current) setRunsElsewhere(false);
+                    handleTaskState(event);
+                    // A part's question arrives as an ordinary event carrying the part's own id; its row shows who asks.
+                    const [chat, partId] = (event.data?.taskId ?? '').split(':');
+                    if (partId && chat === sessionIdRef.current && event.state === ExecutionState.ACT_ASK_HUMAN) {
+                        setSwarmParts(parts => parts.map(part => (part.id === partId ? { ...part, status: 'asking' } : part)));
+                    }
+                } else if (runtimeMessage.type === 'error') {
+                    // The answer to a task command that could not start or go on (no key, no model) is a failure, drawn as one.
+                    const isFailed = awaitedTaskCommand && isTaskActiveRef.current ? true : undefined;
+                    appendMessage({ actor: Actors.SYSTEM, content: runtimeMessage.error || t('errors_unknown'), timestamp: Date.now(), isFailed });
                     if (awaitedTaskCommand || !isTaskActiveRef.current) resetToIdle();
                 } else if (runtimeMessage.type === 'task_resumable') {
                     const saved = message as Partial<ResumableTask>;
@@ -193,14 +222,22 @@ export const useAgentConnection = ({
                 } else if (runtimeMessage.type === 'reattach_none') {
                     // Nothing to resume or run for this session: stop showing it as running or waiting.
                     if (runtimeMessage.taskId === sessionIdRef.current && isTaskActiveRef.current) resetToIdle();
+                } else if (runtimeMessage.type === 'task_elsewhere') {
+                    if (runtimeMessage.taskId !== sessionIdRef.current) return;
+                    const { over } = message as { over?: boolean };
+                    setRunsElsewhere(!over, over);
                 } else if (runtimeMessage.type === 'swarm_plan') {
                     const plan = message as { parts?: { id: string; label: string; goal: string }[] };
                     setSwarmParts((plan.parts ?? []).map(part => ({ ...part, status: 'waiting', detail: '' })));
                 } else if (runtimeMessage.type === 'swarm_event') {
                     const update = message as { partId?: string; event?: AgentEvent };
                     if (update.partId && update.event) {
-                        const status = partStatus(update.event.state);
-                        const detail = String(update.event.data?.details ?? '').slice(0, 160);
+                        const { actor, state } = update.event;
+                        const status = partStatus(state);
+                        // Only a plan or an action says something to a person; the rest are markers ("Sight updated", an id).
+                        const says = state.startsWith('act.') || (actor === Actors.PLANNER && state === ExecutionState.STEP_OK);
+                        const detail = says ? String(update.event.data?.details ?? '').slice(0, 160) : '';
+                        if (state === ExecutionState.STEP_START && !stoppingRef.current) setShowStopButton(true);
                         setSwarmParts(parts => parts.map(part => (part.id === update.partId ? { ...part, status: status ?? part.status, detail: detail || part.detail } : part)));
                     }
                 } else if (runtimeMessage.type === 'research_plan') {
@@ -214,7 +251,7 @@ export const useAgentConnection = ({
                     const note = (message as { note?: string }).note;
                     if (note) appendMessage({ actor: Actors.SYSTEM, content: note, timestamp: Date.now() });
                 } else if (runtimeMessage.type === 'speech_to_text_result') {
-                    if (runtimeMessage.text && setInputTextRef.current) setInputTextRef.current(runtimeMessage.text);
+                    if (runtimeMessage.text && setInputTextRef.current) setInputTextRef.current(runtimeMessage.text, true);
                     setIsProcessingSpeech(false);
                 } else if (runtimeMessage.type === 'speech_to_text_error') {
                     appendMessage({ actor: Actors.SYSTEM, content: runtimeMessage.error || t('chat_stt_recognitionFailed'), timestamp: Date.now() });
@@ -226,6 +263,8 @@ export const useAgentConnection = ({
             port.onDisconnect.addListener(() => {
                 portRef.current = null;
                 stopConnection();
+                // A transcript asked for on this port will never arrive.
+                setIsProcessingSpeech(false);
                 retryOrReset();
             });
 
@@ -245,19 +284,19 @@ export const useAgentConnection = ({
             if (reattach) retryOrReset();
             else appendMessage({ actor: Actors.SYSTEM, content: t('errors_conn_serviceWorker'), timestamp: Date.now() });
         }
-    }, [handleTaskState, appendMessage, stopConnection, resetToIdle, setResumableTask, setIsProcessingSpeech, setInputTextRef, sessionIdRef, setSwarmParts, setResearchPlan]);
+    }, [handleTaskState, appendMessage, stopConnection, resetToIdle, setResumableTask, setIsProcessingSpeech, setInputTextRef, sessionIdRef, setSwarmParts, setResearchPlan, setShowStopButton, stoppingRef, saveMessage, setRunsElsewhere]);
 
     const sendMessage = useCallback((message: Record<string, unknown>) => {
-        if (portRef.current?.name !== 'side-panel-connection') throw new Error('No valid connection available');
+        if (portRef.current?.name !== 'side-panel-connection') throw new Error(t('errors_conn_serviceWorker'));
         portRef.current.postMessage(message);
         if (TASK_COMMANDS.has(String(message.type))) pendingTaskCommandRef.current = true;
     }, []);
 
-    /** Asks the background whether `taskId` has a task to show: it answers with events, `task_resumable` or `reattach_none`. */
-    const requestReattach = useCallback((taskId: string) => {
+    /** Asks the background whether `taskId` has a task to show (`take`: even when another window's panel shows it): it answers with events, `task_resumable` or `reattach_none`. */
+    const requestReattach = useCallback((taskId: string, take = false) => {
         setupConnection();
         try {
-            sendMessage({ type: 'reattach', taskId });
+            sendMessage({ type: 'reattach', taskId, take });
         } catch (err) {
             // No port: setupConnection has already reported the failure.
         }

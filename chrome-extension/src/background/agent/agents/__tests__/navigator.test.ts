@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('webextension-polyfill', () => ({}));
 
-import { offersToRetry, redactArgs } from '../navigator';
+import { fullAddress, offersToRetry, redactArgs } from '../navigator';
+import { DOMElementNode } from '../../../browser/dom/views';
 
 describe('redactArgs', () => {
   it('replaces typed text with its length and drops engine stamps', () => {
@@ -51,5 +52,23 @@ describe('what reaches the console and the trace store', () => {
       { index: 5, select: 'Germany' },
     ]);
     expect(redacted.observationId).toBeUndefined();
+  });
+});
+
+describe('an address copied from its shortened form', () => {
+  const page = (...hrefs: string[]) => ({
+    url: 'https://news.test/list?page=1',
+    selectorMap: new Map(hrefs.map((href, i) => [i, new DOMElementNode({ tagName: 'a', xpath: null, attributes: { href }, children: [], isVisible: true, highlightIndex: i })])),
+  });
+  it('becomes the one link on the page it stands for', () => {
+    const state = page('/press/first-release-of-the-year-2020', '/press/second-release', 'https://news.test/find?q=a&sort=old');
+    expect(fullAddress('https://news.test/press/first-rele...', state)).toBe('https://news.test/press/first-release-of-the-year-2020');
+    expect(fullAddress('https://news.test/fi...&sort=old', state)).toBe('https://news.test/find?q=a&sort=old');
+  });
+  it('is left alone when it is whole, or when two links fit', () => {
+    const state = page('/press/a-long-story', '/press/a-long-walk');
+    expect(fullAddress('https://news.test/press/a-long-story', state)).toBeNull();
+    expect(fullAddress('https://news.test/press/a-long...', state)).toBeNull();
+    expect(fullAddress('', state)).toBeNull();
   });
 });

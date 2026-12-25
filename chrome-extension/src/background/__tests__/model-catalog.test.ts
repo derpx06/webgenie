@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { chatModels, fetchProviderModels, mergeModelLists, ProviderTypeEnum } from '@extension/storage';
+import { chatModels, fetchProviderModels, mergeModelLists, providerOfKey, ProviderTypeEnum, standInModel } from '@extension/storage';
 import { isModelNotFoundError } from '../agent/agents/errors';
 import { shouldUseFallback } from '../agent/agents/base';
 
@@ -65,5 +65,23 @@ describe('a retired model', () => {
     expect(isModelNotFoundError(gone)).toBe(true);
     expect(shouldUseFallback(gone)).toBe(true);
     expect(isModelNotFoundError(new Error('Page not found 404'))).toBe(false);
+  });
+});
+
+describe('the model that stands in for a busy one', () => {
+  const main = (modelName: string) => ({ provider: 'p', modelName, reasoningEffort: 'low' as const });
+  it('is the next one down that the service offers, with the same settings', () => {
+    expect(standInModel(main('gemini-3.8-flash'), { modelNames: ['gemini-3.8-flash', 'gemini-3.5-flash'] })).toEqual(main('gemini-3.5-flash'));
+    expect(standInModel(main('gemini-3.8-flash'), { modelNames: ['gemini-3.8-flash', 'gemini-3.5-flash-lite'] })?.modelName).toBe('gemini-3.5-flash-lite');
+  });
+  it('is never a model the service does not list, nor a guess for one we do not know', () => {
+    expect(standInModel(main('gemini-3.8-flash'), { modelNames: ['gemini-3.8-flash'] })).toBeNull();
+    expect(chatModels(['lyria-4', 'gemini-omni-1.2-flash', 'gemini-robotics-er-2-preview', 'deep-research-preview-04-2026', 'gemini-helium'])).toEqual(['gemini-helium']);
+    expect(['sk-ant-1', 'sk-or-v1-1', 'sk-proj-1', ' gsk_1', 'sk-1'].map(providerOfKey)).toEqual(['anthropic', 'openrouter', 'openai', 'groq', null]);
+    // A closed model moves to the one its service names, though the list saved with it is as old as it is.
+    expect(standInModel({ provider: 'groq', modelName: 'llama-3.3-70b-versatile' }, { modelNames: ['llama-3.3-70b-versatile'] })?.modelName).toBe('openai/gpt-oss-120b');
+    // An Azure name is the user's own deployment, never swapped for another.
+    expect(standInModel({ provider: 'azure_openai', modelName: 'gpt-4o' }, {})).toBeNull();
+    expect(standInModel(main('my-own-model'), { modelNames: ['my-own-model', 'gemini-3.5-flash'] })).toBeNull();
   });
 });

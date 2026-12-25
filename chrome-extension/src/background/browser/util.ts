@@ -64,7 +64,8 @@ export function isUrlAllowed(url: string, allowList: string[], denyList: string[
     }
 
     // 4. Extract domain for domain-based checks
-    let domain = parsedUrl.hostname.toLowerCase();
+    // "evil.com." is the same host as "evil.com".
+    let domain = parsedUrl.hostname.toLowerCase().replace(/\.+$/, '');
 
     // Remove port number if present
     const portIndex = domain.indexOf(':');
@@ -135,4 +136,21 @@ export function explainAttachFailure(raw: string): string {
     return `Another tool is controlling this tab, either DevTools or another extension. Close it, or use a different tab. (${raw})`;
   }
   return `Cannot control this tab: ${raw}`;
+}
+
+/**
+ * The one option that says the same with fewer or more words: "2" for "2 bedrooms", "Sat 16 Jan" for "Sat 16 Jan 2027". Null
+ * when several do, or when what differs is a bound or a number of its own ("4 stars" is not "4 stars and up").
+ */
+export function closeOption(options: string[], wanted: string): string | null {
+  const words = (text: string) => text.toLowerCase().split(new RegExp('[^\\p{L}\\p{N}+<>≤≥.,/-]+', 'u')).filter(Boolean);
+  const asked = words(wanted);
+  const near = [...new Set(options)].filter(option => {
+    const own = words(option);
+    const [short, long] = own.length <= asked.length ? [own, asked] : [asked, own];
+    const rest = long.slice(short.length);
+    return short.length > 0 && rest.length > 0 && short.every((word, i) => word === long[i])
+      && !rest.some(word => /^(?:and|or|to|up|more|less|over|under|above|below|plus|min|max|not|except|without)$/.test(word) || (/[\d+<>≤≥-]/.test(word) && !/^(?:19|20)\d\d$/.test(word)));
+  });
+  return near.length === 1 ? near[0] : null;
 }

@@ -14,6 +14,7 @@ import {
   ProgressLedger,
   TaskCheckpointStore,
   GoalRepeats,
+  Novelty,
   getReplanDecision,
   normalizeNextStepContract,
   normalizePlannerOutputContract,
@@ -193,6 +194,11 @@ describe('P1 replanning and progress', () => {
     expect(decide({ stepsSinceLastPlan: 3, stepsPassedSinceLastPlan: true, stalled: true })).toMatchObject({ trigger: 'progress_stall' });
   });
 
+  it('checks a backed claim early, but not on every step that backs one', () => {
+    expect(decide({ stepsSinceLastPlan: 2, stepsPassedSinceLastPlan: true, claimBacked: true })).toMatchObject({ trigger: 'claim_backed' });
+    expect(decide({ stepsSinceLastPlan: 1, stepsPassedSinceLastPlan: true, claimBacked: true }).shouldReplan).toBe(false);
+  });
+
   it('counts a goal planned again, reworded, until the task makes progress', () => {
     const goals = new GoalRepeats();
     expect(goals.plan('Find the delivery date on the current page')).toBe(1);
@@ -311,7 +317,8 @@ describe('P1 context budget and routing', () => {
     );
     const finalMessage = String(packet[packet.length - 1].content);
 
-    expect(packet[0].content).toMatch(/^system\n\n\[TODAY\]/);
+    expect(packet[0].content).toBe('system');
+    expect(packet[1].content).toMatch(/^\[TODAY\]/);
     expect(finalMessage).toContain('[CURRENT PLAN]');
     expect(finalMessage).toContain('[VALIDATED PROGRESS]');
     expect(finalMessage).toContain('URL changed');
@@ -324,5 +331,46 @@ describe('P1 context budget and routing', () => {
     expect(urlRoute?.contract.mode).toBe('single_browser_action');
     expect(urlRoute?.actions).toEqual([{ go_to_url: { url: 'https://example.com/docs' } }]);
     expect(ExecutionRouter.routeTask('search google for browser automation reliability')).toBeNull();
+  });
+});
+
+describe('Novelty', () => {
+  const list = { url: 'https://shop.test/search?q=vet', elements: ['a||Home', 'a||Vet Net', 'input||Search'] };
+  const blank = { url: 'https://app.shop.test/#/', elements: ['a||Footer'] };
+
+  it('counts steps that only go back over seen pages, whatever their query, and names them', () => {
+    const novelty = new Novelty();
+    const steps = [list, blank, list, blank, { ...list, url: 'https://shop.test/search?q=vets&trace=2' }, blank];
+    expect(steps.map((page, i) => novelty.step(page, [{ switch_tab: { tab_id: i % 2 } }], true))).toEqual([0, 0, 1, 2, 3, 4]);
+    expect(novelty.places()).toEqual(['shop.test/search (x2)', 'app.shop.test (x2)']);
+    novelty.progress();
+    expect(novelty.step(list, [{ go_back: {} }], true)).toBe(1);
+  });
+
+  it('notices the same searches being built again, whatever the order of their filters', () => {
+    const novelty = new Novelty();
+    const visit = (query: string, n: number) => {
+      // Every visit shows other results, so the quiet count alone never sees this loop.
+      novelty.step({ url: `https://shop.test/wine?${query}`, elements: Array.from({ length: 9 }, (_, i) => `a||Wine ${n}-${i}`) }, [], true);
+      return novelty.goingInCircles();
+    };
+    expect(['color=Red', 'color=Red&year=2020', 'color=Red', 'year=2020&color=Red', 'q=2020+red', 'q=2020%20red', 'color=Red'].map(visit)).toEqual([false, false, false, false, false, false, true]);
+    expect(novelty.returns()[0]).toBe('shop.test/wine color=Red (x2)');
+    novelty.progress();
+    expect(visit('q=2020 red', 9)).toBe(false);
+  });
+
+  it('leaves work on one page alone: fields filled in turn, a list growing by one, a new read', () => {
+    const novelty = new Novelty();
+    novelty.step(list, [], true);
+    for (const text of ['Ada', 'Lovelace', 'London']) expect(novelty.step(list, [{ input_text: { index: 2, text } }], true)).toBe(0);
+    for (let i = 1; i < 8; i++) {
+      const elements = [...list.elements, ...Array.from({ length: i }, (_, n) => `a||Item ${n}`)];
+      expect(novelty.step({ ...list, elements }, [{ click_element: { index: 0, target: 'Load more' } }], true)).toBe(0);
+    }
+    expect(novelty.step(list, [{ find_in_page: { query: 'fees' } }], true)).toBe(0);
+    // The same search under another index is the same search; a click that did nothing is not progress either.
+    expect(novelty.step(list, [{ input_text: { index: 9, text: 'Ada' } }], true)).toBe(1);
+    expect(novelty.step(list, [{ click_element: { index: 1, target: 'Vet Net' } }], false)).toBe(2);
   });
 });

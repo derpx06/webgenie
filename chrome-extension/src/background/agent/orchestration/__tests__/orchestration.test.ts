@@ -5,6 +5,7 @@ vi.mock('@extension/i18n', () => ({ t: (key: string) => key }));
 
 import { MemoryStorage, stubChrome } from '../../__tests__/fakes';
 import { Blackboard } from '../blackboard';
+import { splitUserTextAndAttachments } from '../../messages/utils';
 import { briefFor } from '../brief';
 import { RunCheckpointStore, isRunResumable } from '../checkpoint';
 import {
@@ -17,7 +18,7 @@ import {
   topologicalOrder,
   validateDag,
 } from '../dag';
-import { dagFromParts, decomposePrompt, decomposeTask, MAX_PLAN_NODES } from '../decompose';
+import { dagFromParts, decomposePrompt, decomposeTask, isPlainlyOneTask, MAX_PLAN_NODES } from '../decompose';
 import { CostGovernor } from '../governor';
 import { resolveConcurrency, runSupervised } from '../pool';
 import { Supervisor } from '../supervisor';
@@ -142,6 +143,13 @@ describe('blackboard', () => {
     expect(restored.render(500)).toContain('https://blocked.test/');
   });
 
+  it('shows the check something of every part, however much the first ones wrote', async () => {
+    const board = new Blackboard('run-1', new MemoryStorage());
+    for (let i = 0; i < 50; i++) await board.append('fact', 'a', `fact ${i} ${'x'.repeat(100)}`);
+    await board.append('fact', 'b', 'the last part found 42');
+    expect(board.evidence(2_000)).toContain('the last part found 42');
+  });
+
   it('leaves a worker its own reads out of the taken list', async () => {
     const board = new Blackboard('run-1', new MemoryStorage());
     await board.claim('https://a.test/', 'a');
@@ -172,7 +180,10 @@ describe('worker brief', () => {
     const brief = briefFor({ dag, node: dag.nodes[2], blackboard: board, policy });
 
     expect(brief.task.split('\n')[0]).toBe('do c');
-    expect(brief.task).toContain('shop A charges 10');
+    // Another worker took it from a page: it comes attached, not as words of the user's.
+    const { userText, attachmentsInner } = splitUserTextAndAttachments(brief.task);
+    expect(attachmentsInner).toContain('shop A charges 10');
+    expect(userText).not.toContain('shop A charges 10');
     // b is not a dependency of c: its answer is none of c's business.
     expect(brief.task).not.toContain('shop B charges 12');
     expect(brief.task).toContain('https://b.test/prices');
@@ -486,6 +497,38 @@ describe('decomposition', () => {
 
   it('tells the split call to copy every constraint into each part', () => {
     expect(decomposePrompt('Find 2-bedroom flats under $2000 in Austin and in Denver')).toContain('word for word');
+  });
+
+  it('knows a request too plain to split, and leaves every doubtful one to the call', () => {
+    for (const task of [
+      'Put the blue mug in the basket',
+      'What is the price of the first book on books.toscrape.com?',
+      'Summarize this page.',
+      'Busca vuelos baratos a Lisboa',
+      'Öffne die Einstellungen',
+    ]) expect(isPlainlyOneTask(task), task).toBe(true);
+    for (const task of [
+      '',
+      'Price of the iPhone 17 on amazon.com and ebay.com',
+      'iPhone 17 price amazon.com ebay.com',
+      'Compare the iPhone 17 with the Pixel 10',
+      'Is the Pixel cheaper than the iPhone',
+      'Weather in Paris, Rome',
+      'Weather: Paris',
+      'Paris/Rome weather',
+      'Paris & Rome weather',
+      'Paris • Rome',
+      'Find the weather in Paris\nFind the weather in Rome',
+      'Find the weather in Paris. Find the weather in Rome',
+      'Find the capital of every country in Europe',
+      'Precio del iPhone en Amazon y en Fnac',
+      'Prix du vol pour Rome et Madrid',
+      'Preço do voo para Roma ou Madrid',
+      'Wetter in Berlin und Hamburg',
+      '比较亚马逊和京东的价格',
+      'Цена айфона на Озон и ВБ',
+      `Find the cheapest direct flight from London to Lisbon that leaves on a Friday evening in June`,
+    ]) expect(isPlainlyOneTask(task), task).toBe(false);
   });
 });
 

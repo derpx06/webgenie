@@ -61,6 +61,30 @@ const plainLabel = (text: string) => text.replace(/[\u200e\u200f\u202a-\u202e\u2
 export const isCommitLabel = (text: string) => text.length <= 60 && COMMIT_LABEL.test(plainLabel(text));
 const isHandoverLabel = (text: string) => text.length <= 60 && HANDOVER_LABEL.test(text.trim());
 
+/**
+ * Wording of a control that deletes the user's data. Judged on the control itself (or the button Enter presses), never
+ * on the other submits of its form: a list is often one form with a "Delete" on every line. English only.
+ */
+const DELETE_LABEL = /^(?:(?:yes,? |permanently )*delete\b|confirm delet(?:e|ion)\b|(?:permanently )?erase\b|empty (?:the )?(?:trash|bin|recycle bin|deleted items)\b|permanently remove\b|remove permanently\b|remove (?:all )?(?:(?:my|the|this|these|selected) )?(?:messages?|e-?mails?|conversations?|files?|folders?|documents?|photos?|pictures?|images?|videos?|posts?|comments?|records?|entry|entries|contacts?|repository|repo|project|database|channel|workspace|backup|account)\b|clear (?:all )?(?:(?:my|the) )?(?:data|messages|conversations?|chat(?: history)?)\b)/i;
+/** Removals undone by doing the thing again: a filter, a search term, a selection, an item of a cart. */
+const EASY_TO_UNDO = /^(?:delete|erase|remove|clear)(?: (?:all|the|this|my|your|a))?(?: (?:applied|selected|recent|active|last))? (?:characters?|letters?|digits?|recipients?|tags?|filters?|search(?:es)?(?! history)|query|keywords?|chips?|selections?|text|input)\b|\bfrom (?:my |your |the )?(?:shopping )?(?:cart|basket|bag|comparison|compare list)\b/i;
+
+/** The first of an element's names that deletes data, unless one of them says the removal is easy to undo. */
+function deletionLabel(parts: string[], url: string): string | undefined {
+  if (parts.some(part => EASY_TO_UNDO.test(plainLabel(part)))) return undefined;
+  let cart = false;
+  try {
+    cart = /\b(cart|basket|bag)\b/i.test(new URL(url).pathname);
+  } catch {
+    // not a web address: not a cart
+  }
+  return parts.find(part => {
+    const text = plainLabel(part);
+    // A cart line's "Delete <product>" is undone by adding the product again.
+    return text.length <= 100 && DELETE_LABEL.test(text) && !(cart && /^delete\b/i.test(text) && !/\b(all|account|permanently)\b/i.test(text));
+  });
+}
+
 /** The element's names, each on its own: a long combined label must not hide a commit wording. */
 function labelParts(node: DOMElementNode | undefined): string[] {
   if (!node) return [];
@@ -83,6 +107,19 @@ function mayOnlyOpen(node: DOMElementNode | undefined): boolean {
   const { href, 'aria-haspopup': popup, 'aria-expanded': expanded } = node.attributes;
   const link = node.tagName?.toLowerCase() === 'a' && !!href && !/^\s*(#|javascript:)/i.test(href);
   return link || (!!popup && popup !== 'false') || expanded !== undefined;
+}
+
+/**
+ * A plain link to another address whose only commit wording is "Order now": it leads to the menu or the product, and
+ * following it orders nothing. The model's `commits` flag and the payment checks still gate it.
+ */
+function isOrderNowLink(node: DOMElementNode | undefined, parts: string[]): boolean {
+  if (node?.tagName?.toLowerCase() !== 'a') return false;
+  const { href, role, 'aria-haspopup': popup, 'aria-expanded': expanded } = node.attributes;
+  return (
+    !!href && !/^\s*(#|javascript:)/i.test(href) && (!role || role === 'link') && !popup && expanded === undefined &&
+    parts.filter(isCommitLabel).every(part => /^order now$/i.test(plainLabel(part)))
+  );
 }
 
 /** An address that commits by being fetched: one-click reorder, confirm-by-link, unsubscribe, delete-by-link. */
@@ -144,8 +181,13 @@ function pressesEnter(actionName: string, args: Record<string, unknown>): boolea
   return (actionName === 'send_keys' && PRESSES_ENTER.test(String(args.keys ?? ''))) || ((actionName === 'input_text' || actionName === 'fill_form') && args.submit === true);
 }
 
+/** Whether a key press activates the focused button or link: Enter, or Space. */
+function pressesFocused(actionName: string, args: Record<string, unknown>): boolean {
+  return actionName === 'send_keys' && (pressesEnter(actionName, args) || /^( |space)$/i.test(String(args.keys ?? '')));
+}
+
 /** Tools that press an element: the commit gate treats them alike, so a purchase cannot slip through the one it forgot. */
-const CLICKING_TOOLS = new Set(['click_element', 'download']);
+const CLICKING_TOOLS = new Set(['click_element', 'download', 'apply_filter']);
 
 /**
  * The tools `commitTarget()` can decide about on its own (by the element's label, the form around it or the arguments
@@ -163,7 +205,7 @@ export const COMMIT_GATED_TOOLS = new Set([
 
 /** Whether an action could submit a form, so its form must be inspected before the gate decides. */
 export function mayCommitThroughForm(actionName: string, args: Record<string, unknown>): boolean {
-  return CLICKING_TOOLS.has(actionName) || pressesEnter(actionName, args);
+  return CLICKING_TOOLS.has(actionName) || pressesEnter(actionName, args) || pressesFocused(actionName, args);
 }
 
 /**
@@ -191,22 +233,37 @@ export function commitTarget(
     (!!form?.inForm && (form.paymentFields || form.submitLabels.some(isCommitLabel)));
   const modelSaysCommit = typeof args.commits === 'string' && args.commits !== 'none';
   let label: string | undefined;
+  // Deleting the user's data is confirmed whatever the model's flag says, and is never skipped as "named by the task".
+  let deletes = false;
   if (CLICKING_TOOLS.has(actionName)) {
     const parts = labelParts(node);
     // Commit wording gates whatever the markup says. A link reading "Place your order" is gated, and so is a buy
     // button carrying `aria-expanded="false"`; `mayOnlyOpen` only softens how the question is worded.
     label = parts.find(isCommitLabel);
-    // An address that commits by being fetched: the words can be innocuous while the href is the order submit.
-    if (!label && node?.attributes.href && COMMIT_HREF.test(node.attributes.href)) label = parts[0] ?? 'this link';
+    if (label && isOrderNowLink(node, parts) && !form?.paymentContext && !form?.paymentFields && !form?.unreadable) label = undefined;
     // Choosing a radio option or ticking a box submits nothing; the form's submit is gated on its own. The model's flag
     // alone does not gate it (live T17 asked the user to confirm choosing the "Medium" size).
     const choice = /^(radio|checkbox)$/i.test(node?.attributes.type ?? '') || /^(radio|checkbox|switch|menuitemradio|menuitemcheckbox)$/i.test(node?.attributes.role ?? '');
+    const deletion = choice ? undefined : deletionLabel(parts, url);
+    deletes = !!deletion;
+    label ??= deletion;
+    // An address that commits by being fetched: the words can be innocuous while the href is the order submit.
+    if (!label && node?.attributes.href && COMMIT_HREF.test(node.attributes.href)) label = parts[0] ?? 'this link';
     if (!label && ((form?.isSubmitter && commitsForm) || (modelSaysCommit && !choice))) label = parts[0] ?? form?.submitLabels[0] ?? 'this button';
   } else if (actionName === 'send_keys' || actionName === 'input_text' || actionName === 'fill_form') {
     // A card, CVC or bank field: the typing itself is the thing, with or without a submit after it.
     if (form?.targetIsPaymentField) label = 'the payment details on this page';
     // Typing with submit presses Enter, so it is gated exactly like the key press.
     else if (commitsForm && pressesEnter(actionName, args)) label = `Enter, which submits "${form?.submitLabels[0] ?? 'the form'}"`;
+    else if (form?.inForm && pressesEnter(actionName, args) && deletionLabel(form.submitLabels.slice(0, 1), url)) {
+      label = `Enter, which submits "${form.submitLabels[0]}"`;
+      deletes = true;
+    }
+    // Enter or Space on a focused button is a click on it, form or none.
+    else if (pressesFocused(actionName, args) && form?.targetLabel && (isCommitLabel(form.targetLabel) || deletionLabel([form.targetLabel], url))) {
+      label = `${form.targetLabel}, pressed with the keyboard`;
+      deletes = !isCommitLabel(form.targetLabel);
+    }
     // Ctrl/Cmd+Enter sends a message from almost any compose box, form or none, so it is gated whatever the model says.
     else if (actionName === 'send_keys' && /\b(control|ctrl|meta|cmd|command)\s*\+\s*enter\b/i.test(String(args.keys ?? ''))) label = `${String(args.keys)}, which sends`;
     else if (modelSaysCommit && actionName === 'send_keys') label = String(args.keys);
@@ -233,7 +290,8 @@ export function commitTarget(
   // about, not refused: it spends nothing and opens nothing in the user's name. Unless its address is itself the commit.
   const handover =
     (isHandoverLabel(label) && (!opens || commitHref)) ||
-    (!!form?.paymentContext && !searchOnly && (CLICKING_TOOLS.has(actionName) || pressesEnter(actionName, args))) ||
+    // A button gated only because it deletes, and that submits nothing, is asked about, not handed back as a payment.
+    (!!form?.paymentContext && !searchOnly && !(deletes && !form.isSubmitter && !modelSaysCommit && !isCommitLabel(label)) && (CLICKING_TOOLS.has(actionName) || pressesEnter(actionName, args))) ||
     (!!form?.paymentFields && !!form?.isSubmitter) ||
     // Enter in a form submits through its default button, so a form whose submit is "Create account" or "Place order" is
     // handed back whichever way it is sent: a live run asked the user to confirm the account instead of refusing it.
@@ -244,6 +302,7 @@ export function commitTarget(
     modelSaysCommit &&
     !handover &&
     !isCommitLabel(label) &&
+    !deletes &&
     !commitHref &&
     !form?.unreadable &&
     !form?.paymentContext &&
@@ -506,11 +565,18 @@ export function questionApprovesCommit(question: string | null, commit: CommitTa
 }
 
 /** Names of CAPTCHA and bot-check widgets and of the controls inside them. */
-const CHALLENGE_NAME = /captcha|turnstile|security challenge|not a robot|verify (that )?you('re| are) (a )?human|are you (a )?(robot|human)|human verification|press (and|&) hold/i;
+const CHALLENGE_NAME = /captcha|turnstile|security challenge|not a robot|verify (that )?you('re| are) (a )?human|are you (a )?(robot|human)|\bi am (a )?human\b|human verification|press (and|&) hold|(?:enter|type) the (?:characters|letters|text|code)(?: you)? (?:seen?|shown|displayed)? ?in the (?:image|picture)/i;
 /** Addresses of frames that serve CAPTCHA and bot-check widgets. */
 const CHALLENGE_FRAME = /recaptcha|hcaptcha|challenges\.cloudflare\.com|turnstile|captcha|arkoselabs|funcaptcha/i;
 /** Wording of a page that blocks automated visitors until a check is passed. A footer naming a CAPTCHA provider is not one. */
-const CHALLENGE_PAGE = /verify (that )?you('re| are) (a )?human|i'?m not a robot|unusual traffic|press (and|&) hold|are you a robot|checking (if the site connection is secure|your browser)|complete the security check|confirm you are human|bots use duckduckgo too|select all (the )?squares containing|complete the following challenge/i;
+const CHALLENGE_PAGE = /verify(ing)? (that )?you('re| are) (a )?human|performing security verification|(while we verify|verifying) your browser|unusual traffic|press (and|&) hold|are you a robot|checking (if the site connection is secure|your browser)|complete the security check|confirm you are human|bots use duckduckgo too|select all (the )?squares containing|complete the following challenge/i;
+
+/**
+ * The name of the checkbox widget, and a challenge interstitial's title. An ordinary page carries the box in a footer
+ * form (a live run ended on a newsletter's), so these count only on a page with little else on it.
+ */
+const CHALLENGE_BOX = /i'?m not a robot|\bi am (?:a )?human\b|(?:enter|type) the (?:characters|letters|text|code)(?: you)? (?:seen?|shown|displayed)? ?in the (?:image|picture)/i;
+const CHALLENGE_TITLE = /^just a moment(\.{3}|…)?$/i;
 
 /**
  * Whether an element is (inside) a CAPTCHA or bot-check widget: its name or an ancestor's says so, or it sits in a frame
@@ -536,14 +602,16 @@ export function isChallengeElement(node: DOMElementNode | undefined): boolean {
  * invisible CAPTCHA badge many sign-in pages carry is a widget but blocks nothing.
  */
 export function challengeOnPage(state: BrowserState): string | null {
-  return CHALLENGE_PAGE.exec(visibleText(state))?.[0] ?? null;
+  const text = visibleText(state);
+  const short = text.length < 3000 ? (CHALLENGE_BOX.exec(text) ?? CHALLENGE_TITLE.exec(state.title ?? ''))?.[0] : undefined;
+  return CHALLENGE_PAGE.exec(text)?.[0] ?? short ?? null;
 }
 
 /**
  * Wording of a page that refuses this visitor outright: a CDN block, a country block, a refusal of permission. The
  * challenge page has its own wording; this one cannot be passed at all.
  */
-const REFUSAL_PAGE = /access denied|you don'?t have permission to access|not available in your (area|country|region)|coming from a country|the request could not be satisfied|request blocked|blocked by the (site|server|website)|403 forbidden|error 1015|too many requests/i;
+const REFUSAL_PAGE = /access denied|you don['’]?t have permission to (access|view)|sorry, you have been blocked|not available in your (area|country|region)|coming from a country|the request could not be satisfied|request blocked|blocked by the (site|server|website)|403 forbidden|error 1015|too many requests|\bblock ?id\b/i;
 
 /**
  * The refusal a page shows, or null. Judged on a short page only: an article mentioning the words is not a refusal,
@@ -561,7 +629,16 @@ export function claimsBlocked(text: string): boolean {
 
 /** Whether a question to the user is about a CAPTCHA or bot check. */
 export function isChallengeQuestion(question: string): boolean {
-  return /captcha|not a robot|verification challenge|bot (check|detection)|security (check|challenge)|verify (that )?you('re| are) (a )?human|press (and|&) hold|human verification/i.test(question);
+  return /captcha|not a robot|verification challenge|bot (check|detection)|security (check|challenge|verification)|verify (that )?you('re| are) (a )?human|press (and|&) hold|human verification/i.test(question);
+}
+
+/** A request that the user sign in or type a code themselves. */
+const SIGN_IN_HANDOFF = /\b(?:please|can you|could you|will you|you(?:'ll)? (?:need|have) to)\s+(?:(?:first|manually)\s+)?(?:log|sign)[ -]?in(?:to)?\b|\b(?:log|sign)(?:ed)?[ -]?in (?:yourself|manually|in the (?:browser|tab|window))\b|\b(?:complete|finish) (?:the )?(?:log|sign)[ -]?in\b|\b(?:enter|type|complete) the (?:verification|security|one-time|2fa|otp|sms) (?:code|password)\b/i;
+
+/** Whether a question hands the browser to the user (a CAPTCHA, a sign-in): a "proceed" to it approves no action. */
+export function isHandoffQuestion(question: string): boolean {
+  // "Should I enter the code and confirm?" asks to act; only a request to the user hands the browser over.
+  return isChallengeQuestion(question) || (!/^\s*(?:(?:should|shall|may|can) i\b|do you want me to\b)/i.test(question) && SIGN_IN_HANDOFF.test(question));
 }
 
 /** A question as compared for repeats: lowercase words only. */
@@ -591,8 +668,12 @@ function nameCovers(target: Set<string>, node: DOMElementNode): boolean {
  * right click into a refusal. Returns the message that carries the repair, or null.
  */
 export function targetMismatch(target: string, chosen: DOMElementNode, selectorMap: Map<number, DOMElementNode>): string | null {
-  const wanted = labelWords(target);
+  // The element list writes a control as tag and name, and models copy that ('a "Red Wine"'): the tag is not the name.
+  const wanted = labelWords(target.replace(/^\s*<?(?:a|button|input|div|span|li|label|option|link)>?\s+(?=["'“‘])/i, ''));
   if (wanted.size === 0 || nameCovers(wanted, chosen)) return null;
+  // A nameless <label> beside its radio is that radio (live, "Arriving" was refused three times in one task).
+  const beside = labelWords(chosen.attributes.near ?? '');
+  if (chosen.tagName?.toLowerCase() === 'label' && !elementLabel(chosen) && [...wanted].every(word => beside.has(word))) return null;
   const chosenKey = elementKey(chosen);
   const named = [...selectorMap.values()].filter(node => elementKey(node) !== chosenKey && nameCovers(wanted, node));
   if (named.length === 0) return null;
@@ -636,7 +717,24 @@ export function staleIndexResult(index: number, observationId: string, candidate
  * action can number elements differently, so the element is followed by identity (`resolveByIdentity`), not by its
  * number. Null when it is gone from the read, or when two elements would fit it equally well.
  */
-export function currentIndexFor(promptState: BrowserState | undefined, current: BrowserState, index: number): number | null {
+const OPENS_CALENDAR = /^(?!.*\bview\b)(?:(?:choose|select|open|pick)\b.{0,40}\bdate\b|.*\bdate ?picker\b|(?:open )?calendar$)/i;
+const DATE_SEGMENT = /^(month|day|year)\b/i;
+const DATE_PLACEHOLDER = /\b(?:mm|dd)\s*[/.-]\s*(?:dd|mm)\s*[/.-]\s*yy/i;
+
+/** The date fields beside a calendar button that take typing; empty when `opener` is not one or none do. */
+export function typeableDateFields(opener: DOMElementNode, selectorMap: Map<number, DOMElementNode>): Array<[number, DOMElementNode]> {
+  const name = (opener.attributes['aria-label'] ?? opener.attributes.title ?? '').trim();
+  const at = opener.highlightIndex;
+  if (at === null || !(opener.tagName === 'button' || opener.attributes.role === 'button') || !OPENS_CALENDAR.test(name)) return [];
+  // ponytail: "beside" is six places either way in reading order (two segmented dates fit); a shared group if that misfires.
+  return [...selectorMap].filter(([index, node]) => {
+    const a = node.attributes;
+    if (Math.abs(index - at) > 6 || node.frameKey !== opener.frameKey || 'readonly' in a || 'disabled' in a || a['aria-readonly'] === 'true') return false;
+    return (a.role === 'spinbutton' && DATE_SEGMENT.test(a['aria-label'] ?? '')) || a.type === 'date' || DATE_PLACEHOLDER.test(a.placeholder ?? '');
+  });
+}
+
+export function currentIndexFor(promptState: BrowserState | undefined, current: Pick<BrowserState, 'selectorMap'>, index: number): number | null {
   if (!promptState || promptState.selectorMap === current.selectorMap) {
     return current.selectorMap.has(index) ? index : null;
   }
@@ -723,6 +821,7 @@ function targetState(state: BrowserState, index: number, targetFingerprint?: Tar
     attrs.checked,
     attrs['aria-current'],
     attrs['data-state'],
+    attrs.highlighted,
     attrs['data-value'],
     attrs.value,
     attrs.title,
@@ -848,6 +947,7 @@ const MUTATING_ACTIONS = new Set([
   'input_text',
   'fill_form',
   'select_dropdown_option',
+  'apply_filter',
   'handle_dialog',
 ]);
 
@@ -917,7 +1017,7 @@ export function suggestionCommitted(entry: UncommittedField, state: BrowserState
 }
 
 /** Actions the loop detector counts by what they do rather than by their arguments. */
-const POINTING_TOOLS = new Set([...POINTER_ACTIONS, 'select_dropdown_option']);
+const POINTING_TOOLS = new Set([...POINTER_ACTIONS, 'select_dropdown_option', 'apply_filter']);
 
 /** The words of a text, lowercased and sorted: two searches for the same thing in another order are one move. */
 function sortedWords(text: string): string {
@@ -964,14 +1064,17 @@ export const LOOP_WINDOW = 20;
  * a hint at 5, a plain warning at 8, and at 12 the instruction to stop. Null at every other count, so each threshold
  * is said once instead of on every step.
  */
-export function loopNudge(repeats: number, stagnant: number): string | null {
+export function loopNudge(repeats: number, stagnant: number, brought = false): string | null {
+  // A carousel's or a calendar's "next" is the same move every time. Live, each press showed another champion, the fifth was
+  // answered with "it would have worked", and the task ended on an item in the middle.
+  if (brought) return repeats >= 5 && repeats < LOOP_WINDOW ? 'It still brings items not seen before, so this is working. The end is where the text repeats or the control is disabled or gone, not before.' : null;
   if (repeats === 5 || (repeats < 5 && stagnant === 5)) {
     return repeats === 5
       ? `That is the same move ${repeats} times in your last ${LOOP_WINDOW} actions (the same element or the same address, whatever index it has now). If it were going to work it would have worked: try another way to the goal.`
       : `The page has not changed over your last ${stagnant} actions. What you are doing is not moving the task: try another route.`;
   }
   if (repeats === 8 || (repeats < 8 && stagnant === 8)) {
-    return `${repeats === 8 ? `That is ${repeats} times for the same move` : `The page has not changed over your last ${stagnant} actions`}. Change the approach: another element, the site's own search or filters, get_complete_page_content with find, or another page.`;
+    return `${repeats === 8 ? `That is ${repeats} times for the same move` : `The page has not changed over your last ${stagnant} actions`}. Change the approach: another element, the site's own search or filters, find_in_page, or another page.`;
   }
   if (repeats === 12 || (repeats < 12 && stagnant === 12)) {
     return `${repeats === 12 ? `${repeats} times for the same move` : `${stagnant} actions without a change on the page`}. Stop repeating it: take a completely different route, or finish with done (success: false) and say plainly what blocks you.`;
@@ -985,6 +1088,16 @@ export interface ValidateActionOutcomeInput {
   before: BrowserState;
   after: BrowserState;
   result: ActionResult;
+}
+
+/** The same number with other zero padding: "3" shown as "03" or "3.00". Never "3" and "30". */
+export function samePaddedNumber(typed: string, shown: string | null | undefined): boolean {
+  const [a, b] = [typed.trim(), (shown ?? '').trim()];
+  if (![a, b].every(value => /^\d+(\.\d+)?$/.test(value))) return false;
+  // Compared as text: long numbers lose digits as floats.
+  const plain = (value: string) => value.replace(/^0+(?=\d)/, '').replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '');
+  // A field that drops the leading zero of a longer value (a postcode "02134" shown as "2134") changed it.
+  return plain(a) === plain(b) && (a.length <= 2 || !a.startsWith('0') || b.startsWith('0'));
 }
 
 /** Actions that can change the page; they get a settle read and a validation. */
@@ -1115,10 +1228,10 @@ export function validateActionOutcome(input: ValidateActionOutcomeInput): Action
     );
   }
 
-  if (actionName === 'select_dropdown_option') {
+  if (actionName === 'select_dropdown_option' || actionName === 'apply_filter') {
     const selection = result.evidence.find(item => item.kind === 'selection');
     // A select that switches views can navigate away, so the option cannot be read back; the new address confirms it.
-    if (!selection?.passed && changedUrl) {
+    if (!selection?.passed && changedUrl && actionName === 'select_dropdown_option') {
       return cloneWithValidation(result, 'passed', 'none', [evidence('url_change', true, 'The selection opened a new address.', before.url, after.url)]);
     }
     return selection?.passed

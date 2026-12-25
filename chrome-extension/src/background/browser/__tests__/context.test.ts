@@ -211,6 +211,55 @@ describe('BrowserContext with Adapter Dependency Injection', () => {
     }
   });
 
+  it('goes on with a parsed page whose load never finishes', async () => {
+    tabsMap.set(2, { ...tabsMap.get(1)!, id: 2, url: 'https://foo.com/item', status: 'loading', active: false } as chrome.tabs.Tab);
+    let parsed = false;
+    mockAdapter.executeScript = vi.fn(async () => [{ result: parsed, frameId: 0 }]);
+    setTimeout(() => (parsed = true), 250);
+    const startedAt = Date.now();
+    await context.switchTab(2);
+    expect(Date.now() - startedAt).toBeGreaterThanOrEqual(250);
+    expect(Date.now() - startedAt).toBeLessThan(1500);
+    const calls = mockAdapter.executeScript.mock.calls.length;
+    await new Promise(resolve => setTimeout(resolve, 250));
+    expect(mockAdapter.executeScript.mock.calls.length).toBe(calls);
+  });
+
+  it('hands changed firewall lists to the pages it already holds', async () => {
+    const page = await context.getCurrentPage();
+    context.updateConfig({ deniedUrls: ['denied.example'] });
+    await expect(page.navigateTo('https://denied.example/')).rejects.toThrow('is not allowed');
+  });
+
+  it("lets go of a closed tab's session", async () => {
+    const page = await context.getCurrentPage();
+    context.removeAttachedPage(1);
+    expect(page.attached).toBe(false);
+    expect(context.getPageForTab(1)).toBeUndefined();
+  });
+
+  it('goes back to its own tab after closing one it opened, not to the one in front', async () => {
+    await context.getCurrentPage();
+    tabsMap.set(9, { ...tabsMap.get(1)!, id: 9, url: 'https://bank.example/' });
+    context.updateCurrentTabId(1);
+    const opened = await context.openTab('https://example.com/more');
+    tabsMap.get(1)!.active = false;
+    tabsMap.get(9)!.active = true;
+    await context.closeTab(opened.tabId!);
+    expect((await context.getCurrentPage()).tabId).toBe(1);
+  });
+
+  it('never moves on to the tab the person is using when its own is closed', async () => {
+    await context.getCurrentPage();
+    tabsMap.set(9, { ...tabsMap.get(1)!, id: 9, url: 'https://bank.example/' });
+    tabsMap.delete(1);
+    context.removeAttachedPage(1);
+    await expect(context.getCurrentPage()).rejects.toThrow('was closed');
+    // A task started in that tab afterwards works there.
+    context.updateCurrentTabId(9);
+    expect((await context.getCurrentPage()).tabId).toBe(9);
+  });
+
   it('cleans up the pages it holds without querying tabs', async () => {
     const page = await context.getCurrentPage();
     const detach = vi.spyOn(page, 'detachPuppeteer');

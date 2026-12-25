@@ -8,33 +8,6 @@ import { SessionAccessLevelEnum, StorageEnum } from './enums';
 const chrome = globalThis.chrome;
 
 /**
- * Sets or updates an arbitrary cache with a new value or the result of an update function.
- */
-async function updateCache<D>(valueOrUpdate: ValueOrUpdate<D>, cache: D | null): Promise<D> {
-  // Type guard to check if our value or update is a function
-  function isFunction<D>(value: ValueOrUpdate<D>): value is (prev: D) => D | Promise<D> {
-    return typeof value === 'function';
-  }
-
-  // Type guard to check in case of a function, if its a Promise
-  function returnsPromise<D>(func: (prev: D) => D | Promise<D>): func is (prev: D) => Promise<D> {
-    // Use ReturnType to infer the return type of the function and check if it's a Promise
-    return (func as (prev: D) => Promise<D>) instanceof Promise;
-  }
-
-  if (isFunction(valueOrUpdate)) {
-    // Check if the function returns a Promise
-    if (returnsPromise(valueOrUpdate)) {
-      return valueOrUpdate(cache as D);
-    } else {
-      return valueOrUpdate(cache as D);
-    }
-  } else {
-    return valueOrUpdate;
-  }
-}
-
-/**
  * If one session storage needs access from content scripts, we need to enable it globally.
  * @default false
  */
@@ -101,13 +74,34 @@ export function createStorage<D = string>(key: string, fallback: D, config?: Sto
     listeners.forEach(listener => listener());
   };
 
-  const set = async (valueOrUpdate: ValueOrUpdate<D>) => {
-    if (!initedCache) {
-      cache = await get();
-    }
-    cache = await updateCache(valueOrUpdate, cache);
+  /**
+   * Runs one write of this key at a time. The side panel, the options page and the service worker all write settings;
+   * a Web Lock is shared by every page and worker of the extension, so none of them overwrites another's change.
+   */
+  let queue: Promise<unknown> = Promise.resolve();
+  const exclusive = (write: () => Promise<void>): Promise<void> => {
+    const locks = globalThis.navigator?.locks;
+    if (locks) return locks.request(`wg-storage:${storageEnum}:${key}`, write);
+    const next = queue.then(write);
+    queue = next.catch(() => {});
+    return next;
+  };
 
-    await chrome?.storage[storageEnum].set({ [key]: serialize(cache) });
+  /** Never call `set` on the same storage from inside an update function: it would wait for itself. */
+  const set = async (valueOrUpdate: ValueOrUpdate<D>) => {
+    await exclusive(async () => {
+      let next: D;
+      if (typeof valueOrUpdate === 'function') {
+        // An update starts from what is stored now, not from this context's copy, which can be behind another's write.
+        const current = chrome ? await get() : (cache ?? fallback);
+        next = await (valueOrUpdate as (prev: D) => D | Promise<D>)(current);
+      } else {
+        next = valueOrUpdate;
+      }
+      await chrome?.storage[storageEnum].set({ [key]: serialize(next) });
+      cache = next;
+      initedCache = true;
+    });
     _emitChange();
   };
 
@@ -123,22 +117,24 @@ export function createStorage<D = string>(key: string, fallback: D, config?: Sto
     return cache;
   };
 
-  get().then(data => {
-    cache = data;
-    initedCache = true;
-    _emitChange();
-  });
+  get()
+    .then(data => {
+      // A write that finished first is newer than this read.
+      if (initedCache) return;
+      cache = data;
+      initedCache = true;
+      _emitChange();
+    })
+    .catch(error => console.warn(`Could not read ${key}:`, error));
 
   // Listener for live updates from the browser
-  async function _updateFromStorageOnChanged(changes: { [key: string]: chrome.storage.StorageChange }) {
+  function _updateFromStorageOnChanged(changes: { [key: string]: chrome.storage.StorageChange }) {
     // Check if the key we are listening for is in the changes object
     if (changes[key] === undefined) return;
 
-    const valueOrUpdate: ValueOrUpdate<D> = deserialize(changes[key].newValue);
-
-    if (cache === valueOrUpdate) return;
-
-    cache = await updateCache(valueOrUpdate, cache);
+    // A removed key reads as the fallback, as it does in get().
+    cache = deserialize(changes[key].newValue) ?? fallback;
+    initedCache = true;
 
     _emitChange();
   }

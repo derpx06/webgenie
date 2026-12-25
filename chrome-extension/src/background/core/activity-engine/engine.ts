@@ -10,7 +10,7 @@
  * Key responsibilities:
  * - Map ExecutionState → WorkflowStage → visual glow color
  * - Update TabRegistry with the active tab's current stage
- * - Broadcast enriched AGENT_STATUS messages to content scripts
+ * - Send enriched AGENT_STATUS messages to the content script of the tab the agent works in
  * - Handle task completion cleanup (mark tabs complete, close ephemeral ones)
  */
 
@@ -100,6 +100,8 @@ export class ActivityEngine {
   private _currentTaskId: string | null = null;
   private _taskName: string | null = null;
   private _settings: GeneralSettingsConfig | null = null;
+  /** Tabs told the agent is at work; null until this service worker has cleared what an earlier one left lit. */
+  private _lit: Set<number> | null = null;
 
   constructor(registry: TabRegistry, groupManager: TaskGroupManager) {
     this._registry = registry;
@@ -116,13 +118,15 @@ export class ActivityEngine {
   /**
    * Process an AgentEvent from the executor event stream.
    * This is wired into subscribeExecutionEvents() in background/index.ts.
+   *
+   * @param stopped - The agent has been stopped, so a pause means the task ended saved and nothing is at work.
    */
-  async processEvent(event: AgentEvent): Promise<void> {
+  async processEvent(event: AgentEvent, stopped = false): Promise<void> {
     const { state, data } = event;
     const taskId = data?.taskId ?? this._currentTaskId;
 
     const workflowStage = deriveWorkflowStage(event);
-    const isActive = !isTerminalState(state);
+    const isActive = !isTerminalState(state) && !(stopped && state === ExecutionState.TASK_PAUSE);
 
     // Determine the current active tab from the registry
     const primaryTabs = this._registry.getByState(TabState.PRIMARY_ACTIVE);
@@ -137,7 +141,7 @@ export class ActivityEngine {
       });
     }
 
-    // Broadcast enriched AGENT_STATUS to all tabs
+    // Show the enriched AGENT_STATUS in the active tab
     await this._broadcastAgentStatus(event, activeTabId, workflowStage, isActive);
 
     // Handle task completion
@@ -165,39 +169,30 @@ export class ActivityEngine {
     // The overlay paints its working stages in the theme chosen in Appearance.
     const theme = THEME_RGB[(await appearanceSettingsStore.getSettings().catch(() => null))?.theme ?? 'genie'] ?? THEME_RGB.genie;
 
-    let allTabs: chrome.tabs.Tab[];
-    try {
-      allTabs = await chrome.tabs.query({});
-    } catch {
-      return;
+    // Every tab is told only when a task ends and at this worker's first event: an overlay may be lit in a tab it does not
+    // know of. In between only the tabs it lit are, not every open tab at every event.
+    const everyTab = this._lit === null || !isActive ? await chrome.tabs.query({}).catch(() => []) : [];
+    const target = isActive ? activeTabId : null;
+    const clear = new Set([...(this._lit ?? []), ...everyTab.flatMap(tab => tab.id ?? [])]);
+    this._lit = new Set(target === null ? [] : [target]);
+
+    for (const tabId of clear) {
+      if (tabId !== target) chrome.tabs.sendMessage(tabId, { type: 'AGENT_STATUS', active: false }).catch(() => { /* no content script */ });
     }
-
-    for (const tab of allTabs) {
-      if (!tab.id) continue;
-
-      const isTargetTab = !activeTabId || tab.id === activeTabId;
-
-      if (isActive && isTargetTab) {
-        chrome.tabs.sendMessage(tab.id, {
-          type: 'AGENT_STATUS',
-          active: true,
-          status: statusText,
-          showBorder,
-          showCapsule,
-          theme,
-          workflowStage,
-          taskName: this._taskName ?? undefined,
-          // The capsule's progress ring fills with the steps the task has spent.
-          step: event.data?.step,
-          stepLimit: event.data?.maxSteps,
-        }).catch(() => { /* tab may not have content script */ });
-      } else {
-        chrome.tabs.sendMessage(tab.id, {
-          type: 'AGENT_STATUS',
-          active: false,
-        }).catch(() => { });
-      }
-    }
+    if (target === null) return;
+    chrome.tabs.sendMessage(target, {
+      type: 'AGENT_STATUS',
+      active: true,
+      status: statusText,
+      showBorder,
+      showCapsule,
+      theme,
+      workflowStage,
+      taskName: this._taskName ?? undefined,
+      // The capsule's progress ring fills with the steps the task has spent.
+      step: event.data?.step,
+      stepLimit: event.data?.maxSteps,
+    }).catch(() => { /* no content script */ });
   }
 
   private async _onTaskComplete(taskId: string, state: ExecutionState, resultTabId: number | null = null): Promise<void> {

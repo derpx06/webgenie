@@ -24,7 +24,10 @@ export const ModelSettings = ({ isDarkMode = false }: ModelSettingsProps) => {
     getSortedProviders,
     visibleApiKeys,
     newModelInputs,
-    getButtonProps,
+    canSave,
+    notes,
+    movedNote,
+    handleTest,
     handleDelete,
     handleSave,
     handleNameChange,
@@ -89,8 +92,7 @@ export const ModelSettings = ({ isDarkMode = false }: ModelSettingsProps) => {
               <FiCpu size={20} />
             </div>
             <h3 className="mb-1 text-base font-semibold">{t('models_services_empty')}</h3>
-            <p
-              className={`mx-auto max-w-xs text-[13px] opacity-70 ${isDarkMode ? 'text-slate-500' : 'text-slate-400'}`}>
+            <p className="mx-auto max-w-sm text-balance text-[13px]" style={{ color: 'var(--wg-text-3)' }}>
               {t('models_services_emptySub')}
             </p>
           </div>
@@ -105,7 +107,9 @@ export const ModelSettings = ({ isDarkMode = false }: ModelSettingsProps) => {
               isModified={modifiedProviders.has(providerId)}
               visibleApiKeys={visibleApiKeys}
               newModelInputs={newModelInputs}
-              getButtonProps={getButtonProps}
+              canSave={canSave(providerId)}
+              note={notes[providerId]}
+              handleTest={handleTest}
               handleDelete={handleDelete}
               handleSave={handleSave}
               handleNameChange={handleNameChange}
@@ -122,6 +126,12 @@ export const ModelSettings = ({ isDarkMode = false }: ModelSettingsProps) => {
           ))
         )}
       </DashboardSection>
+
+      {movedNote && (
+        <p role="status" className="rounded-xl border px-4 py-3 text-[13px]" style={{ borderColor: 'var(--wg-primary-line)', background: 'var(--wg-primary-soft)' }}>
+          {movedNote}
+        </p>
+      )}
 
       <DashboardSection
         id="roles"

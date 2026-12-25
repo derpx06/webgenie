@@ -42,7 +42,7 @@ export const GeneralSettings = ({ isDarkMode = false }: GeneralSettingsProps) =>
   const wait = String(settings.humanWaitMinutes);
 
   return (
-    <div className="flex max-w-3xl flex-col gap-6 pb-10">
+    <div className="flex flex-col gap-6 pb-10">
       <DashboardSection title={t('options_ask_title')} subtitle={t('options_ask_sub')} icon={<FiMessageCircle size={20} />} isDarkMode={isDarkMode} {...section}>
         <SettingChoice
           id="asking"
@@ -172,7 +172,7 @@ export const GeneralSettings = ({ isDarkMode = false }: GeneralSettingsProps) =>
       </div>
 
       <div id="memory">
-    <DashboardSection
+        <DashboardSection
           title={t('options_memory_title')}
           subtitle={t('options_memory_subtitle')}
           icon={<FiTrash2 size={20} />}
@@ -182,7 +182,7 @@ export const GeneralSettings = ({ isDarkMode = false }: GeneralSettingsProps) =>
           contentClassName="flex flex-col"
         >
           <div className={`flex flex-wrap items-center justify-between gap-6 px-8 py-6 ${isDarkMode ? 'text-slate-300' : 'text-slate-600'}`}>
-            <p className="max-w-lg font-sans text-[13px] leading-relaxed">{memoryStatus || t('options_memory_desc')}</p>
+            <p role="status" className="max-w-lg font-sans text-[13px] leading-relaxed">{memoryStatus || t('options_memory_desc')}</p>
             <button
               type="button"
               onClick={forgetSiteMemory}
@@ -218,13 +218,16 @@ const PersonalFacts = ({ isDarkMode }: { isDarkMode: boolean }) => {
     return () => chrome.storage.local.onChanged.removeListener(onChange);
   }, []);
 
-  const send = (message: Record<string, unknown>) => chrome.runtime.sendMessage({ type: 'personal_memory', ...message });
+  /** The background owns the list; a refusal or a failure is said under it, never dropped. */
+  const send = async (message: Record<string, unknown>): Promise<boolean> => {
+    const reply = await chrome.runtime.sendMessage({ type: 'personal_memory', ...message }).catch(error => ({ ok: false, error: String(error) }));
+    setNote(reply?.refused ? t('options_personal_refused', [String(reply.refused)]) : reply?.ok ? '' : t('options_personal_failed', [String(reply?.error ?? 'unknown')]));
+    return Boolean(reply?.ok && !reply.refused);
+  };
   const add = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!draft.trim()) return;
-    const reply = await send({ action: 'add', text: draft });
-    setNote(reply?.refused ? t('options_personal_refused', [String(reply.refused)]) : '');
-    if (!reply?.refused) setDraft('');
+    if (await send({ action: 'add', text: draft })) setDraft('');
   };
 
   const muted = isDarkMode ? 'text-slate-400' : 'text-slate-500';
@@ -248,6 +251,7 @@ const PersonalFacts = ({ isDarkMode }: { isDarkMode: boolean }) => {
       <form onSubmit={add} className="flex gap-2">
         <input
           value={draft}
+          maxLength={200}
           onChange={event => setDraft(event.target.value)}
           placeholder={t('options_personal_placeholder')}
           aria-label={t('options_personal_placeholder')}
@@ -257,9 +261,11 @@ const PersonalFacts = ({ isDarkMode }: { isDarkMode: boolean }) => {
           {t('options_personal_add')}
         </button>
       </form>
-      {note && <p className="text-[12px] text-red-400">{note}</p>}
+      <p role="status" className="text-[12px]" style={{ color: 'var(--wg-err)' }}>
+        {note}
+      </p>
       {facts.length > 0 && (
-        <button type="button" className={`${button} self-start`} onClick={() => void send({ action: 'clear' })}>
+        <button type="button" className={`${button} self-start`} onClick={() => window.confirm(t('options_personal_clearConfirm')) && void send({ action: 'clear' })}>
           {t('options_personal_clear')}
         </button>
       )}

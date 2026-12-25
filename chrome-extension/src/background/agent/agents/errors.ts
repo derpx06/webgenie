@@ -119,7 +119,7 @@ export function isAuthenticationError(error: unknown): boolean {
   // Fallback: check the message for authentication-related indicators
   return (
     errorMessage.toLowerCase().includes('authentication') ||
-    errorMessage.includes(' 401') ||
+    errorMessage.match(/\b401\b/) !== null ||
     errorMessage.toLowerCase().includes('api key')
   );
 }
@@ -133,7 +133,7 @@ export function isModelNotFoundError(error: unknown): boolean {
   const message = error.message || '';
   return (
     /model/i.test(message) &&
-    /(\b404\b|NOT_FOUND|model_not_found|does not exist|no longer available|is not found|not found for API version|not supported for generateContent)/i.test(message)
+    /(\b404\b|NOT_FOUND|model_not_found|does not exist|no longer available|is not found|not found for API version|not supported for generateContent|decommissioned|has been (deprecated|retired|shut down)|reached (its|the) end of life)/i.test(message)
   );
 }
 
@@ -145,7 +145,8 @@ export function isModelNotFoundError(error: unknown): boolean {
  */
 export function isForbiddenError(error: unknown): boolean {
   if (!(error instanceof Error)) return false;
-  return error.message.includes(' 403') && error.message.includes('Forbidden');
+  // Not only "Forbidden": Google says PERMISSION_DENIED and Anthropic permission_error.
+  return /\b403\b/.test(error.message) && /forbidden|permission[ _](denied|error)/i.test(error.message);
 }
 
 /**
@@ -170,6 +171,10 @@ export function isBadRequestError(error: unknown): boolean {
     errorName = constructorName;
   }
 
+  // Some clients (Ollama's) give the status only as a field.
+  const { status, status_code: statusCode } = error as { status?: unknown; status_code?: unknown };
+  if (status === 400 || statusCode === 400) return true;
+
   // Check if the error name indicates a bad request error
   if (errorName === 'BadRequestError') {
     return true;
@@ -177,7 +182,7 @@ export function isBadRequestError(error: unknown): boolean {
 
   // Check for specific patterns in the error message that indicate bad request
   return (
-    errorMessage.includes(' 400') ||
+    errorMessage.match(/\b400\b/) !== null ||
     errorMessage.toLowerCase().includes('badrequest') ||
     errorMessage.includes('Invalid parameter') ||
     (errorMessage.includes('response_format') &&
@@ -234,12 +239,20 @@ export function isRateLimitError(error: unknown): boolean {
 }
 
 /**
+ * A limit that lifts within a minute. Gemini words it like a spent quota ("exceeded your current quota, please check your
+ * plan and billing details") and names the real one in the details (GenerateRequestsPerMinute…).
+ */
+function isPerMinuteLimit(error: Error): boolean {
+  return /per.?minute/i.test(error.message) && !/per.?day|daily|spend(ing)?[ _-]?(limit|cap)|insufficient_quota/i.test(error.message);
+}
+
+/**
  * A spent billing or daily quota, or a spend cap the account set: waiting will not help, so the task ends with the
  * provider's message instead of retrying. A spend-cap refusal arrives as a 429 like any other rate limit and carries
  * no retry hint, so it has to be recognised by what it says.
  */
 export function isQuotaExhaustedError(error: unknown): boolean {
-  if (!(error instanceof Error)) return false;
+  if (!(error instanceof Error) || isPerMinuteLimit(error)) return false;
   return /exceeded your current quota|insufficient_quota|billing|per.?day|daily (limit|quota)|quota exceeded for .*per day|spend(ing)?[ _-]?(limit|cap)|credit balance is too low/i.test(error.message);
 }
 
@@ -266,10 +279,10 @@ export class ChatModelPaymentRequiredError extends Error {
  * Checks if an error is a payment required error (HTTP 402)
  */
 export function isPaymentRequiredError(error: unknown): boolean {
-  if (!(error instanceof Error)) return false;
+  if (!(error instanceof Error) || isPerMinuteLimit(error)) return false;
   const msg = error.message.toLowerCase();
   return (
-    msg.includes(' 402') ||
+    msg.match(/\b402\b/) !== null ||
     msg.includes('payment required') ||
     msg.includes('prepayment') ||
     msg.includes('credits are depleted') ||
@@ -418,12 +431,15 @@ export class ResponseParseError extends Error {
  * i18n key, or null when the raw message is all there is to say. The raw message is still shown below it.
  */
 export function friendlyFailureKey(error: unknown):
-  | 'fail_badKey' | 'fail_noCredit' | 'fail_offline' | 'fail_rateLimit' | 'fail_noAccess' | 'fail_modelGone' | null {
+  | 'fail_badKey' | 'fail_tokenExpired' | 'fail_noCredit' | 'fail_offline' | 'fail_rateLimit' | 'fail_noAccess' | 'fail_modelGone' | null {
   if (!(error instanceof Error)) return null;
   if (isModelNotFoundError(error)) return 'fail_modelGone';
   if (isQuotaExhaustedError(error) || isPaymentRequiredError(error)) return 'fail_noCredit';
-  if (isAuthenticationError(error)) return 'fail_badKey';
+  // Before the key check: the 403 message itself mentions the API key.
   if (isForbiddenError(error)) return 'fail_noAccess';
+  // Google's words for an access token past its hour: the key was right when it was pasted.
+  if (/\b401\b/.test(error.message) && /ACCESS_TOKEN_(EXPIRED|TYPE_UNSUPPORTED)|Expected OAuth 2 access token/i.test(error.message)) return 'fail_tokenExpired';
+  if (isAuthenticationError(error)) return 'fail_badKey';
   if (isNetworkError(error)) return 'fail_offline';
   if (isRateLimitError(error)) return 'fail_rateLimit';
   return null;

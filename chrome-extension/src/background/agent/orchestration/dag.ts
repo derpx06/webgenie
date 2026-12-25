@@ -63,11 +63,11 @@ export function topologicalOrder(dag: PlanDag): PlanNode[] {
  * that failed for good leaves its dependents unrunnable (the caller marks them `skipped`). A `serial` node runs with
  * the browser to itself: it waits for the running nodes to end and holds the pool while it runs.
  */
-export function readyNodes(dag: PlanDag, states: Record<string, NodeState>, slots: number, running: number): PlanNode[] {
+export function readyNodes(dag: PlanDag, states: Record<string, NodeState>, slots: number, running: number, setAside?: ReadonlyMap<string, unknown>): PlanNode[] {
   if (slots <= 0) return [];
   const status = (id: string) => states[id]?.status ?? 'pending';
   const runnable = dag.nodes.filter(
-    node => status(node.id) === 'pending' && node.dependsOn.every(dep => status(dep) === 'done'),
+    node => status(node.id) === 'pending' && !setAside?.has(node.id) && node.dependsOn.every(dep => status(dep) === 'done'),
   );
   const serial = runnable.find(node => node.mode === 'serial');
   if (serial) {

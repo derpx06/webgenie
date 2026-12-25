@@ -8,6 +8,9 @@ import { addressKey, challengeOnPage, urlKey } from '../../validation/service';
 import { searchSettingsStore } from '@extension/storage';
 import { renderResults, searchService } from '../../search/services';
 import { wrapUntrustedContent } from '../../messages/utils';
+import type { DOMElementNode } from '../../../browser/dom/views';
+import type Page from '../../../browser/page';
+import { linksLike, noteMissing } from '../../validation/seen-links';
 
 const WAIT_POLL_MS = 500;
 
@@ -202,7 +205,7 @@ export class NavigationHandler extends BaseHandler {
       const msg = t('act_openTab_ok', [url]);
       this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_OK, msg);
       return new ActionResult({
-        extractedContent: `${msg} in new tab ${page.tabId}, now the current tab.${redirectNote(url, page.url())}`,
+        extractedContent: `${msg} in new tab ${page.tabId}, now the current tab.${redirectNote(url, page.url())}${this.missingNote(page, url)}`,
         includeInMemory: true,
       });
     }
@@ -210,11 +213,26 @@ export class NavigationHandler extends BaseHandler {
     await this.context.browserContext.navigateTo(url);
     const msg = t('act_goToUrl_ok', [url]);
     this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_OK, msg);
-    const landed = await this.context.browserContext.getCurrentPage().then(page => page.url(), () => '');
+    const page = await this.context.browserContext.getCurrentPage().catch(() => null);
     return new ActionResult({
-      extractedContent: `${msg}${redirectNote(url, landed)}`,
+      extractedContent: `${msg}${redirectNote(url, page?.url() ?? '')}${page ? this.missingNote(page, url) : ''}`,
       includeInMemory: true,
     });
+  }
+
+  /**
+   * What to say when the site has no page at `url`: the links already read that fit it, and from the second such address on
+   * that guessing does not work here (a live run tried seven on one site while its home page linked what it wanted).
+   */
+  private missingNote(page: Page, url: string): string {
+    if (!page.isMissing?.()) return '';
+    const times = noteMissing(this.context, url);
+    const links = linksLike(this.context, url);
+    const fits = links.length
+      ? ` Links you have already seen on this site that fit it: ${wrapUntrustedContent(links.map(link => `"${link.label}" ${link.url}`).join('\n'), false)}`
+      : '';
+    const stop = times > 1 ? ` ${times} addresses opened in this task do not exist: stop guessing addresses, and use the links, menus, search box or sitemap the site shows.` : '';
+    return ` This address does not exist on the site (page not found).${stop}${fits}`;
   }
 
   /** One step through the tab's history, back by default and forward after a go_back. */
@@ -263,22 +281,33 @@ export class NavigationHandler extends BaseHandler {
     const page = await this.context.browserContext.getCurrentPage();
 
     let wanted = input.text?.trim() ?? '';
+    // An element the page does not name in its text (a spinner, an icon) is looked for itself.
+    let unnamed: DOMElementNode | null = null;
     if (condition === 'element_gone') {
-      const node = input.index === undefined ? undefined : (await this.context.browserContext.getCachedState()).selectorMap.get(input.index);
-      const label = node ? (node.getAllTextTillNextClickableElement(2) || node.attributes['aria-label'] || '').replace(/\s+/g, ' ').trim() : '';
-      if (!label) {
+      // The index is from the model's own read, and the element may have moved or gone since: its words come from that read.
+      const node = input.index === undefined ? undefined : (this.context.promptState ?? (await this.context.browserContext.getCachedState())).selectorMap.get(input.index);
+      if (!node) {
         const msg = input.index === undefined
           ? 'Not waited: element_gone needs the index of the element to wait for.'
-          : `Not waited: [${input.index}] carries no text to recognise it by. Wait for a text of the block it is in with text_gone, or act and read the page again.`;
+          : `Not waited: [${input.index}] is not in the element list you were given. Read the page state again.`;
         this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_FAIL, msg);
         return new ActionResult({ error: msg, includeInMemory: true });
       }
-      wanted = label;
+      wanted = node.getAllTextTillNextClickableElement(2).replace(/\s+/g, ' ').trim();
+      if (!wanted) {
+        unnamed = node;
+        wanted = node.attributes['aria-label'] || node.tagName || 'element';
+      }
     }
 
     if (condition === 'network_idle') {
-      await Promise.race([this.context.browserContext.waitForPageAndFramesLoad(), this.sleep(seconds * 1000)]);
-      const msg = 'The page and its frames finished loading. If what you expect is still missing, it is drawn after loading: wait_for the text itself.';
+      const loaded = await Promise.race([
+        this.context.browserContext.waitForPageAndFramesLoad().then(() => true),
+        this.sleep(seconds * 1000).then(() => false),
+      ]);
+      const msg = loaded
+        ? 'The page and its frames finished loading. If what you expect is still missing, it is drawn after loading: wait_for the text itself.'
+        : `The page is still loading after ${seconds} s. Use what is there, or wait_for the text you need.`;
       this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_OK, msg);
       return new ActionResult({ extractedContent: msg, includeInMemory: true });
     }
@@ -295,9 +324,12 @@ export class NavigationHandler extends BaseHandler {
     const startedAt = Date.now();
     let msg: string;
     for (;;) {
-      const found = findWholeText(await page.getCompletePageContent().catch(() => ''), wanted);
+      const content = unnamed ? '' : await page.getCompletePageContent().catch(() => '');
+      const found = findWholeText(content, wanted);
       const elapsed = (Date.now() - startedAt) / 1000;
-      if ((found !== null) !== gone) {
+      // A page that could not be read (it is changing) shows nothing, which is not the same as the text being gone.
+      const holds = unnamed ? (await page.viewportBoxOf(unnamed)) === null : gone ? found === null && content.trim() !== '' : found !== null;
+      if (holds) {
         msg = elapsed < 0.2
           ? `${what} was ${gone ? 'already gone' : 'already on the page'} before the wait began, so nothing was waited for and this proves nothing about what you did. Read the page state instead.`
           : `${what} ${gone ? 'is gone from the page' : 'appeared on the page'} after ${elapsed.toFixed(1)} s.`;
@@ -305,7 +337,7 @@ export class NavigationHandler extends BaseHandler {
       }
       if (elapsed >= seconds || signal.aborted) {
         msg = gone
-          ? `${what} is still on the page after ${seconds} s, in: "${found}".`
+          ? `${what} is still on the page after ${seconds} s${found ? `, in: "${found}"` : ''}.`
           : `${what} did not appear on the page after ${seconds} s.`;
         break;
       }

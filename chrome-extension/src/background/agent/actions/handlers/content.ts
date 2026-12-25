@@ -1,3 +1,4 @@
+import { MAX_RESULT_CHARS } from '../../prompts/base';
 import { ActionResult } from '@src/background/agent/types';
 import type {
   extractActionSchema,
@@ -13,8 +14,8 @@ import { t } from '@extension/i18n';
 import { Actors, ExecutionState } from '../../event/types';
 import { BaseHandler } from './base';
 import { wrapUntrustedContent } from '../../messages/utils';
-import { scrollEdgeSlack } from '../../validation/service';
-import { evidenceOnPage } from '../../validation/done-evidence';
+import { currentIndexFor, scrollEdgeSlack } from '../../validation/service';
+import { evidenceInReply, evidenceOnPage, savedBefore, saidNotGiven } from '../../validation/done-evidence';
 import {
   extractFromLabels,
   extractFromTables,
@@ -31,7 +32,9 @@ import {
 import type { DOMElementNode } from '@src/background/browser/dom/views';
 import type { ScreenshotOptions } from '@src/background/browser/page';
 
-const MAX_READ_CHARS = 12000;
+// A result longer than what the prompt shows loses its middle, and a read cursor then moves past text nobody saw. The
+// margin is for the untrusted-content banner, the header and the cursor line.
+const MAX_SHOWN_CHARS = MAX_RESULT_CHARS - 700;
 /** Characters a token is worth, for the read tools' `max_tokens` budget. */
 const CHARS_PER_TOKEN = 4;
 /** Default and largest chunk a single read returns; the default matches the 12,000 characters the old read returned. */
@@ -45,6 +48,7 @@ interface ReadablePage {
   nextPageHref(): Promise<string>;
   navigateTo(url: string): Promise<void>;
   getCurrentState?(): Promise<{ selectorMap: Map<number, DOMElementNode> }>;
+  linksNamed?(text: string): Promise<{ label: string; href: string }[]>;
   getScrollInfo(): Promise<[number, number, number]>;
   scrollToPercent(percent: number): Promise<void>;
 }
@@ -225,7 +229,9 @@ export class ContentHandler extends BaseHandler {
     let where = 'the visible part of the page';
 
     if (typeof input.index === 'number') {
-      const node = (await page.getCurrentState()).selectorMap.get(input.index);
+      const state = await page.getCurrentState();
+      const current = currentIndexFor(this.context.promptState, state, input.index);
+      const node = current === null ? undefined : state.selectorMap.get(current);
       if (!node) return this.handleElementNotFound(input.index);
       const box = node.viewportCoordinates;
       if (!box || box.width <= 0 || box.height <= 0) {
@@ -254,8 +260,7 @@ export class ContentHandler extends BaseHandler {
     }
 
     const annotate = input.annotate !== false;
-    const [scrollY] = await page.getScrollInfo();
-    page.setScreenshotOptions(clip || !annotate ? { clip, scrollY, annotate } : null);
+    page.setScreenshotOptions(clip || !annotate ? { clip, annotate } : null);
     this.context.screenshotWanted = true;
     const msg = `A screenshot of ${where} comes with your next browser state${annotate ? ', with the element indexes drawn on it' : ', with no index boxes'}.`;
     this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_OK, 'Looking at the page');
@@ -282,9 +287,11 @@ export class ContentHandler extends BaseHandler {
     const url = this.context.promptState?.url ?? '';
     // A quote from below what has been read is checked against the whole page before it is refused: on long articles
     // a correct quote was refused again and again (4 failed steps in a row in one research worker).
-    const quoteFound = !quote || evidenceOnPage(this.context, quote) || (await this.quoteInWholePage(quote));
+    const onPage = !quote || evidenceOnPage(this.context, quote) || (await this.quoteInWholePage(quote));
+    const quoteFound = onPage || evidenceInReply(this.context, quote);
     // A finding is only as good as its source: a quote must be on the page it is saved from, and in research every
     // finding needs one, because the report cites each claim to the words that show it.
+    const notGiven = saidNotGiven(this.context, text);
     const refusal = !text
       ? 'Nothing saved: save_findings needs the text to keep.'
       : !quoteFound
@@ -293,16 +300,26 @@ export class ContentHandler extends BaseHandler {
           : `Not saved: the quote is not on the current page (${url}). Copy the page's own words exactly, read the page first (read_page or find_in_page) if needed.`
         : !quote && this.context.options?.research
           ? 'Not saved: in research every finding needs quote, the exact words on the current page that show it.'
-          : null;
+          : notGiven
+            ? `Not saved: this page says "${notGiven}", so the value you wrote for it is not from here. Save it as not given, or find the page that gives it. Never fill in a value no page showed.`
+            : null;
     if (refusal) {
       this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_FAIL, refusal);
       return new ActionResult({ error: refusal, includeInMemory: true });
+    }
+    // Live, the same two homes were saved six steps in a row in other words, for want of anything saying it was done.
+    if (savedBefore(this.context.findings, text)) {
+      if (quote && onPage) await this.showQuote(quote, text);
+      const msg = 'Nothing new here: your findings already hold this. Do not save it again. Act on a requirement that is still pending, or finish with done.';
+      this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_OK, 'Already saved');
+      return new ActionResult({ extractedContent: msg, includeInMemory: true });
     }
     this.context.findings.push(quote ? `${text} — "${quote}" — ${url}` : url ? `${text} — ${url}` : text);
     // A quote checked against the page is a checked claim, exactly as an assert is; so is a finding saved in the page's
     // own words while the page shows them, which a later step may no longer see (a modal the task then closes).
     if (quote) this.context.assertions.push({ claim: text, evidence: quote, url, passed: true });
     else if (evidenceOnPage(this.context, text)) this.context.assertions.push({ claim: text, evidence: text, url, passed: true });
+    if (quote && onPage) await this.showQuote(quote, text);
     const msg = 'Findings saved; they are shown in every later step of this task.';
     this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_OK, msg);
     return new ActionResult({ extractedContent: msg, includeInMemory: true });
@@ -422,11 +439,14 @@ export class ContentHandler extends BaseHandler {
     return false;
   }
 
+  /** The last read that joined several pages, for the calls that read on in it. */
+  private joined: { url: string; mode: 'main' | 'full'; markdown: string; pagesRead: number } | null = null;
+
   /**
    * One more page of a list: the site's own "next page" link, else a scroll to the bottom of a page that loads more as
    * it is scrolled. Returns the content that was not there before, or null when there is no further page.
    */
-  private async nextPageContent(page: ReadablePage, mode: 'main' | 'full', soFar: string): Promise<string | null> {
+  private async nextPageContent(page: ReadablePage, mode: 'main' | 'full', lastRead: string): Promise<{ added: string; read: string } | null> {
     const href = await page.nextPageHref();
     if (href) {
       await page.navigateTo(href);
@@ -438,8 +458,8 @@ export class ContentHandler extends BaseHandler {
     const { markdown } = await this.readDocument(page, mode);
     if (!markdown) return null;
     // A page that loads more in place returns the whole document again; only what grew is new.
-    const added = markdown.startsWith(soFar) ? markdown.slice(soFar.length) : markdown;
-    return added.trim() ? added : null;
+    const added = markdown.startsWith(lastRead) ? markdown.slice(lastRead.length) : markdown;
+    return added.trim() ? { added, read: markdown } : null;
   }
 
   /**
@@ -462,7 +482,7 @@ export class ContentHandler extends BaseHandler {
     const body = `${note}\n\nRead from ${url}${input.scope ? ` (scope: ${input.scope})` : ''}\n${scoped}`;
     return new ActionResult({
       extractedContent: wrapUntrustedContent(
-        body.length > MAX_READ_CHARS ? `${body.slice(0, MAX_READ_CHARS)}\n[truncated]` : body,
+        body.length > MAX_SHOWN_CHARS ? `${body.slice(0, MAX_SHOWN_CHARS)}\n[truncated]` : body,
         false,
       ),
       includeInMemory: true,
@@ -516,7 +536,7 @@ export class ContentHandler extends BaseHandler {
         .join(', ');
       const body = [
         `Extracted from ${url}${input.scope ? ` (scope: ${input.scope})` : ''}${many ? `, ${parsed.length} items` : ''}`,
-        JSON.stringify(value).slice(0, MAX_READ_CHARS),
+        JSON.stringify(value).slice(0, MAX_SHOWN_CHARS),
         `per field: ${sources}`,
         problems.length ? `does not match the schema: ${problems.slice(0, 10).join('; ')}` : `matches the schema${required.length ? ' with every required field' : ''}`,
       ].join('\n');
@@ -550,16 +570,22 @@ export class ContentHandler extends BaseHandler {
       const limit = Math.min(Math.max(input.max_snippets ?? DEFAULT_SNIPPETS, 1), MAX_FIND_PASSAGES);
       const spans = passagesFor(markdown, ranges);
       const selectorMap = (await page.getCurrentState?.())?.selectorMap ?? new Map<number, DOMElementNode>();
+      let listed = false;
       const lines = spans.slice(0, limit).map(span => {
         const range = ranges.find(([at]) => at >= span.start && at <= span.end) ?? ranges[0];
         const index = elementForText(selectorMap, markdown.slice(range[0], range[1]));
+        listed ||= index !== null;
         return `[at character ${span.start}]${index === null ? '' : ` element [${index}]`} ${passageLine(markdown, span)}`;
       });
       const more = spans.length > limit ? `\n[${spans.length - limit} more matches; narrow the query or raise max_snippets]` : '';
-      const body = `${ranges.length} ${ranges.length === 1 ? 'match' : 'matches'} for "${input.query}" on ${url}:\n${lines.join('\n')}${more}`;
+      // The words are on the page and no listed element carries them: a link that does is given by its address (live, a
+      // footer's "Press Releases": told only the text, the model guessed seven addresses that did not exist).
+      const links = listed || input.regex ? [] : ((await page.linksNamed?.(input.query).catch(() => [])) ?? []);
+      const open = links.length > 0 ? `\nLinks with these words, not in the element list; open one with go_to_url:\n${links.map(link => `- "${link.label}" ${link.href}`).join('\n')}` : '';
+      const body = `${ranges.length} ${ranges.length === 1 ? 'match' : 'matches'} for "${input.query}" on ${url}:${open}\n${lines.join('\n')}${more}`;
       this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_OK, `${ranges.length} matches for "${input.query}"`);
       return new ActionResult({
-        extractedContent: wrapUntrustedContent(body.length > MAX_READ_CHARS ? `${body.slice(0, MAX_READ_CHARS)}\n[truncated]` : body, false),
+        extractedContent: wrapUntrustedContent(body.length > MAX_SHOWN_CHARS ? `${body.slice(0, MAX_SHOWN_CHARS)}\n[truncated]` : body, false),
         includeInMemory: true,
       });
     } catch (error) {
@@ -582,17 +608,25 @@ export class ContentHandler extends BaseHandler {
         page = (await this.context.browserContext.getCurrentPage()) as unknown as ReadablePage;
       }
 
+      // Reading on in a list read over several pages: the cursor counts in the joined text, and the tab shows only the last page.
+      if ((input.cursor || input.section) && this.joined?.url === page.url() && this.joined.mode === extractMode) {
+        this.context.pageRead = { url: this.joined.url, text: this.joined.markdown };
+        return this.renderRead({ ...this.joined, mode, input });
+      }
+
       let { url, markdown, unchangedSince } = await this.readDocument(page, extractMode);
       let pagesRead = 1;
       if (input.all_pages) {
         const limit = Math.min(Math.max(input.max_pages ?? 5, 1), 20);
-        for (; pagesRead < limit; pagesRead++) {
-          const added = await this.nextPageContent(page, extractMode, markdown);
-          if (added === null) break;
-          markdown = `${markdown}\n\n${added}`;
+        for (let lastRead = markdown; pagesRead < limit; pagesRead++) {
+          const next = await this.nextPageContent(page, extractMode, lastRead);
+          if (next === null) break;
+          lastRead = next.read;
+          markdown = `${markdown}\n\n${next.added}`;
         }
         url = page.url();
         unchangedSince = null;
+        this.joined = pagesRead > 1 ? { url, mode: extractMode, markdown, pagesRead } : null;
       }
       this.context.pageRead = { url, text: markdown };
       const served = this.alreadyServed(url, extractMode, `read|${mode}|${input.section ?? ''}|${input.cursor ?? 0}|${input.max_tokens ?? ''}`);
@@ -639,7 +673,9 @@ export class ContentHandler extends BaseHandler {
       scope = ` section ${section.id} "${section.title}"`;
     }
 
-    const maxChars = Math.min(Math.max(input.max_tokens ?? DEFAULT_READ_TOKENS, 200), MAX_READ_TOKENS) * CHARS_PER_TOKEN;
+    const listed = input.cursor || input.section || sections.length < 2 ? '' : renderOutline(sections).slice(0, 3000);
+    const wanted = Math.min(Math.max(input.max_tokens ?? DEFAULT_READ_TOKENS, 200), MAX_READ_TOKENS) * CHARS_PER_TOKEN;
+    const maxChars = Math.min(wanted, MAX_SHOWN_CHARS - listed.length - url.length);
     const cursor = Math.max(0, (input.cursor ?? 0) - offset);
     if (cursor >= text.length && text.length > 0) {
       const msg = `cursor ${input.cursor} is at or past the end of the text (${markdown.length} characters): it has all been read. Use find_in_page to search it, or read_page with a section.`;
@@ -650,7 +686,7 @@ export class ContentHandler extends BaseHandler {
 
     const header = `${url} — ${mode} content, ${markdown.length} characters${pages}${scope}${cursor > 0 ? `, from character ${cursor + offset}` : ''}`;
     // The outline goes with the first chunk only: it is what makes reading on unnecessary.
-    const outline = cursor === 0 && !input.section && sections.length > 1 && next !== null ? `\nSections:\n${renderOutline(sections)}\n` : '';
+    const outline = cursor === 0 && listed && next !== null ? `\nSections:\n${listed}\n` : '';
     const more = next === null
       ? ''
       : `\n[${text.length - next} characters left; read on with read_page cursor ${next + offset}, jump with section "<id>", or search with find_in_page]`;

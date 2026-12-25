@@ -2,13 +2,17 @@ import type { CSSProperties, ReactNode } from 'react';
 import { t } from '@extension/i18n';
 import { REPO_URL } from '@extension/shared';
 import type { ChatSessionMetadata } from '@extension/storage';
-import { IconForm, IconModeResearch, IconPrice, IconSummary } from './icons';
+import type { FavoritePrompt } from '@extension/storage/lib/prompt/favorites';
+import { IconBookmark, IconClose, IconForm, IconModeResearch, IconPrice, IconSummary } from './icons';
 import { relativeTime } from './time';
 
 interface EmptyChatProps {
   onSelectPrompt: (text: string) => void;
   recentSessions?: ChatSessionMetadata[];
   onSelectSession?: (sessionId: string) => void;
+  /** Requests bookmarked in the history, to start from again. */
+  savedPrompts?: FavoritePrompt[];
+  onDeletePrompt?: (id: number) => void;
   onDebugExtractDom?: () => void;
   isDebugExtractingDom?: boolean;
   /** The composer. */
@@ -69,7 +73,7 @@ export const Lamp = () => (
  * A new chat: the lamp, a greeting, the composer, then a few starting points and the latest chats. Typing a task is
  * the one thing to do here, so nothing else competes with the composer.
  */
-const EmptyChat = ({ onSelectPrompt, recentSessions = [], onSelectSession, onDebugExtractDom, isDebugExtractingDom = false, children }: EmptyChatProps) => {
+const EmptyChat = ({ onSelectPrompt, recentSessions = [], onSelectSession, savedPrompts = [], onDeletePrompt, onDebugExtractDom, isDebugExtractingDom = false, children }: EmptyChatProps) => {
   const recent = [...recentSessions].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 3);
   return (
     <div className="wg-scroll">
@@ -96,6 +100,29 @@ const EmptyChat = ({ onSelectPrompt, recentSessions = [], onSelectSession, onDeb
               </button>
             ))}
           </div>
+
+          {savedPrompts.length > 0 && (
+            <section aria-labelledby="wg-saved">
+              <h2 id="wg-saved" className="wg-group-label" style={{ marginLeft: 10 }}>
+                {t('empty_saved')}
+              </h2>
+              <ul>
+                {savedPrompts.map(prompt => (
+                  <li key={prompt.id} className="flex items-center gap-1">
+                    <button type="button" className="wg-row min-w-0 flex-1" title={prompt.content} onClick={() => onSelectPrompt(prompt.content)}>
+                      <IconBookmark size={15} style={{ color: 'var(--wg-text-3)' }} />
+                      <span className="wg-row-title min-w-0 flex-1" style={{ fontWeight: 400, fontSize: 'var(--wg-fs-base)' }}>
+                        {prompt.title}
+                      </span>
+                    </button>
+                    <button type="button" className="wg-icon-btn" style={{ width: 28, height: 28 }} onClick={() => onDeletePrompt?.(prompt.id)} aria-label={`${t('chat_bookmarks_delete')}: ${prompt.title}`} title={t('chat_bookmarks_delete')}>
+                      <IconClose size={13} />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
 
           {recent.length > 0 && onSelectSession && (
             <section aria-labelledby="wg-recent">

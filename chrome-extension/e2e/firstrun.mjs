@@ -1,4 +1,4 @@
-// The first run a new user has, on a fresh profile with nothing pre-seeded (the suites seed settings and consent):
+// The first run a new user has, on a fresh profile with no network and nothing pre-seeded (the suites seed settings and consent):
 //   no key -> welcome screen; save a key -> both roles get a model; the notice gates the agent until it is accepted, and
 //   the background refuses a task before that.
 //   node e2e/firstrun.mjs [dist]        (default ../dist; pass an unpacked release zip to test what ships)
@@ -20,7 +20,7 @@ const browser = await puppeteer.launch({
   executablePath: process.env.CHROMIUM_PATH ?? '/usr/bin/chromium',
   headless: true,
   userDataDir: profile,
-  args: [`--disable-extensions-except=${DIST}`, `--load-extension=${DIST}`, '--no-sandbox'],
+  args: [`--disable-extensions-except=${DIST}`, `--load-extension=${DIST}`, '--no-sandbox', '--host-resolver-rules=MAP * ~NOTFOUND'],
 });
 try {
   const worker = await browser.waitForTarget(t => t.type() === 'service_worker' && t.url().includes('background'), { timeout: 20000 });
@@ -54,7 +54,21 @@ try {
   const keyInput = await options.$('input[id$="-api-key"]');
   check('adding a provider offers an API key field', !!keyInput);
   await keyInput.type('sk-firstrun-not-a-real-key');
+  const goTo = name => options.evaluate(n => [...document.querySelectorAll('button')].find(b => b.innerText.trim().startsWith(n))?.click(), name).then(() => sleep(500));
+  await goTo('Appearance');
+  const hidden = await options.evaluate(() => !document.querySelector('input[id$="-api-key"]')?.offsetParent);
+  await goTo('Models');
+  check('a key typed but not saved is still there after a look at another tab', hidden && (await options.$eval('input[id$="-api-key"]', i => i.value).catch(() => '')) === 'sk-firstrun-not-a-real-key');
   await options.evaluate(() => [...document.querySelectorAll('button')].find(b => /^save$/i.test(b.innerText.trim()))?.click());
+  // The key is checked with the service first. Nothing is reachable here, so the page has to say so and offer a way on.
+  await options.waitForFunction(() => [...document.querySelectorAll('button')].some(b => /anyway/i.test(b.innerText)), { timeout: 20000 }).catch(() => {});
+  const early = Object.keys((await stored(options))['llm-api-keys']?.providers ?? {});
+  const anyway = await options.evaluate(() => {
+    const button = [...document.querySelectorAll('button')].find(b => /anyway/i.test(b.innerText));
+    button?.click();
+    return !!button;
+  });
+  check('a key that could not be checked is not saved silently', anyway && early.length === 0, `button=${anyway} saved=${early}`);
   await sleep(1500);
 
   const afterSave = await stored(options);

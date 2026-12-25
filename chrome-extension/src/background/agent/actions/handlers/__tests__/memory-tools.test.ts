@@ -127,6 +127,21 @@ describe('assert', () => {
     expect(prompts).toContain('is not on the page you are on');
   });
 
+  it('passes a quote copied from the element list with its markup, and still refuses its words when absent', async () => {
+    const quote = (price: string) =>
+      `Uber - $50 Gift Card />\n\t[76]^<a href="/product/uber-50-gift-card/J33#tabbed-custome...">Rating 4.9 out of 5 />\n\t[77]<button type="button" covered="region skip target" disabled="true">${price} />`;
+    const { context } = await finishOn(
+      ['Uber - $50 Gift Card', 'Rating 4.9 out of 5', 'Unavailable'],
+      [
+        call('assert', { claim: 'It is unavailable', evidence: quote('Unavailable') }),
+        call('assert', { claim: 'It is in stock', evidence: quote('In stock') }),
+        call('assert', { claim: 'It is unavailable', evidence: '[76]^ <a href="/product/x">' }),
+      ],
+      'The $50 Uber gift card is unavailable',
+    );
+    expect(context.assertions.map(item => item.passed)).toEqual([true, false, false]);
+  });
+
   it('sends back once a success stating a value no page showed and no assert passed', async () => {
     const { prompts } = await finishOn(['The Blue Widget costs $42.00'], [], 'The Blue Widget costs $19.00');
     expect(prompts).toContain('the answer states "19.00", which the current page does not show');
@@ -185,7 +200,40 @@ describe('a claim checked before the task changed the page', () => {
     await settle(h.executor.execute());
     const context = h.executor.getContext();
     expect(context.assertions.map(item => item.passed)).toEqual([true, true]);
-    expect(textOf(h.llm.requests.map(request => request.messages).flat())).toContain('showed it earlier in this task');
+    expect(textOf(h.llm.requests.map(request => request.messages).flat())).toContain('showed those words earlier in this task');
+  });
+});
+
+describe('what a quote was read from', () => {
+  const assertLevy = call('assert', { claim: 'The levy is R 3 900', evidence: 'Levies R 3 900' });
+  const runOne = async (h: ReturnType<typeof createHarness>, before?: (context: ReturnType<typeof h.executor.getContext>) => void) => {
+    before?.(h.executor.getContext());
+    await settle(h.executor.execute());
+    return h;
+  };
+
+  it('scrolls checked words that are below the fold into view, and leaves the page alone when they are on screen', async () => {
+    const plans = [plan(), planDone('The levy is R 3 900.'), planDone('The levy is R 3 900.')];
+    const make = (page: { text: string[]; offscreenText?: string[] }) =>
+      createHarness({ task: 'What is the levy', pages: [{ url: 'https://homes.test/1', title: 'Flat', ...page }], planner: plans, navigator: [[assertLevy], [done('x')]] });
+    const below = await runOne(make({ text: ['A flat'], offscreenText: ['Levies R 3 900'] }));
+    expect(below.browser.actions).toContainEqual({ type: 'scroll_to_text', text: 'Levies R 3 900' });
+    const inView = await runOne(make({ text: ['Levies R 3 900'] }));
+    expect(inView.browser.actions.filter(action => action.type === 'scroll_to_text')).toEqual([]);
+    // A quote over two items with the first in view: the second is the one to show, by the words only it has.
+    const both = call('assert', { claim: 'Two jobs', evidence: 'Electronics Engineer\nOpen to the public\nCivil Engineer' });
+    const list = createHarness({ task: 'Name two jobs', pages: [{ url: 'https://jobs.test/', title: 'Jobs', text: ['Electronics Engineer'], offscreenText: ['Open to the public', 'Open to the public', 'Civil Engineer'] }], planner: plans, navigator: [[both], [done('x')]] });
+    await runOne(list);
+    expect(list.browser.actions).toContainEqual({ type: 'scroll_to_text', text: 'Civil Engineer' });
+  });
+
+  it('backs a claim with the data fetch_json read from this site, never with another site\'s', async () => {
+    const plans = [plan(), planDone('The levy is R 3 900.'), planDone('The levy is R 3 900.'), planDone('The levy is R 3 900.')];
+    for (const [url, passed] of [['https://api.homes.test/v1/1', true], ['https://elsewhere.test/1', false]] as const) {
+      const h = createHarness({ task: 'What is the levy', pages: [{ url: 'https://homes.test/1', title: 'Flat', text: ['A flat'] }], planner: plans, navigator: [[assertLevy], [done('x')]] });
+      await runOne(h, context => { context.jsonRead = { url, text: '{"label":"Levies R 3 900"}' }; });
+      expect(h.executor.getContext().assertions[0].passed).toBe(passed);
+    }
   });
 });
 

@@ -5,7 +5,7 @@ import type { TodoItem } from '@src/background/agent/types';
 import type { z } from 'zod';
 import { Actors, ExecutionState } from '../../event/types';
 import { BaseHandler } from './base';
-import { evidenceOnPage } from '../../validation/done-evidence';
+import { evidenceInReply, evidenceOnPage, quoteContext } from '../../validation/done-evidence';
 
 /** The agent's memory of its own work: the scratchpad it keeps for itself, apart from the findings it keeps for the user. */
 export class MemoryHandler extends BaseHandler {
@@ -90,7 +90,10 @@ export class MemoryHandler extends BaseHandler {
         todos.push({ text, done: false });
         added.push(text);
       }
-      msg = added.length === wanted.length ? `${added.length} added.` : `${added.length} added; the rest were already on the list.`;
+      // Re-adding the list after a re-plan cost a model call each time in live runs (22 of 73 task_notes calls).
+      msg = added.length === 0
+        ? 'Nothing changed: every part is already on your checklist under [TASK NOTES]. Do not add them again; act on the page.'
+        : added.length === wanted.length ? `${added.length} added.` : `${added.length} added; the rest were already on the list.`;
     } else {
       const picked = wanted.map(item => find(todos, item));
       const missing = wanted.filter((_, i) => picked[i] === undefined);
@@ -148,14 +151,15 @@ export class MemoryHandler extends BaseHandler {
     // Words already checked on a page earlier in this task still count after the task itself changed the page (a
     // modal it was asked to close, a form it submitted): refusing them sent a live run back to reopen what it had closed.
     // Only a substantial part of an earlier quote counts: a fragment like "$" or "the" would back any claim at all.
-    const earlier = onPage || !claim || !evidence
+    const inReply = !onPage && !!claim && evidenceInReply(this.context, evidence);
+    const earlier = onPage || inReply || !claim || !evidence
       ? undefined
       : this.context.assertions.find(item => {
           const before = key(item.evidence);
           const now = key(evidence);
           return item.passed && (before === now || (now.length >= 12 && before.includes(now) && now.length >= before.length / 2));
         });
-    const passed = onPage || !!earlier;
+    const passed = onPage || inReply || !!earlier;
     this.context.assertions.push({ claim, evidence, url: earlier?.url ?? url, passed });
 
     if (!passed) {
@@ -167,8 +171,11 @@ export class MemoryHandler extends BaseHandler {
     }
 
     const msg = earlier
-      ? `${earlier.url} showed it earlier in this task; the claim is backed and you may report it. Do not go back to check it again.`
-      : `${url} shows it; the claim is backed and you may report it.`;
+      ? `${earlier.url} showed those words earlier in this task. Do not go back to check them again.`
+      : inReply
+        ? `Those words are in the data ${this.context.jsonRead?.url} answered. Whether they prove the claim is yours to judge.`
+        : `Those words are on ${url}. ${quoteContext(this.context, claim, evidence)}Whether they prove the claim is yours to judge.`;
+    if (onPage) await this.showQuote(evidence, claim);
     this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_OK, msg);
     return new ActionResult({ extractedContent: msg, includeInMemory: true });
   }

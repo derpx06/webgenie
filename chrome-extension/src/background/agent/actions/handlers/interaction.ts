@@ -1,5 +1,7 @@
+import { elementName } from '../../agents/navigator/presence';
 import { ActionResult } from '@src/background/agent/types';
 import type {
+  applyFilterActionSchema,
   clickElementActionSchema,
   fillFormActionSchema,
   handleDialogActionSchema,
@@ -7,7 +9,8 @@ import type {
   selectDropdownOptionActionSchema,
   uploadFileActionSchema,
 } from '../schemas';
-import { currentIndexFor } from '../../validation/service';
+import { commitTarget, currentIndexFor, samePaddedNumber } from '../../validation/service';
+import { PANEL_APPLY, controlName } from '../../validation/done-evidence';
 import type { z } from 'zod';
 import { t } from '@extension/i18n';
 import { Actors, ExecutionState } from '../../event/types';
@@ -15,6 +18,7 @@ import { BaseHandler, unescapeNewlines } from './base';
 import { OWN_ACTION_NOTE } from '../../messages/utils';
 import type Page from '@src/background/browser/page';
 import type { MouseOutcome } from '@src/background/browser/page';
+import { closeOption } from '@src/background/browser/util';
 import type { DOMElementNode } from '@src/background/browser/dom/views';
 import { registerSecret } from '@src/background/trace';
 
@@ -57,9 +61,33 @@ export class InteractionHandler extends BaseHandler {
     return { page, node };
   }
 
+  /** Finds the element, and tells the user what is about to happen to it by the name it has on the page. */
+  private async startOn(index: number, say: (name: string) => string): Promise<{ page: Page; node: DOMElementNode }> {
+    const tell = (name: string) => this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_START, say(name ? `“${name.slice(0, 60)}”` : t('act_unnamed')));
+    const found = await this.resolveIndex(index).catch(error => {
+      tell('');
+      throw error;
+    });
+    tell(elementName(found.node));
+    return found;
+  }
+
+  /** A tab that appeared and was opened by this page: one the person or another worker opened meanwhile is not this click's. */
+  private async openedFrom(page: Page, tabsBefore: Set<number>): Promise<number | undefined> {
+    const { browserContext } = this.context;
+    for (const id of await browserContext.getAllTabIds()) {
+      if (tabsBefore.has(id)) continue;
+      const tab = await browserContext.browser.getTab(id).catch(() => null);
+      if (tab?.openerTabId === page.tabId) return id;
+    }
+    return undefined;
+  }
+
   /** What a pointer action caused beyond the page itself: a dialog, a file chooser, a new tab (which becomes current). */
-  private async describeOutcome(outcome: MouseOutcome, tabsBefore: Set<number>): Promise<string> {
+  private async describeOutcome(outcome: MouseOutcome, tabsBefore: Set<number>, page: Page): Promise<string> {
     const notes: string[] = [];
+    if (outcome.closedPopup) notes.push(`A pop-up lay over it and was closed first: "${outcome.closedPopup}".`);
+    if (outcome.unseen) notes.push('It has no visible area on the page, so it was pressed the way a screen reader does; check that the page changed.');
     if (outcome.dialog) {
       notes.push(`It opened a JavaScript ${outcome.dialog.type} dialog: "${outcome.dialog.message}". Call handle_dialog to answer it.`);
     }
@@ -69,7 +97,7 @@ export class InteractionHandler extends BaseHandler {
     if (!outcome.dialog) {
       // The gesture watched for the tab it opened and waited for it; the tab list is the fallback for one that arrived
       // by another route. Either way the agent follows it: work left behind in the old tab is work on the wrong page.
-      const newTabId = outcome.newTabId ?? [...(await this.context.browserContext.getAllTabIds())].find(id => !tabsBefore.has(id));
+      const newTabId = outcome.newTabId ?? (await this.openedFrom(page, tabsBefore));
       if (newTabId !== undefined) {
         notes.push(t('act_click_newTabOpened'));
         await this.context.browserContext.switchTab(newTabId);
@@ -80,16 +108,15 @@ export class InteractionHandler extends BaseHandler {
 
   private async pointerAction(
     index: number,
-    startMessage: string,
+    startMessage: (name: string) => string,
     act: (page: Page, node: DOMElementNode) => Promise<MouseOutcome>,
     okMessage: (node: DOMElementNode) => string,
     verb: string,
   ): Promise<ActionResult> {
-    this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_START, startMessage);
-    const { page, node } = await this.resolveIndex(index);
+    const { page, node } = await this.startOn(index, startMessage);
     const tabsBefore = await this.context.browserContext.getAllTabIds();
     const outcome = await act(page, node);
-    const extra = await this.describeOutcome(outcome, tabsBefore);
+    const extra = await this.describeOutcome(outcome, tabsBefore, page);
     this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_OK, okMessage(node) + extra);
     return new ActionResult({ extractedContent: ownAction(`You ${verb} [${index}] "${describe(node)}"`) + extra, includeInMemory: true });
   }
@@ -104,7 +131,7 @@ export class InteractionHandler extends BaseHandler {
     if (input.hover) {
       return this.pointerAction(
         input.index,
-        `Hovering over element ${input.index}`,
+        name => t('act_hover_start', [name]),
         (page, node) => page.hoverNode(node),
         node => `Hovered over element ${input.index}: ${describe(node)}`,
         'hovered over',
@@ -113,7 +140,7 @@ export class InteractionHandler extends BaseHandler {
     if (input.right) {
       return this.pointerAction(
         input.index,
-        `Right clicking element ${input.index}`,
+        name => t('act_rightClick_start', [name]),
         (page, node) => page.rightClickNode(node),
         node => `Right clicked element ${input.index}: ${describe(node)}`,
         'right-clicked',
@@ -121,7 +148,7 @@ export class InteractionHandler extends BaseHandler {
     }
     return this.pointerAction(
       input.index,
-      t('act_click_start', [input.index.toString()]),
+      name => t('act_click_start', [name]),
       (page, node) => page.clickNode(node, input.double ? 2 : 1),
       node => t('act_click_ok', [input.index.toString(), describe(node)]),
       input.double ? 'double-clicked' : 'clicked',
@@ -168,8 +195,7 @@ export class InteractionHandler extends BaseHandler {
   }
 
   private async dragOnto(index: number, targetIndex: number): Promise<ActionResult> {
-    this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_START, `Dragging element ${index} onto ${targetIndex}`);
-    const { page, node } = await this.resolveIndex(index);
+    const { page, node } = await this.startOn(index, name => t('act_drag_start', [name]));
     const { node: target } = await this.resolveIndex(targetIndex);
     await page.dragNode(node, target);
     const msg = `Dragged element ${index} (${describe(node)}) onto element ${targetIndex} (${describe(target)})`;
@@ -181,8 +207,7 @@ export class InteractionHandler extends BaseHandler {
   }
 
   async handleInputText(input: z.infer<typeof inputTextActionSchema.schema>): Promise<ActionResult> {
-    this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_START, t('act_inputText_start', [input.index.toString()]));
-    const { page, node } = await this.resolveIndex(input.index);
+    const { page, node } = await this.startOn(input.index, name => t('act_inputText_start', [name]));
     // Only a box that holds several lines gets escaped line breaks turned into real ones; a one-line field keeps the text.
     const attrs = node.attributes ?? {};
     const multiline = /^textarea$/i.test(node.tagName ?? '') || (attrs.contenteditable !== undefined && attrs.contenteditable !== 'false') || attrs['aria-multiline'] === 'true';
@@ -194,6 +219,7 @@ export class InteractionHandler extends BaseHandler {
     // A password never leaves the page again: messages show its length only.
     const shown = outcome.secret ? '•'.repeat(input.text.length) : input.text;
     const msg = t('act_inputText_ok', [shown, input.index.toString()]);
+    const matched = outcome.matched || samePaddedNumber(input.text, outcome.actual);
     this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_OK, msg);
     return new ActionResult({
       extractedContent: ownAction(`You typed "${shown}" into [${input.index}]${input.submit ? ' and pressed Enter' : ''}`),
@@ -201,8 +227,8 @@ export class InteractionHandler extends BaseHandler {
       evidence: [
         {
           kind: 'target_value',
-          passed: outcome.matched,
-          message: outcome.matched ? 'The field contains the typed text.' : 'The field shows a different value than the typed text.',
+          passed: matched,
+          message: matched ? 'The field contains the typed text.' : 'The field shows a different value than the typed text.',
           before: { expectedLength: input.text.length },
           after: outcome.secret
             ? { actualLength: outcome.actualLength }
@@ -249,7 +275,12 @@ export class InteractionHandler extends BaseHandler {
       // A radio, checkbox or switch is set by clicking it to the state asked for ("checked", "yes", its label: on;
       // "unchecked", "no", "off": off). Typing into it replaced its value with "checked" and the form sent that (live T17).
       if (isToggle(target.node)) {
-        const wantOn = !/^(false|no|off|unchecked|unselected|0)$/i.test(target.value.trim());
+        const value = target.value.trim().toLowerCase();
+        const label = describe(target.node).replace(/\s+/g, ' ').trim().toLowerCase();
+        // "No" given to the radio called "No" (or "No, thanks") chooses it; given to any other control it means off.
+        const isRadio = target.node.attributes.role === 'radio' || target.node.attributes.type === 'radio';
+        const byLabel = value !== '' && (label === value || (isRadio && label.startsWith(value) && !/^\w/.test(label.slice(value.length))));
+        const wantOn = byLabel || !/^(false|no|off|unchecked|unselected|0)$/.test(value);
         const isOn = toggleState(target.node);
         if (isOn !== wantOn) await page.clickNode(target.node, 1);
         filled.push(`[${target.index}] ${wantOn ? 'checked' : 'unchecked'}`);
@@ -258,9 +289,10 @@ export class InteractionHandler extends BaseHandler {
       const outcome = await page.inputTextNode(target.node, target.value);
       if (outcome.secret) registerSecret(target.value);
       const shownValue = outcome.secret ? '•'.repeat(target.value.length) : target.value;
-      allMatched &&= outcome.matched;
+      const matched = outcome.matched || samePaddedNumber(target.value, outcome.actual);
+      allMatched &&= matched;
       filled.push(
-        outcome.matched
+        matched
           ? `[${target.index}] "${shownValue}"`
           : `[${target.index}] shows "${outcome.secret ? '•'.repeat(outcome.actualLength ?? 0) : (outcome.actual ?? '').slice(0, 60)}" instead of "${shownValue}"`,
       );
@@ -290,8 +322,7 @@ export class InteractionHandler extends BaseHandler {
   }
 
   async handleSelectDropdownOption(input: z.infer<typeof selectDropdownOptionActionSchema.schema>): Promise<ActionResult> {
-    this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_START, t('act_selectDropdownOption_start', [input.text, input.index.toString()]));
-    const { page, node } = await this.resolveIndex(input.index);
+    const { page, node } = await this.startOn(input.index, name => t('act_selectDropdownOption_start', [input.text, name]));
     const outcome = await page.selectOption(node, input.text);
     if (!outcome.selected) {
       this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_FAIL, outcome.message);
@@ -303,6 +334,178 @@ export class InteractionHandler extends BaseHandler {
       includeInMemory: true,
       evidence: [{ kind: 'selection', passed: outcome.confirmed, message: outcome.message }],
     });
+  }
+
+  /**
+   * One filter set from end to end: open its section, pick the choice, press that panel's Apply, and read back what the page
+   * shows. Live, the clicks of this were left half done again and again: the section opened and nothing ticked, or the box
+   * ticked and Apply never pressed. Every press passes the same gate as a click: what may order, pay or send is not pressed.
+   */
+  async handleApplyFilter(input: z.infer<typeof applyFilterActionSchema.schema>): Promise<ActionResult> {
+    const { page, node } = await this.startOn(input.index, name => `Filtering by ${name}: ${input.choice}`);
+    const choice = input.choice.trim();
+    const url = page.url();
+    const finish = (message: string, passed: boolean) => {
+      this.context.emitEvent(Actors.NAVIGATOR, passed ? ExecutionState.ACT_OK : ExecutionState.ACT_FAIL, message);
+      return new ActionResult({ extractedContent: message, includeInMemory: true, evidence: [{ kind: 'selection', passed, message }] });
+    };
+    if (node.tagName?.toLowerCase() === 'select' || /^(?:combobox|listbox)$/.test(node.attributes.role ?? '')) {
+      const outcome = await page.selectOption(node, choice);
+      return finish(outcome.message, outcome.selected && outcome.confirmed);
+    }
+    const press = async (target: DOMElementNode) => {
+      if (this.context.stopped) throw new Error('The task was stopped.');
+      const form = await page.formCommitInfo(target);
+      if (commitTarget('click_element', { commits: 'none' }, page.url(), target, form)) throw new Error(`"${describe(target)}" may order, pay or send something, so it is not a filter. If it is what the task needs, use click_element.`);
+      const tabsBefore = await this.context.browserContext.getAllTabIds();
+      const outcome = await page.clickNode(target, 1);
+      const extra = await this.describeOutcome(outcome, tabsBefore, page);
+      // A dialog, a chooser or a new tab is no filter: the model decides what comes next.
+      if (outcome.dialog || outcome.fileChooser || (await this.context.browserContext.getCurrentPage()) !== page) throw new Error(`"${describe(target)}" was pressed, and it did not work as a filter.${extra}`);
+      return page.getState(false);
+    };
+    const name = (item: DOMElementNode) => (item.attributes['aria-label'] || describe(item)).replace(/\s+/g, ' ').trim();
+    const before = new Set([...(await page.getCurrentState()).selectorMap.values()].map(item => item.backendNodeId));
+    const filter = input.filter?.trim() || name(node);
+    let state = await page.getCurrentState();
+    let option: DOMElementNode | undefined = isToggle(node) ? node : undefined;
+    let fresh: DOMElementNode[] = [];
+    // The words as given come first: a number at the end may be a count ("Permanent (12)") or the choice itself ("Under 25").
+    const wanted = choice.toLowerCase();
+    const uncounted = (item: DOMElementNode) => name(item).replace(/\s*\([\d,.]+\+?\)$/, '');
+    const above = (item: DOMElementNode) => {
+      const boxes: DOMElementNode[] = [];
+      for (let up = item.parent; up; up = up.parent) boxes.push(up);
+      return boxes;
+    };
+    // The section named, or what was opened: "2" is in Bedrooms and in Bathrooms, and the one asked for is the nearer.
+    let anchor = node;
+    const nearest = (matches: DOMElementNode[]) => {
+      if (matches.length < 2) return matches[0];
+      const order = [...state.selectorMap.values()];
+      const at = order.findIndex(item => item.backendNodeId === anchor.backendNodeId);
+      const around = above(order[at] ?? anchor);
+      // By the closest box they share, then what the opening brought, then the first one below the section's name: the
+      // page read leaves out plain boxes, so the first often says nothing.
+      const rank = (item: DOMElementNode) => {
+        const shared = above(item).map(up => around.indexOf(up)).find(index => index >= 0) ?? around.length;
+        const below = order.indexOf(item) - at;
+        return [shared, before.has(item.backendNodeId) ? 1 : 0, below > 0 ? below : order.length - below];
+      };
+      const closer = (a: number[], b: number[]) => (a.map((value, index) => value - b[index]).find(gap => gap !== 0) ?? 0) < 0;
+      return matches.reduce((best, item) => (closer(rank(item), rank(best)) ? item : best));
+    };
+    const look = () => {
+      const items = [...state.selectorMap.values()];
+      fresh = items.filter(item => !before.has(item.backendNodeId) && name(item) && name(item).length <= 60);
+      // An open panel's choices were there already, so any box counts; other elements only when the opening brought them.
+      const pool = items.filter(item => isToggle(item) || /^(?:option|menuitem|menuitemradio|menuitemcheckbox)$/.test(item.attributes.role ?? '') || fresh.includes(item));
+      const near = closeOption(pool.map(uncounted), wanted);
+      const counted = pool.filter(item => controlName(name(item)) === wanted);
+      return (
+        nearest(pool.filter(item => name(item).toLowerCase() === wanted || uncounted(item).toLowerCase() === wanted)) ??
+        // A bare number at the end is a count only when one choice alone reads so: "Windows" is not "Windows 10" beside "Windows 11".
+        (counted.length === 1 ? counted[0] : undefined) ??
+        (near === null ? undefined : nearest(pool.filter(item => uncounted(item) === near)))
+      );
+    };
+    // A panel that fetches its choices shows them a moment later.
+    const lookTwice = async () => {
+      const found = look();
+      if (found) return found;
+      await new Promise(resolve => setTimeout(resolve, 800));
+      state = await page.getState(false);
+      return look();
+    };
+    // Many sites keep every section inside one "Filter" panel (live, two of three shops): the section is opened there next.
+    const section = () => {
+      const called = input.filter?.trim().toLowerCase();
+      return called
+        ? [...state.selectorMap.values()].find(item => item.backendNodeId !== node.backendNodeId && item.tagName?.toLowerCase() !== 'a' && !isToggle(item) && uncounted(item).toLowerCase() === called)
+        : undefined;
+    };
+    // What is open already is not pressed: a second press on "Filter" closes it.
+    anchor = section() ?? node;
+    // A closed section shows none of its choices: what matches now belongs to another one.
+    if (anchor.attributes['aria-expanded'] !== 'false') option ??= look();
+    if (!option && !section() && node.attributes['aria-expanded'] !== 'true') {
+      state = await press(node);
+      option = await lookTwice();
+    }
+    const inner = option ? undefined : section();
+    if (inner) {
+      anchor = inner;
+      if (inner.attributes['aria-expanded'] !== 'true') state = await press(inner);
+      option = await lookTwice();
+    }
+    if (!option) {
+      // Choices that are plain links, there all along (live, a bookshop's "Hardcover (97)"): only when one alone has the name.
+      const links = [...state.selectorMap.values()].filter(item => item.backendNodeId !== node.backendNodeId && uncounted(item).toLowerCase() === wanted);
+      if (links.length === 1) option = links[0];
+    }
+    // A section can hold a list to choose from instead of boxes (live, a government site's "Topic").
+    for (const list of option ? [] : fresh.concat([...state.selectorMap.values()].filter(item => !before.has(item.backendNodeId) && !name(item))).filter(item => item.tagName?.toLowerCase() === 'select').slice(0, 3)) {
+      if (!(await page.selectOption(list, choice)).selected) continue;
+      option = list;
+      state = await page.getState(false);
+      break;
+    }
+    if (!option) {
+      const offered = [...new Set(fresh.map(name))].slice(0, 25);
+      return finish(`"${filter}" is open, and nothing in it reads "${choice}".${offered.length > 0 ? ` It shows: ${offered.map(item => `"${item}"`).join(', ')}. Pick one of these, or fill its fields.` : ' Read the page for what it offers now.'}`, false);
+    }
+    const picked = option.tagName?.toLowerCase() === 'select' ? choice : name(option);
+    const id = option.backendNodeId;
+    const listed = option.tagName?.toLowerCase() === 'select';
+    if (!listed && (!isToggle(option) || toggleState(option) !== true)) state = await press(option);
+    // The Apply of this panel, not of the page: the closest box around the choice that holds one.
+    let apply: DOMElementNode | undefined;
+    const items = [...state.selectorMap.values()];
+    const applies = items.filter(item => (item.tagName?.toLowerCase() === 'button' || item.attributes.role === 'button') && item.attributes.disabled !== 'true' && PANEL_APPLY.test(name(item)));
+    const inside = (item: DOMElementNode, box: DOMElementNode) => {
+      for (let up = item.parent; up; up = up.parent) if (up === box) return true;
+      return false;
+    };
+    const bare = (item: DOMElementNode) => /^\W*apply\W*$/i.test(name(item));
+    let box = items.find(item => item.backendNodeId === id)?.parent ?? null;
+    for (let level = 0; box && level < 12 && !apply && !/^(?:body|main|html)$/i.test(box.tagName ?? ''); level++, box = box.parent) {
+      const here = applies.filter(item => inside(item, box!));
+      // Several at once are a list's own buttons (each job has its "Apply"), and none of them is this panel's.
+      if (here.length > 1) break;
+      // A box that also holds a link to somewhere else is the page, not the panel: a bare "Apply" there may send something.
+      if (here[0] && bare(here[0]) && items.some(item => item.tagName?.toLowerCase() === 'a' && !/^(?:#|javascript:|$)/i.test(item.attributes.href ?? '') && inside(item, box!)) && before.has(here[0].backendNodeId)) break;
+      apply = here[0];
+    }
+    // "Apply" alone also sends a job or a loan application. The button of a form that is no search, or beside a box nobody
+    // opened a filter for, is left to click_element, where the model says what the press commits and the user is asked.
+    let leftAlone = '';
+    if (apply && bare(apply)) {
+      const form = isToggle(node) ? null : await page.formCommitInfo(apply);
+      if (!form || (form.inForm && form.isSubmitter && !form.searchForm)) {
+        leftAlone = name(apply);
+        apply = undefined;
+      }
+    }
+    const pressed = apply ? name(apply) : '';
+    if (apply) state = await press(apply);
+    const chosen = () => {
+      const now = [...state.selectorMap.values()].find(item => item.backendNodeId === id);
+      return !!now && (listed || toggleState(now) === true || now.attributes['aria-selected'] === 'true');
+    };
+    // A list that filters itself shows the choice, in its box or its address, a moment after the press.
+    if (!chosen() && page.url() === url) {
+      await new Promise(resolve => setTimeout(resolve, 1000));
+      state = await page.getState(false);
+    }
+    const set = chosen();
+    const moved = page.url() !== url;
+    // "Sony" in a menu called Brands is a link to a page about Sony (live): the search that was filtered is gone.
+    const left = moved && new URL(page.url()).pathname !== new URL(url).pathname;
+    const passed = !leftAlone && !left && (set || moved || !!pressed);
+    return finish(
+      `Filter "${filter}": chose "${picked}"${pressed ? ` and pressed "${pressed}"` : ''}.${set ? ' It shows as chosen.' : ''}${moved ? ` The address is now ${page.url()}.` : ''}${leftAlone ? ` "${leftAlone}" was not pressed, because it may send a form: if it only applies the filter, press it with click_element.` : left ? ' That is another page than the list this started from: check that what was searched for and set before still holds there; if not, go_back and use the filter of the list itself.' : passed ? ' Check that the list changed; this wording is evidence for the requirement.' : ' The page does not show it as chosen yet: look for it before going on.'}`,
+      passed,
+    );
   }
 
   async handleHandleDialog(input: z.infer<typeof handleDialogActionSchema.schema>): Promise<ActionResult> {

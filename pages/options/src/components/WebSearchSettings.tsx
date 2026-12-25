@@ -65,10 +65,16 @@ export const WebSearchSettings = ({ isDarkMode = false }: { isDarkMode?: boolean
             id="wg-search-key"
             type="password"
             autoComplete="off"
+            aria-describedby={settings.keys[current.keyField] ? undefined : 'wg-search-nokey'}
             className={field}
             value={settings.keys[current.keyField]}
-            onChange={event => void save({ keys: { ...settings.keys, [current.keyField!]: event.target.value } })}
+            onChange={event => void save({ keys: { ...settings.keys, [current.keyField!]: event.target.value.trim() } })}
           />
+          {!settings.keys[current.keyField] && (
+            <p id="wg-search-nokey" className="text-[13px]" style={{ color: 'var(--wg-primary-ink)' }}>
+              {t('options_search_noKey', [current.label()])}
+            </p>
+          )}
           <p className={text}>
             {t('options_search_privacy', [current.label()])}{' '}
             <a href={current.signup} target="_blank" rel="noreferrer noopener" className="underline">

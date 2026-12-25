@@ -1,5 +1,5 @@
-import { useState, useCallback, useRef, useEffect } from 'react';
-import { type Message, type ChatSessionMetadata, chatHistoryStore } from '@extension/storage';
+import { useState, useCallback, useRef } from 'react';
+import { Actors, type Message, type ChatSessionMetadata, chatHistoryStore } from '@extension/storage';
 
 /**
  * useChatSession manages the state and persistence of a single chat conversation.
@@ -7,19 +7,24 @@ import { type Message, type ChatSessionMetadata, chatHistoryStore } from '@exten
  */
 export const useChatSession = () => {
     const [messages, setMessages] = useState<Message[]>([]);
-    const [currentSessionId, setCurrentSessionId] = useState<string | null>(null);
     const [chatSessions, setChatSessions] = useState<ChatSessionMetadata[]>([]);
-    const [isFollowUpMode, setIsFollowUpMode] = useState(false);
-    const [isHistoricalSession, setIsHistoricalSession] = useState(false);
+    // A ref, not state: events for a task started or resumed a moment ago already belong to this chat.
     const sessionIdRef = useRef<string | null>(null);
-    const messagesEndRef = useRef<HTMLDivElement>(null);
-
-    useEffect(() => {
-        sessionIdRef.current = currentSessionId;
-    }, [currentSessionId]);
+    // Saves run in order, and opening or deleting a chat waits for them: neither may meet a half-written conversation.
+    const saveQueueRef = useRef<Promise<unknown>>(Promise.resolve());
 
     // Following the newest message is useStickyScroll's job now: it only follows while the
     // view is already at the bottom, so scrolling back to read is never undone.
+
+    /** The newest message on screen. */
+    const lastMessageRef = useRef<Message | null>(null);
+
+    /** Adds a message to a chat's history only: one that is not on screen, whose task goes on without being watched. */
+    const saveMessage = useCallback((message: Message, sessionId: string) => {
+        saveQueueRef.current = saveQueueRef.current
+            .then(() => chatHistoryStore.addMessage(sessionId, message))
+            .catch(err => console.error('Failed to save message to history:', err));
+    }, []);
 
     /**
      * Adds a new message to the local state and asynchronously persists it to storage.
@@ -29,6 +34,10 @@ export const useChatSession = () => {
      */
     const appendMessage = useCallback((newMessage: Message, sessionId?: string | null) => {
         const progressMessage = 'Showing progress...';
+        // A question still open is asked again when its chat is opened again; it is already there.
+        const last = lastMessageRef.current;
+        if (newMessage.actor === Actors.HITL && last?.actor === Actors.HITL && last.content === newMessage.content) return;
+        if (newMessage.content !== progressMessage) lastMessageRef.current = newMessage;
         setMessages(prev => {
             // Filter out transient 'progress' markers to keep the UI clean
             const filteredMessages = prev.filter((msg, idx) => !(msg.content === progressMessage && idx === prev.length - 1));
@@ -37,11 +46,9 @@ export const useChatSession = () => {
 
         const effectiveSessionId = sessionId !== undefined ? sessionId : sessionIdRef.current;
         if (effectiveSessionId && newMessage.content !== progressMessage) {
-            chatHistoryStore.addMessage(effectiveSessionId, newMessage).catch(err =>
-                console.error('Failed to save message to history:', err)
-            );
+            saveMessage(newMessage, effectiveSessionId);
         }
-    }, []);
+    }, [saveMessage]);
 
     const loadChatSessions = useCallback(async () => {
         try {
@@ -54,15 +61,18 @@ export const useChatSession = () => {
 
     const handleSessionSelect = useCallback(async (sessionId: string) => {
         try {
-            const fullSession = await chatHistoryStore.getSession(sessionId);
-            if (fullSession && fullSession.messages.length > 0) {
-                setCurrentSessionId(fullSession.id);
-                // Set now, not after the next render: events for a task resumed right after loading belong here.
-                sessionIdRef.current = fullSession.id;
-                setMessages(fullSession.messages);
-                setIsFollowUpMode(false);
-                setIsHistoricalSession(true);
-            }
+            // Read again when something was saved meanwhile: a running task writes to its chat while it is being opened.
+            let saved: Promise<unknown>;
+            let fullSession: Awaited<ReturnType<typeof chatHistoryStore.getSession>>;
+            do {
+                saved = saveQueueRef.current;
+                await saved;
+                fullSession = await chatHistoryStore.getSession(sessionId);
+            } while (saved !== saveQueueRef.current);
+            if (!fullSession) return false;
+            sessionIdRef.current = fullSession.id;
+            lastMessageRef.current = fullSession.messages.at(-1) ?? null;
+            setMessages(fullSession.messages);
             return true;
         } catch (error) {
             console.error('Failed to load session:', error);
@@ -72,45 +82,36 @@ export const useChatSession = () => {
 
     const handleSessionDelete = useCallback(async (sessionId: string) => {
         try {
+            await saveQueueRef.current;
             await chatHistoryStore.deleteSession(sessionId);
             await loadChatSessions();
-            if (sessionId === currentSessionId) {
+            if (sessionId === sessionIdRef.current) {
                 setMessages([]);
-                setCurrentSessionId(null);
+                sessionIdRef.current = null;
             }
         } catch (error) {
             console.error('Failed to delete session:', error);
         }
-    }, [currentSessionId, loadChatSessions]);
+    }, [loadChatSessions]);
 
     const createNewSession = useCallback(async (title: string) => {
         const newSession = await chatHistoryStore.createSession(title);
-        setCurrentSessionId(newSession.id);
         sessionIdRef.current = newSession.id;
         return newSession.id;
     }, []);
 
     const resetSession = useCallback(() => {
+        lastMessageRef.current = null;
         setMessages([]);
-        setCurrentSessionId(null);
         sessionIdRef.current = null;
-        setIsFollowUpMode(false);
-        setIsHistoricalSession(false);
     }, []);
 
     return {
         messages,
-        setMessages,
-        currentSessionId,
-        setCurrentSessionId,
         sessionIdRef,
         chatSessions,
-        isFollowUpMode,
-        setIsFollowUpMode,
-        isHistoricalSession,
-        setIsHistoricalSession,
-        messagesEndRef,
         appendMessage,
+        saveMessage,
         loadChatSessions,
         handleSessionSelect,
         handleSessionDelete,

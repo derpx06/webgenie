@@ -4,6 +4,8 @@ import { AIMessage, HumanMessage, SystemMessage, ToolMessage, type BaseMessage }
 import type { LlmCapabilities } from '@extension/storage';
 import type { AgentContext, AgentOutput } from '../types';
 import type { BasePrompt } from '../prompts/base';
+import { t } from '@extension/i18n';
+import { Actors, ExecutionState } from '../event/types';
 import { record } from '@src/background/trace';
 import type { ToolDefinition } from '../actions/builder';
 import {
@@ -27,20 +29,21 @@ export function promptCacheOptions(toolMode: ToolMode, taskId: string, role: str
 }
 
 /**
- * Marks where the reusable prefix ends, for providers that cache nothing without a marker. Two breakpoints: the system
- * prompt (the provider caches the tools with it), and the last plain user message before the final state message (the
- * task, the user's answers, and the planner's finished blocks of steps). The final message holds the page and changes
- * on every call, so it never carries one: a marker there is a paid cache write that no later call can read.
+ * Marks where the reusable prefix ends, for providers that cache nothing without a marker: the system prompt (the
+ * provider caches the tools with it), the last plain user message before the final state message (the task, the user's
+ * answers, the planner's finished blocks of steps), and the newest tool result, so the navigator's history is read back
+ * on the next call. The final message holds the page and changes on every call, so it never carries one: a marker there
+ * is a paid cache write that no later call can read.
  */
 export function markCachePrefix(messages: BaseMessage[], kind: LlmCapabilities['promptCache'] | undefined): BaseMessage[] {
   if ((kind !== 'explicit-marker' && kind !== 'cache-point') || messages.length < 2) return messages;
-  let history = -1;
-  for (let i = messages.length - 2; i > 0; i--) {
-    if (messages[i]._getType() === 'human') {
-      history = i;
-      break;
-    }
-  }
+  const newest = (type: string) => {
+    for (let i = messages.length - 2; i > 0; i--) if (messages[i]._getType() === type) return i;
+    return -1;
+  };
+  const history = newest('human');
+  // Not for Bedrock: Converse takes no cachePoint inside a tool result.
+  const turn = kind === 'explicit-marker' ? newest('tool') : -1;
   const mark = (message: BaseMessage): BaseMessage => {
     const parts: Array<Record<string, unknown>> =
       typeof message.content === 'string' ? [{ type: 'text', text: message.content }] : (message.content as Array<Record<string, unknown>>).map(part => ({ ...part }));
@@ -48,10 +51,11 @@ export function markCachePrefix(messages: BaseMessage[], kind: LlmCapabilities['
     if (kind === 'explicit-marker') parts[parts.length - 1] = { ...parts[parts.length - 1], cache_control: { type: 'ephemeral' } };
     else parts.push({ cachePoint: { type: 'default' } });
     const content = parts as unknown as HumanMessage['content'];
+    if (message._getType() === 'tool') return new ToolMessage({ content, tool_call_id: (message as ToolMessage).tool_call_id });
     return message._getType() === 'system' ? new SystemMessage({ content }) : new HumanMessage({ content });
   };
   // By type name: an adapter can bring its own copy of the message classes, so instanceof is not reliable here.
-  return messages.map((message, i) => ((i === 0 && message._getType() === 'system') || i === history ? mark(message) : message));
+  return messages.map((message, i) => ((i === 0 && message._getType() === 'system') || i === history || i === turn ? mark(message) : message));
 }
 
 /** Models that refused a request because of its cache markers, for this worker's lifetime. */
@@ -62,20 +66,45 @@ export type ToolMode = Pick<LlmCapabilities, 'nativeTools' | 'forceToolChoice'> 
 
 export interface BaseAgentOptions {
   chatLLM: BaseChatModel;
+  /** The same model set to think longer, for the calls made while `thinkHarder` is on. */
+  deepLLM?: BaseChatModel;
   context: AgentContext;
   prompt: BasePrompt;
   /** From the capability table; defaults to native, forced tool calling. */
   toolMode?: ToolMode;
-  /** The user's backup model: takes over this agent for the rest of the task once its own provider is down or keeps refusing. */
-  fallback?: { chatLLM: BaseChatModel; toolMode?: ToolMode };
+  /** The backup model: takes over this agent for the rest of the task once its own model is down or keeps refusing. */
+  fallback?: BackupModel;
 }
+
+export interface BackupModel {
+  chatLLM: BaseChatModel;
+  toolMode?: ToolMode;
+  /** Not chosen by the user but the next model at the same service: no help when the service itself is out of reach. */
+  sameService?: boolean;
+}
+
+/**
+ * Models that just failed on their own side, and until when to leave them alone: the planner, the navigator, the parts of
+ * a split run and the next task would each spend half a minute finding out what one of them already knows.
+ */
+const unwellUntil = new Map<string, number>();
+export const UNWELL_MS = 5 * 60_000;
+export const isUnwell = (model: string): boolean => (unwellUntil.get(model) ?? 0) > Date.now();
+export const markUnwell = (model: string): void => void unwellUntil.set(model, Date.now() + UNWELL_MS);
+/** Forgets which models failed (tests). */
+export const resetUnwell = (): void => unwellUntil.clear();
+export const nameOfModel = (chatLLM: BaseChatModel): string => {
+  const model = chatLLM as unknown as Record<string, unknown>;
+  return String(model.modelName ?? model.model_name ?? model.model ?? 'Unknown');
+};
 
 /**
  * Whether a call that has already spent its own retries should move to the backup model: the provider kept refusing (rate
  * limit), could not be reached, or kept failing on its side (timeouts, 5xx). A bad key, a bad request, a billing stop or a
  * cancel would fail the same way on any model the user's settings name, or are the user's to fix, so they end the task.
  */
-export function shouldUseFallback(error: unknown): boolean {
+export function shouldUseFallback(error: unknown, sameService = false): boolean {
+  if (sameService && isNetworkError(error)) return false;
   // A retired model is the clearest case for the backup: the main one will never answer again.
   return isRateLimitError(error) || isNetworkError(error) || isTransientLLMError(error) || isModelNotFoundError(error);
 }
@@ -96,7 +125,10 @@ export abstract class BaseAgent<M = unknown> {
   protected modelName: string;
   protected toolMode: ToolMode;
   protected callOptions?: CallOptions;
-  private fallback?: { chatLLM: BaseChatModel; toolMode?: ToolMode };
+  private fallback?: BackupModel;
+  private deepLLM?: BaseChatModel;
+  /** On for a call made in trouble (a plan sent back, a stall): thinking longer there costs little and pays most. */
+  thinkHarder = false;
   /** Set while a call is retried without cache markers. */
   private cacheMarkersOff = false;
 
@@ -115,9 +147,25 @@ export abstract class BaseAgent<M = unknown> {
     this.toolMode = options.toolMode ?? { nativeTools: true, forceToolChoice: true };
     this.id = extraOptions?.id || 'agent';
     this.fallback = options.fallback;
+    this.deepLLM = options.deepLLM;
     this.callOptions = { ...extraOptions?.callOptions, ...promptCacheOptions(this.toolMode, this.context.taskId, this.id) };
-    const model = this.chatLLM as unknown as Record<string, unknown>;
-    this.modelName = String(model.modelName ?? model.model_name ?? model.model ?? 'Unknown');
+    this.modelName = nameOfModel(this.chatLLM);
+  }
+
+  /** Moves this agent to its backup model for the rest of the task, and says so in the task's progress. */
+  private takeBackup(backup: BackupModel, error?: unknown): void {
+    const from = this.modelName;
+    this.chatLLM = backup.chatLLM;
+    this.deepLLM = undefined;
+    this.toolMode = backup.toolMode ?? { nativeTools: true, forceToolChoice: true };
+    this.modelName = nameOfModel(this.chatLLM);
+    this.callOptions = { ...this.callOptions, ...promptCacheOptions(this.toolMode, this.context.taskId, this.id) };
+    this.fallback = undefined;
+    record({ level: 'warning', kind: 'llm', component: this.id, msg: `switching to the backup model for the rest of the task`, data: { from, to: this.modelName, error } });
+    if (!this.context.toldOfBackup) {
+      this.context.toldOfBackup = true;
+      void this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_START, t('exec_model_backup', [from, this.modelName]));
+    }
   }
 
   public getChatLLM(): BaseChatModel {
@@ -130,16 +178,22 @@ export abstract class BaseAgent<M = unknown> {
     tools: ToolDefinition[],
     validators: Record<string, z.AnyZodObject>,
   ): Promise<{ message: AIMessage; calls: ToolCallRequest[]; attempts: number }> {
-    const run = () =>
-      invokeTools({
-        chatModel: this.chatLLM,
+    if (this.fallback && isUnwell(this.modelName)) this.takeBackup(this.fallback);
+    const run = () => {
+      const deep = this.thinkHarder ? this.deepLLM : undefined;
+      return invokeTools({
+        // The same model at its usual effort stands behind a deep call, so one that runs out its time is not asked twice.
+        hasBackup: !!deep || !!this.fallback,
+        deep: !!deep,
+        chatModel: deep ?? this.chatLLM,
         messages: this.marksCache() ? markCachePrefix(messages, this.toolMode.promptCache) : messages,
         tools,
         validators,
         native: this.toolMode.nativeTools && typeof this.chatLLM.bindTools === 'function',
         forceToolChoice: this.toolMode.forceToolChoice,
-        timeoutMs: this.toolMode.callTimeoutMs,
-        hedge: this.toolMode.hedge,
+        timeoutMs: deep ? Math.max(this.toolMode.callTimeoutMs ?? 0, 90_000) : this.toolMode.callTimeoutMs,
+        // Slower on purpose: its time says nothing about a stuck call, so no duplicate is sent.
+        hedge: deep ? 'off' : this.toolMode.hedge,
         endpoints: this.toolMode.endpoints,
         component: this.id,
         model: this.modelName,
@@ -149,10 +203,21 @@ export abstract class BaseAgent<M = unknown> {
         callOptions: this.callOptions,
         onUsage: usage => this.context.messageManager.recordTokenUsage(usage.inputTokens, usage.outputTokens, usage.cacheReadTokens),
       });
+    };
     try {
       return this.recordSession(messages, await run());
     } catch (caught) {
       let error = caught;
+      // Thinking longer is an extra: a service that refuses the setting or is too slow with it gets the usual call, and the
+      // model is not called unwell for it.
+      if (this.thinkHarder && this.deepLLM && !this.context.controller.signal.aborted && (isBadRequestError(error) || isOverloadError(error) || /timed out/i.test(String(error)))) {
+        this.deepLLM = undefined;
+        try {
+          return this.recordSession(messages, await run());
+        } catch (usualError) {
+          error = usualError;
+        }
+      }
       // Which models take cache markers is learned, not listed: a request with markers that is refused as malformed goes
       // once more without them. If that one succeeds the markers were the problem, and this model gets none for the rest
       // of the session; if it fails too, its error is the real one, nothing is remembered, and it is handled as before.
@@ -169,15 +234,9 @@ export abstract class BaseAgent<M = unknown> {
           error = retryError;
         }
       }
-      if (this.fallback && !this.context.controller.signal.aborted && shouldUseFallback(error)) {
-        const from = this.modelName;
-        this.chatLLM = this.fallback.chatLLM;
-        this.toolMode = this.fallback.toolMode ?? { nativeTools: true, forceToolChoice: true };
-        const model = this.chatLLM as unknown as Record<string, unknown>;
-        this.modelName = String(model.modelName ?? model.model_name ?? model.model ?? 'Unknown');
-        this.callOptions = { ...this.callOptions, ...promptCacheOptions(this.toolMode, this.context.taskId, this.id) };
-        this.fallback = undefined;
-        record({ level: 'warning', kind: 'llm', component: this.id, msg: `switching to the backup model for the rest of the task`, data: { from, to: this.modelName, error } });
+      if (this.fallback && !this.context.controller.signal.aborted && shouldUseFallback(error, this.fallback.sameService)) {
+        markUnwell(this.modelName);
+        this.takeBackup(this.fallback, error);
         return this.invokeWithTools(messages, tools, validators);
       }
       if (!this.toolMode.nativeTools || !isToolsUnsupportedError(error)) throw error;
@@ -425,6 +484,9 @@ export function rateLimitHint(error: unknown): number | null {
   return null;
 }
 
+/** With a backup model ready, a rate-limited model is waited for this long in all before the backup answers. */
+export const BACKUP_AFTER_RATE_LIMIT_MS = 15_000;
+
 /** However soon a provider says to retry, a rate-limited call waits this long first. */
 export const MIN_RATE_LIMIT_DELAY_MS = 1_000;
 
@@ -476,6 +538,13 @@ export interface InvokeLLMOptions {
   endpoints?: string[];
   /** The same model on another endpoint; without it there is nowhere to fail over to. */
   withEndpoint?: (endpoint: string) => InvokableModel | null;
+  /**
+   * Another model is ready to answer: one short retry of an overloaded model, and none of a call that ran out its time
+   * (its duplicate had not answered either). Without it a new user on a busy model waited over a minute per call.
+   */
+  hasBackup?: boolean;
+  /** Asked to think longer: its time is not measured against the usual calls, nor theirs against it. */
+  deep?: boolean;
   /** Which provider serves this model, for the trace: a run must say what it ran on, not only which model. */
   provider?: string;
 }
@@ -684,7 +753,11 @@ export function isOverloadError(error: unknown): boolean {
 }
 
 /** Waits before the retries of an overloaded provider, longest last; tests set them short. */
-export const LLM_RETRY_DELAYS = { overloadMs: [1_000, 3_000, 8_000] };
+export const LLM_RETRY_DELAYS = {
+  overloadMs: [1_000, 3_000, 8_000],
+  /** Waits before asking again a model that let both attempts time out: a slow spell lasts minutes, not seconds. */
+  timeoutMs: [15_000, 45_000],
+};
 
 /** The single path for every LLM request: timeout, abort, retries, trace record and usage accounting. */
 export async function invokeLLM(
@@ -698,10 +771,10 @@ export async function invokeLLM(
   const cooldownKey = options.model ?? 'default';
   // Latency is learned per model and prompt size: one pool let quick 600-character checks set the p95 that 40k-character
   // plans were hedged at, so a third of the large calls were sent twice (live, gemini-3.8-flash, duplicates at 4.6 s).
-  const latencyKey = `${cooldownKey}|${promptSize(messages)}`;
+  const latencyKey = `${cooldownKey}|${promptSize(messages)}${options.deep ? '|deep' : ''}`;
   // The capability's limit is the ceiling; what this model is measured to need sets the limit under it.
   const ceiling = options.timeoutMs ?? LLM_CALL_TIMEOUTS_MS[0];
-  const p99 = callLatencyQuantile(latencyKey, 0.99);
+  const p99 = options.deep ? null : callLatencyQuantile(latencyKey, 0.99);
   const limit = p99 === null ? ceiling : Math.min(ceiling, Math.max(MIN_CALL_TIMEOUT_MS, Math.round(1.5 * p99)));
   // The retry after a timeout gets at least the provider's whole allowance: the measured limit predicts a normal call,
   // and one that just timed out is not one (V1 failed on three timeouts at 10 s and 15 s under a 25 s ceiling).
@@ -716,6 +789,7 @@ export async function invokeLLM(
   let rateLimitWaitedMs = 0;
   let transientRetries = 0;
   let overloadRetries = 0;
+  let timeoutWaits = 0;
   // With more than one endpoint to serve this model, a refused or timed-out call is retried on the next one instead of
   // the one that just failed: same-endpoint retries failed 71-73% of the time, and timeouts cluster by region and hour.
   const endpoints = options.endpoints ?? [];
@@ -768,6 +842,8 @@ export async function invokeLLM(
         const fixed = options.rateLimitDelaysMs;
         const delay = fixed ? fixed[rateLimitRetries] : rateLimitDelayMs(error, rateLimitRetries);
         if (delay === undefined || (!fixed && rateLimitWaitedMs + delay > RATE_LIMIT_BUDGET_MS)) throw error;
+        // Limits are often counted per model (a free Gemini key's are): with another model ready, a long wait is for nothing.
+        if (options.hasBackup && !offline && rateLimitWaitedMs + delay > BACKUP_AFTER_RATE_LIMIT_MS) throw error;
         rateLimitRetries++;
         rateLimitWaitedMs += delay;
         cooldownUntil.set(cooldownKey, Math.max(cooldownUntil.get(cooldownKey) ?? 0, Date.now() + delay));
@@ -785,7 +861,7 @@ export async function invokeLLM(
       }
       // An overloaded provider gets a few spaced retries: one retry at once lands in the same burst (live, Gemini API:
       // 12 of 39 calls answered 503, in runs of five, and three tasks ended on it where another agent got through).
-      if (isOverloadError(error) && overloadRetries < LLM_RETRY_DELAYS.overloadMs.length) {
+      if (isOverloadError(error) && overloadRetries < (options.hasBackup ? 1 : LLM_RETRY_DELAYS.overloadMs.length)) {
         const ceiling = options.rateLimitDelaysMs?.[overloadRetries] ?? LLM_RETRY_DELAYS.overloadMs[overloadRetries];
         const delay = Math.round(ceiling * (0.5 + Math.random() / 2));
         overloadRetries++;
@@ -800,7 +876,25 @@ export async function invokeLLM(
         await waitUnlessAborted(delay, options.signal);
         continue;
       }
-      if (transientRetries + 1 >= timeouts.length || !isTransientLLMError(error)) throw error;
+      if (options.hasBackup && /timed out/i.test(String(error))) throw error;
+      if (options.hasBackup && isOverloadError(error)) throw error;
+      if (!isTransientLLMError(error)) throw error;
+      if (transientRetries + 1 >= timeouts.length) {
+        // Both attempts ran out of time. Live, the provider stalled for minutes; three steps failed on it within two
+        // minutes and the task ended, with nothing wrong on the page.
+        const delay = /timed out/i.test(String(error)) ? LLM_RETRY_DELAYS.timeoutMs[timeoutWaits++] : undefined;
+        if (delay === undefined) throw error;
+        moveToNextEndpoint();
+        record({
+          level: 'warning',
+          kind: 'llm',
+          component: options.component,
+          msg: `model not answering; asking again in ${(delay / 1000).toFixed(1)}s`,
+          data: { model: options.model, attempt: timeoutWaits },
+        });
+        await waitUnlessAborted(delay, options.signal);
+        continue;
+      }
       transientRetries++;
       moveToNextEndpoint();
       record({
@@ -892,11 +986,18 @@ async function invokeOnce(
   else options.signal?.addEventListener('abort', forwardAbort, { once: true });
 
   try {
-    const response = (await model.invoke(messages, {
-      ...options.callOptions,
-      signal: controller.signal,
-      callbacks: options.callbacks,
-    })) as AIMessage;
+    // Raced, not only signalled: a client that ignores the signal (Ollama's looks at it only between chunks) kept a stalled
+    // call going past its time limit and past Stop.
+    const aborted = new Promise<never>((_, reject) => {
+      const stop = () => reject(new DOMException('Aborted', 'AbortError'));
+      if (controller.signal.aborted) stop();
+      else controller.signal.addEventListener('abort', stop, { once: true });
+    });
+    aborted.catch(() => {});
+    const response = (await Promise.race([
+      model.invoke(messages, { ...options.callOptions, signal: controller.signal, callbacks: options.callbacks }),
+      aborted,
+    ])) as AIMessage;
     const usage = readUsage(response);
     if (usage) options.onUsage?.(usage);
     recordCallLatency(options.latencyKey ?? options.model ?? 'default', Date.now() - startedAt);

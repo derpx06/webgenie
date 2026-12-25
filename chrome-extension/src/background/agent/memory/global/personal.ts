@@ -1,6 +1,6 @@
 import { createLogger } from '../../../log';
 import { untrustedInline } from '../../messages/utils';
-import { MEMORY_KEY_PREFIX } from './clear';
+import { inOrder, PERSONAL_KEY } from './clear';
 
 const logger = createLogger('PersonalMemory');
 
@@ -12,7 +12,6 @@ const logger = createLogger('PersonalMemory');
  * bank and identity numbers. It reaches the models as a note with the page state, like the site playbooks.
  */
 
-export const PERSONAL_KEY = `${MEMORY_KEY_PREFIX}personal`;
 const MAX_FACTS = 100;
 const MAX_LENGTH = 200;
 /** Facts offered to the model per task: the most relevant to the task first, then the most recently used. */
@@ -93,18 +92,20 @@ export const PersonalMemory = {
   async add(text: string, kind: FactKind, userText: string, now = Date.now()): Promise<string | null> {
     const refused = rejectFact(text, userText);
     if (refused) return refused;
-    const facts = await load();
-    const existing = facts.find(fact => sameFact(fact.text, text));
-    if (existing) {
-      existing.usedAt = now;
-    } else {
-      facts.push({ id: `${now.toString(36)}${Math.random().toString(36).slice(2, 6)}`, text: text.trim(), kind, createdAt: now, usedAt: now });
-      // Over the cap, the least recently used goes.
-      facts.sort((a, b) => b.usedAt - a.usedAt);
-      facts.length = Math.min(facts.length, MAX_FACTS);
-    }
-    await save(facts);
-    return null;
+    return inOrder(async () => {
+      const facts = await load();
+      const existing = facts.find(fact => sameFact(fact.text, text));
+      if (existing) {
+        existing.usedAt = now;
+      } else {
+        facts.push({ id: `${now.toString(36)}${Math.random().toString(36).slice(2, 6)}`, text: text.trim(), kind, createdAt: now, usedAt: now });
+        // Over the cap, the least recently used goes.
+        facts.sort((a, b) => b.usedAt - a.usedAt);
+        facts.length = Math.min(facts.length, MAX_FACTS);
+      }
+      await save(facts);
+      return null;
+    });
   },
 
   /** Adds a fact the user typed in Settings: their own words by definition, but secrets are still refused. */
@@ -113,24 +114,26 @@ export const PersonalMemory = {
   },
 
   async remove(id: string): Promise<void> {
-    await save((await load()).filter(fact => fact.id !== id));
+    await inOrder(async () => save((await load()).filter(fact => fact.id !== id)));
   },
 
   /** Removes every fact that mentions all of the query's words; returns how many went. */
   async forget(query: string): Promise<number> {
     const wanted = words(query).filter(word => !STOP.has(word));
     if (wanted.length === 0) return 0;
-    const facts = await load();
-    const kept = facts.filter(fact => {
-      const has = new Set(words(fact.text));
-      return !wanted.every(word => has.has(word));
+    return inOrder(async () => {
+      const facts = await load();
+      const kept = facts.filter(fact => {
+        const has = new Set(words(fact.text));
+        return !wanted.every(word => has.has(word));
+      });
+      await save(kept);
+      return facts.length - kept.length;
     });
-    await save(kept);
-    return facts.length - kept.length;
   },
 
   async clear(): Promise<void> {
-    await chrome.storage.local.remove(PERSONAL_KEY);
+    await inOrder(() => chrome.storage.local.remove(PERSONAL_KEY));
   },
 
   /** The note for the models: the facts most relevant to the task, then the most recently used. */

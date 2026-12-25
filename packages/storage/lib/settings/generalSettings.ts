@@ -130,9 +130,7 @@ const storage = createStorage<GeneralSettingsConfig>('general-settings', DEFAULT
 export const generalSettingsStore: GeneralSettingsStorage = {
   ...storage,
   async updateSettings(settings: Partial<GeneralSettingsConfig>) {
-    const updatedSettings = { ...migrate(await storage.get()), ...settings };
-
-    await storage.set(updatedSettings);
+    await storage.set(saved => ({ ...migrate(saved), ...settings }));
   },
   async getSettings() {
     return migrate(await storage.get());

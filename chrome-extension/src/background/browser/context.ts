@@ -11,6 +11,7 @@ import { createLogger } from '@src/background/log';
 import { record } from '../trace';
 import { isUrlAllowed } from './util';
 import { analytics } from '../services/analytics';
+import type { SinceRead } from '../agent/validation/settling';
 import type { IBrowserAdapter } from '../adapters/IBrowserAdapter';
 import type { IStorageProvider } from '../adapters/IStorageProvider';
 import { ChromeBrowserAdapter } from '../adapters/ChromeBrowserAdapter';
@@ -35,6 +36,10 @@ export default class BrowserContext {
   private _agentTabIds = new Set<number>();
   /** One Page per tab, attached or not: a tab that cannot be attached still has a Page, so actions can say why. */
   private _pages: Map<number, Page> = new Map();
+  /** The tab the agent worked in was closed under it, and it has not been given another. */
+  private _tabLost = false;
+  /** The page and the tabs the last read saw. */
+  private _lastRead: { page: Page; tabs: string } | null = null;
   private _browserAdapter: IBrowserAdapter;
   private _storageProvider: IStorageProvider;
 
@@ -58,10 +63,13 @@ export default class BrowserContext {
 
   public updateConfig(config: Partial<BrowserContextConfig>): void {
     this._config = { ...this._config, ...config };
+    // A page keeps its own copy: one opened before the firewall lists changed went on using the old ones.
+    for (const page of this._pages.values()) page.updateConfig(config);
   }
 
   /** Makes the tab current without attaching; the next use attaches. */
   public updateCurrentTabId(tabId: number): void {
+    this._tabLost = false;
     this._currentTabId = tabId;
   }
 
@@ -172,8 +180,20 @@ export default class BrowserContext {
       if (tab) {
         return this._getPage(tab);
       }
-      // The tab was closed.
+      this._agentTabIds.delete(this._currentTabId);
       this._currentTabId = null;
+      this._tabLost = true;
+    }
+    if (this._tabLost) {
+      // Someone closed the tab: go on in another one this agent works in, never in the tab in front, which may be one the
+      // person is using for something else.
+      for (const tabId of [...this._agentTabIds].reverse()) {
+        const other = await this._browserAdapter.getTab(tabId).catch(() => null);
+        if (!other) continue;
+        this.updateCurrentTabId(tabId);
+        return this._getPage(other);
+      }
+      throw new Error('The tab the agent was working in was closed.');
     }
 
     const [active] = await this._browserAdapter.queryTabs({ active: true, currentWindow: true });
@@ -193,13 +213,27 @@ export default class BrowserContext {
     return new Set(tabs.map(tab => tab.id).filter((id): id is number => id !== undefined));
   }
 
-  /** Resolves when the tab has loaded and is active; its listeners are removed however it ends. */
+  /** Resolves when the tab's page is parsed (or loaded) and the tab is active; its listeners are removed however it ends. */
   private async waitForTabEvents(tabId: number, timeoutMs = 3000): Promise<void> {
     let onUpdated: ((updatedTabId: number, changeInfo: chrome.tabs.TabChangeInfo) => void) | undefined;
     let onActivated: ((activeInfo: chrome.tabs.TabActiveInfo) => void) | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let parsedCheck: ReturnType<typeof setInterval> | undefined;
 
     const loaded = new Promise<void>(resolve => {
+      // A page whose last images or ads never finish does not report "complete": 13 of 38 live tab switches waited out the
+      // limit on a page that was there. Parsed is enough, since the read that follows waits for the rest itself; the blank
+      // page a new tab starts on is not it.
+      parsedCheck = setInterval(() => {
+        void Promise.resolve()
+          .then(() =>
+            this._browserAdapter.executeScript({
+              target: { tabId },
+              func: () => document.readyState !== 'loading' && /^https?:$/.test(location.protocol),
+            }),
+          )
+          .then(([main]) => main?.result && resolve(), () => undefined);
+      }, 100);
       onUpdated = (updatedTabId, changeInfo) => {
         if (updatedTabId === tabId && changeInfo.status === 'complete') resolve();
       };
@@ -221,6 +255,7 @@ export default class BrowserContext {
       await Promise.race([Promise.all([loaded, activated]), timeout]);
     } finally {
       clearTimeout(timer);
+      clearInterval(parsedCheck);
       if (onUpdated) this._browserAdapter.removeTabUpdatedListener(onUpdated);
       if (onActivated) this._browserAdapter.removeTabActivatedListener(onActivated);
     }
@@ -232,7 +267,7 @@ export default class BrowserContext {
     // A tab a click just opened is still loading: reading it now showed a blank page.
     await this.waitForTabEvents(tabId).catch(() => logger.warning(`switchTab: tab ${tabId} is still loading, continuing`));
     const page = await this._getPage(await this._browserAdapter.getTab(tabId));
-    this._currentTabId = tabId;
+    this.updateCurrentTabId(tabId);
     // Switching to a tab on purpose brings it into the working set, so later steps can see it in full.
     this._agentTabIds.add(tabId);
     return page;
@@ -258,7 +293,7 @@ export default class BrowserContext {
     await this._browserAdapter.updateTab(tabId, { url, active: true });
     const updatedTab = await this.waitForInspectableNavigation(tabId, previousTab?.url, url);
     await this._getPage(updatedTab);
-    this._currentTabId = tabId;
+    this.updateCurrentTabId(tabId);
   }
 
   public async openTab(url: string): Promise<Page> {
@@ -276,27 +311,31 @@ export default class BrowserContext {
     });
 
     const page = await this._getPage(await this._browserAdapter.getTab(tab.id));
-    this._currentTabId = tab.id;
+    this.updateCurrentTabId(tab.id);
     this._agentTabIds.add(tab.id);
     return page;
   }
 
   public async closeTab(tabId: number): Promise<void> {
     // Cleared first: the tab-closed listener treats the removal of the current tab as the user closing it.
+    this._agentTabIds.delete(tabId);
     if (this._currentTabId === tabId) {
       this._currentTabId = null;
+      // Go on in another tab of the agent's, not in the one Chrome brings to the front, which may be the person's.
+      this._tabLost = this._agentTabIds.size > 0;
     }
-    this._agentTabIds.delete(tabId);
     await this.detachPage(tabId);
     await this._browserAdapter.removeTab(tabId);
   }
 
-  /** Forgets a closed tab's page without detaching (the session is already gone). */
+  /** Forgets a closed tab's page. Its session is gone, but the listener that served it has to be let go. */
   public removeAttachedPage(tabId: number): void {
+    this._pages.get(tabId)?.markDetached();
     this._pages.delete(tabId);
     this._agentTabIds.delete(tabId);
     if (this._currentTabId === tabId) {
       this._currentTabId = null;
+      this._tabLost = true;
     }
   }
 
@@ -335,6 +374,7 @@ export default class BrowserContext {
 
     const pageState = !currentPage ? build_initial_state() : await currentPage.getState(useVision);
     const tabInfos = await this.getTabInfos();
+    this._lastRead = { page: currentPage, tabs: tabInfos.map(tab => tab.id).join() };
     const browserState: BrowserState = {
       ...pageState,
       tabs: tabInfos,
@@ -349,6 +389,15 @@ export default class BrowserContext {
       data: { url: browserState.url, elements: browserState.selectorMap?.size, tabs: tabInfos.length, useVision },
     });
     return browserState;
+  }
+
+  /** What became of the page since `getState` last read it; another tab, or one that opened or closed, is a change. */
+  public async sinceRead(actedAt: number): Promise<SinceRead> {
+    const read = this._lastRead;
+    const page = await this.getCurrentPage();
+    if (!read || page !== read.page) return 'changed';
+    const tabs = await this.getTabInfos();
+    return tabs.map(tab => tab.id).join() === read.tabs ? page.sinceRead(actedAt) : 'changed';
   }
 
   public async removeHighlight(): Promise<void> {

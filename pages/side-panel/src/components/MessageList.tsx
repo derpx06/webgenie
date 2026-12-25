@@ -5,6 +5,7 @@ import { t } from '@extension/i18n';
 import { AnswerRow } from './message-list/AnswerRow';
 import { ThinkBlock } from './message-list/ThinkBlock';
 import { HITLBlock } from './message-list/HITLBlock';
+import SwarmParts, { type SwarmPart } from './SwarmParts';
 import { ResumableNotice, SystemNotice } from './message-list/SystemNotice';
 import type { ResumableTask } from '../hooks/useAgentConnection';
 import type { TaskPhase } from '../types/event';
@@ -15,6 +16,8 @@ export const PROGRESS_MARKER = 'Showing progress...';
 
 interface MessageListProps {
   messages: Message[];
+  /** The parts of the newest request, when it was split. */
+  swarmParts?: SwarmPart[];
   onOptionSelect?: (text: string, displayText?: string, secrets?: string[]) => void;
   isTaskRunning?: boolean;
   /** The live phase, so the newest run card can say "waiting" or "paused" rather than guessing. */
@@ -26,7 +29,8 @@ interface MessageListProps {
   onDiscardSavedTask?: () => void;
 }
 
-type RunStatus = 'running' | 'waiting' | 'paused' | 'success' | 'cancelled' | 'failed';
+/** `continued`: a message sent while it ran took it over. `unfinished`: it was interrupted, so no outcome was recorded. */
+type RunStatus = 'running' | 'waiting' | 'paused' | 'success' | 'cancelled' | 'failed' | 'continued' | 'unfinished';
 
 const RUN_TONE: Record<RunStatus, string> = {
   running: 'wg-tone-accent',
@@ -35,6 +39,8 @@ const RUN_TONE: Record<RunStatus, string> = {
   success: 'wg-tone-ok',
   cancelled: 'wg-tone-idle',
   failed: 'wg-tone-err',
+  continued: 'wg-tone-idle',
+  unfinished: 'wg-tone-idle',
 };
 
 const RUN_LABEL: Record<RunStatus, () => string> = {
@@ -44,6 +50,8 @@ const RUN_LABEL: Record<RunStatus, () => string> = {
   success: () => t('trail_done'),
   cancelled: () => t('trail_cancelled'),
   failed: () => t('trail_failed'),
+  continued: () => t('trail_continued'),
+  unfinished: () => t('trail_unfinished'),
 };
 
 const RunIcon = ({ status }: { status: RunStatus }) => {
@@ -51,7 +59,8 @@ const RunIcon = ({ status }: { status: RunStatus }) => {
   if (status === 'waiting') return <IconQuestion size={15} style={{ color: 'var(--wg-primary-ink)' }} />;
   if (status === 'paused') return <IconPause size={14} />;
   if (status === 'success') return <span className="wg-check"><IconCheck size={11} /></span>;
-  if (status === 'cancelled') return <IconCancel size={15} />;
+  if (status === 'continued') return <IconChevron size={15} />;
+  if (status === 'cancelled' || status === 'unfinished') return <IconCancel size={15} />;
   return <IconAlert size={15} style={{ color: 'var(--wg-err)' }} />;
 };
 
@@ -87,8 +96,16 @@ const toCycles = (messages: Message[]): Cycle[] => {
   return cycles;
 };
 
+/** The request a run is working on: a cycle that follows a question holds the answer to it, not a request. */
+const requestOf = (cycles: Cycle[], index: number): string => {
+  let i = index;
+  while (i > 0 && cycles[i - 1].blocks.some(b => b.actor === Actors.HITL)) i--;
+  return cycles[i].userMessage?.content ?? '';
+};
+
 export default memo(function MessageList({
   messages,
+  swarmParts = [],
   onOptionSelect,
   isTaskRunning = false,
   runPhase = 'idle',
@@ -113,8 +130,11 @@ export default memo(function MessageList({
         // newest question of the last cycle is still open.
         const openQuestionIdx = isLastCycle ? resultBlocks.map(b => b.actor).lastIndexOf(Actors.HITL) : -1;
 
-        const isCancelled = cycle.blocks.some(b => b.messages.some(m => m.isCancelled));
-        const isFailed = cycle.blocks.some(b => b.messages.some(m => m.isFailed));
+        // Only the messages that end a task record how it ended; steps carry the same fields and say nothing.
+        const ends = cycle.blocks.filter(b => b.actor === Actors.SYSTEM).flatMap(b => b.messages);
+        const isCancelled = ends.some(m => m.isCancelled);
+        const isFailed = ends.some(m => m.isFailed);
+        const isDone = ends.some(m => m.isFailed === false);
         // Only the newest run can still be live, and the live phase decides what it is doing.
         const isLive = isLastCycle && (isTaskRunning || runPhase === 'waiting_human' || runPhase === 'paused');
         const isRunning = isLive && isTaskRunning && runPhase !== 'paused';
@@ -129,7 +149,11 @@ export default memo(function MessageList({
                 ? 'paused'
                 : isRunning
                   ? 'running'
-                  : 'success';
+                  : isDone
+                    ? 'success'
+                    : isLastCycle
+                      ? 'unfinished'
+                      : 'continued';
 
         const stepCount = agentBlocks.reduce(
           (sum, b) => sum + b.messages.filter(m => m.content !== PROGRESS_MARKER).length,
@@ -147,9 +171,16 @@ export default memo(function MessageList({
         return (
           <div key={cIdx} className="wg-turn">
             {cycle.userMessage && (
-              <>
-                <div className="wg-user-msg">{cycle.userMessage.content}</div>
-              </>
+              <div className="wg-user-msg">{cycle.userMessage.content}</div>
+            )}
+            {isLastCycle && <SwarmParts parts={swarmParts} />}
+
+            {/* From sending until the first step or part arrives, which takes a model call. */}
+            {isRunning && cycle.blocks.length === 0 && swarmParts.length === 0 && (
+              <div className="wg-run-head wg-run-live wg-tone-accent" style={{ cursor: 'default' }}>
+                <RunIcon status="running" />
+                <span className="wg-run-title">{runPhase === 'idle' || runPhase === 'starting' ? t('status_phase_starting') : t('trail_running')}</span>
+              </div>
             )}
 
             {agentBlocks.length > 0 && (
@@ -162,9 +193,11 @@ export default memo(function MessageList({
                   <RunIcon status={status} />
                   <span className="wg-run-title">{title}</span>
                   <span className="wg-run-sub">
-                    <span className="wg-num">
-                      {stepCount === 1 ? t('trail_stepOne') : t('trail_steps', [String(stepCount)])}
-                    </span>
+                    {stepCount > 0 && (
+                      <span className="wg-num">
+                        {stepCount === 1 ? t('trail_stepOne') : t('trail_steps', [String(stepCount)])}
+                      </span>
+                    )}
                     <IconChevron size={14} className={`wg-caret ${isOpen ? 'wg-caret-open' : ''}`} />
                   </span>
                   <span className="sr-only">{isOpen ? t('trail_detailsHide') : t('trail_detailsShow')}</span>
@@ -186,13 +219,20 @@ export default memo(function MessageList({
             )}
 
             {resultBlocks.map((block, bIdx) =>
-              block.actor === Actors.SYSTEM ? (
+              // The run's own line already says that it was stopped.
+              block.actor === Actors.SYSTEM && agentBlocks.length > 0 && block.messages.every(m => m.isCancelled && m.content === t('exec_task_cancel')) ? null : block.actor === Actors.SYSTEM ? (
                 <AnswerRow
                   key={bIdx}
                   messages={block.messages}
                   since={cycle.userMessage?.timestamp}
                   until={cycles[cIdx + 1]?.userMessage?.timestamp}
                   onFollowUp={isLastCycle && !isTaskRunning ? onOptionSelect : undefined}
+                  // An attached file is not kept with the chat, so a request that had one cannot be sent again as it was.
+                  onRetry={
+                    isLastCycle && !isTaskRunning && onOptionSelect && !requestOf(cycles, cIdx).includes('📎 ')
+                      ? () => onOptionSelect(requestOf(cycles, cIdx))
+                      : undefined
+                  }
                 />
               ) : (
                 <HITLBlock
@@ -200,6 +240,9 @@ export default memo(function MessageList({
                   messages={block.messages}
                   onOptionSelect={onOptionSelect}
                   answered={bIdx !== openQuestionIdx}
+                  // The reply opens the next cycle and belongs to the newest question of this one.
+                  answer={bIdx === resultBlocks.map(b => b.actor).lastIndexOf(Actors.HITL) ? cycles[cIdx + 1]?.userMessage?.content : undefined}
+                  open={bIdx === openQuestionIdx && runPhase === 'waiting_human'}
                 />
               ),
             )}
@@ -207,9 +250,8 @@ export default memo(function MessageList({
         );
       })}
 
-      {/* Transient status, not stored in the chat history. The status bar carries the paused
-          reason while a task is live; this covers a pause with no run card to attach it to. */}
-      {pausedReason && !isTaskRunning && (
+      {/* Transient status, not stored in the chat history: why it stopped and what happens next. */}
+      {pausedReason && (
         <SystemNotice tone="wait">
           <p>{pausedReason}</p>
         </SystemNotice>

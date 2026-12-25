@@ -33,7 +33,7 @@ function nodeText(node: DOMElementNode, maxDepth = 2): string {
 }
 
 /** Each text node's text, in document order. */
-function textFragments(root: DOMElementNode | undefined): string[] {
+export function textFragments(root: DOMElementNode | undefined): string[] {
   const parts: string[] = [];
   const stack: unknown[] = root ? [root] : [];
   while (stack.length > 0) {
@@ -171,6 +171,9 @@ export function viewportText(state: BrowserState): string {
   }
   return parts.join(' ');
 }
+
+/** The page's element list without the marks that differ between two reads of the same page. */
+export const pageLines = (state: BrowserState): string => state.elementTree?.clickableElementsToString?.().replace(/\*(?=\[)/g, '') ?? '';
 
 /**
  * Short text that is on the page after an action but was not before (an error, a confirmation, a status), at most

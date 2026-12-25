@@ -81,7 +81,7 @@ export const plannerLLMOutputSchema = z.object({
         evidence: z
           .string()
           .optional()
-          .describe('applied: what on the page shows it, quoting the exact page text in double quotes or naming the URL parameter, e.g. sort label "Price: low to high" or price=20-50; not_available: why. A few words.'),
+          .describe('applied: what on the page shows it, quoting the exact page text in double quotes or naming the URL parameter, e.g. sort label "Price: low to high" or price=20-50; not_available: why; pending: an empty string. A few words.'),
       }),
     )
     .describe(

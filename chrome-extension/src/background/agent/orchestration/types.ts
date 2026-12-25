@@ -1,4 +1,5 @@
 import type { AnswerShape } from './json';
+import type { ResearchDepth } from './research';
 /**
  * What the orchestration layer passes around: a plan as a graph of subtasks, the state of each one, the brief a worker
  * gets, and the run checkpoint that survives a crash. Nothing here talks to Chrome or to a model; the parts that do
@@ -37,6 +38,8 @@ export interface PlanDag {
   /** Uncached input tokens for the whole run, across every worker. */
   budgetTokens: number;
   startUrl?: string;
+  /** Set on a Research run: how a run picked up from its checkpoint knows to write a cited report. */
+  research?: ResearchDepth;
 }
 
 export type NodeStatus = 'pending' | 'running' | 'done' | 'failed' | 'skipped';
@@ -86,6 +89,8 @@ export interface NodeResult {
   /** What the worker learned, one line each, for the blackboard and for dependent nodes. */
   facts?: string[];
   error?: string;
+  /** It stopped because the user or the provider did not answer in time, and says which. */
+  waiting?: string;
 }
 
 /** Runs one subtask. Production wires it to an Executor on its own tab (`worker.ts`); tests script it. */

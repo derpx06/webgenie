@@ -296,6 +296,22 @@ describe('IndexedDBStorageProvider', () => {
     expect(table.put).toHaveBeenCalledWith({ key: 'checkpoint', value: { step: 3 } });
   });
 
+  it('prunes only the checkpoints nobody came back to in a month', async () => {
+    const { store, table } = provider();
+    const day = 24 * 60 * 60 * 1000;
+    const now = 100 * day;
+    let stale: (row: { value: unknown }) => boolean = () => false;
+    const deleted = vi.fn();
+    Object.assign(table, { filter: (check: typeof stale) => ((stale = check), { delete: deleted }) });
+    await store.prune(now);
+    expect(deleted).toHaveBeenCalledOnce();
+    expect(stale({ value: { updatedAt: now - 31 * day } })).toBe(true);
+    expect(stale({ value: [{ at: now - 60 * day }, { at: now - 31 * day }] })).toBe(true);
+    expect(stale({ value: { updatedAt: now - 29 * day } })).toBe(false);
+    expect(stale({ value: [{ at: now - 60 * day }, { at: now - day }] })).toBe(false);
+    expect(stale({ value: 'no date' })).toBe(false);
+  });
+
   it('answers null for a value that is not there', async () => {
     const { store, table } = provider();
     table.get.mockResolvedValue(undefined);

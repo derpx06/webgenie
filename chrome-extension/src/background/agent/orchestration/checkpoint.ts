@@ -5,6 +5,7 @@
  */
 import { IndexedDBStorageProvider } from '../../adapters/IndexedDBStorageProvider';
 import type { KeyValueStorage } from '../contracts/checkpoint';
+import { blackboardKey } from './blackboard';
 import type { RunCheckpoint } from './types';
 
 export function runKey(runId: string): string {
@@ -22,8 +23,10 @@ export class RunCheckpointStore {
     return this.storage.get<RunCheckpoint>(runKey(runId));
   }
 
+  /** Forgets a run whose answer has been given, its blackboard with it. */
   async clear(runId: string): Promise<void> {
     await this.storage.remove(runKey(runId));
+    await this.storage.remove(blackboardKey(runId));
   }
 }
 

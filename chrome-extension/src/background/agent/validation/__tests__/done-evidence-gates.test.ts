@@ -15,6 +15,17 @@ describe('completion gates from the failure analysis', () => {
     ] as never[];
     expect(claimedUnavailable(items).map((i: { requirement: string }) => i.requirement)).toEqual(['b']);
   });
+  it('leaves out a not_available that was applied and came back empty: that is an answer, not a missing control', () => {
+    // Live Haiku run (Craigslist): the look-again send-back on a search that "returned no results found" cost 420 s.
+    const empty = [
+      { requirement: 'search: solar panel installer', status: 'not_available', evidence: '"solar panel installer" and "solar" each returned "no results found"' },
+      { requirement: 'under $50', status: 'not_available', evidence: 'the price filter left 0 results' },
+      { requirement: 'ships to Canada', status: 'not_available', evidence: 'nothing matches with the filter set' },
+    ] as never[];
+    expect(claimedUnavailable(empty)).toEqual([]);
+    const missing = [{ requirement: 'sort by rating', status: 'not_available', evidence: 'no sort control on the results page' }] as never[];
+    expect(claimedUnavailable(missing)).toHaveLength(1);
+  });
   it('sends back an applied requirement with no evidence', () => {
     const ctx = {} as never;
     expect(requirementProblem(ctx, { requirement: 'Samsung', status: 'applied', evidence: '  ' })).toBe('unevidenced');

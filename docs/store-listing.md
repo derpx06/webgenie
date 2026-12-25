@@ -38,7 +38,7 @@ mislead them. The risk is not zero: watch what it does, and use a separate brows
 
 **Category:** Productivity  **Language:** English
 
-**Homepage URL:** https://github.com/derpx06/webgenie (the website in `website/` can replace it once it is hosted)
+**Homepage URL:** https://webgenie.derpx06.com
 
 **Support URL:** https://github.com/derpx06/webgenie/issues
 

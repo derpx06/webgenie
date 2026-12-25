@@ -10,3 +10,5 @@ export * from './llmCapabilities';
 export * from './searchSettings';
 export * from './modelCatalog';
 export * from './appearanceSettings';
+export * from './connect';
+export * from './googleAuth';

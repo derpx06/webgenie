@@ -4,7 +4,7 @@
  * pipe-separated rows, which is the shape the read tools already give for a table on a page.
  */
 import { unzipSync } from 'fflate';
-import { pdfPages } from './pdf-text';
+import { pdfText } from './pdf-text';
 
 /** Rows kept per table and characters kept per file; a 500-row sheet is worth reading, a 500,000-row one is not. */
 export const MAX_ROWS = 2000;
@@ -164,23 +164,30 @@ export function fileKind(name: string, bytes: Uint8Array): 'pdf' | 'xlsx' | 'doc
   return extension === 'txt' || extension === 'json' || extension === 'md' || extension === 'html' ? 'text' : 'text';
 }
 
-/** A file as text and tables, with a note saying what it was and what was cut. */
-export function parseFile(name: string, bytes: Uint8Array): ParsedFile {
+/**
+ * A file as text and tables, with a note saying what it was and what was cut. A search passes no limit: a word past the
+ * cut would be reported as not in the file.
+ */
+export async function parseFile(name: string, bytes: Uint8Array, maxChars = MAX_CHARS): Promise<ParsedFile> {
   const kind = fileKind(name, bytes);
   let text: string;
   let note: string;
 
   if (kind === 'pdf') {
-    const pages = pdfPages(bytes);
-    if (pages.length === 0) {
-      return {
-        text: '',
-        note: 'No text could be read from this PDF. It is a scan with no text layer, or it is encrypted; look at the page it came from, or view_screenshot it.',
-      };
+    let pdf: Awaited<ReturnType<typeof pdfText>>;
+    try {
+      pdf = await pdfText(bytes, maxChars);
+    } catch (error) {
+      if ((error as Error)?.name !== 'PasswordException') throw error;
+      return { text: '', note: 'This PDF opens only with a password.' };
+    }
+    const { pages, total } = pdf;
+    if (!pages.some(Boolean)) {
+      return { text: '', note: `No text could be read from this PDF (${total} page(s)). Its pages are pictures, a scan with no text layer: look for the same information on a web page.` };
     }
     // The page marker is what lets an answer cite a page.
-    text = pages.map((page, index) => `[page ${index + 1}]\n${page}`).join('\n\n');
-    note = `PDF, ${pages.length} page(s); each page is marked [page n], so cite the page a value came from.`;
+    text = pages.flatMap((page, index) => (page ? [`[page ${index + 1}]\n${page}`] : [])).join('\n\n');
+    note = `PDF, ${total} page(s)${pages.length < total ? `, the first ${pages.length} read (use find to search all of it)` : ''}; each page is marked [page n], so cite the page a value came from.`;
   } else if (kind === 'xlsx') {
     const { sheets } = parseXlsx(bytes);
     text = sheets
@@ -202,9 +209,9 @@ export function parseFile(name: string, bytes: Uint8Array): ParsedFile {
     note = 'Plain text.';
   }
 
-  if (text.length > MAX_CHARS) {
-    text = `${text.slice(0, MAX_CHARS)}\n…cut at ${MAX_CHARS} characters.`;
-    note += ` Cut at ${MAX_CHARS} characters.`;
+  if (text.length > maxChars) {
+    text = `${text.slice(0, maxChars)}\n…cut at ${maxChars} characters.`;
+    note += ` Cut at ${maxChars} characters; find searches the whole file.`;
   }
   return { text, note };
 }

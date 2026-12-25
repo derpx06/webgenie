@@ -32,39 +32,29 @@ export enum ProviderTypeEnum {
  * page replaces each list with the provider's own live one (modelCatalog.ts), keeping these first where still offered.
  */
 export const llmProviderModelNames = {
-  [ProviderTypeEnum.OpenAI]: [
-    'gpt-5.1',
-    'gpt-5',
-    'gpt-5-pro',
-    'gpt-5-mini',
-    'gpt-5-chat-latest',
-    'gpt-4.1',
-    'gpt-4.1-mini',
-    'gpt-4o',
-  ],
-  [ProviderTypeEnum.Anthropic]: ['claude-sonnet-5-5', 'claude-opus-5-5', 'claude-haiku-5-5', 'claude-fable-5-2'],
-  [ProviderTypeEnum.DeepSeek]: ['deepseek-chat', 'deepseek-reasoner'],
-  [ProviderTypeEnum.Gemini]: ['gemini-3.8-flash', 'gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-pro-preview'],
-  [ProviderTypeEnum.Grok]: ['grok-4', 'grok-4-fast-non-reasoning', 'grok-3', 'grok-3-fast'],
-  [ProviderTypeEnum.Ollama]: ['qwen3:14b', 'falcon3:10b', 'qwen2.5-coder:14b', 'mistral-small:24b'],
-  [ProviderTypeEnum.AzureOpenAI]: ['gpt-5', 'gpt-5-mini', 'gpt-4.1', 'gpt-4.1-mini', 'gpt-4o'],
-  [ProviderTypeEnum.OpenRouter]: ['google/gemini-3.5-flash', 'google/gemini-3.1-pro-preview', 'openai/gpt-5.1'],
-  [ProviderTypeEnum.Groq]: ['llama-3.3-70b-versatile'],
-  [ProviderTypeEnum.Cerebras]: ['llama-3.3-70b'],
-  [ProviderTypeEnum.Llama]: [
-    'Llama-3.3-70B-Instruct',
-    'Llama-3.3-8B-Instruct',
-    'Llama-4-Maverick-17B-128E-Instruct-FP8',
-    'Llama-4-Scout-17B-16E-Instruct-FP8',
-  ],
+  [ProviderTypeEnum.OpenAI]: ['gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna', 'gpt-6.3-astra'],
+  [ProviderTypeEnum.Anthropic]: ['claude-sonnet-5-6', 'claude-opus-5-6', 'claude-haiku-5-5', 'claude-fable-5-2', 'claude-sonnet-5-5', 'claude-opus-5-5'],
+  [ProviderTypeEnum.DeepSeek]: ['deepseek-flash', 'deepseek-v4-pro'],
+  [ProviderTypeEnum.Gemini]: ['gemini-3.8-flash', 'gemini-helium', 'gemini-4-hydrogen', 'gemini-4-neon', 'gemini-4-carbon', 'gemini-3.5-flash-lite', 'gemini-3.1-pro-preview'],
+  [ProviderTypeEnum.Grok]: ['grok-4.7', 'grok-4.3'],
+  [ProviderTypeEnum.Ollama]: ['qwen3.8:27b', 'gemma4:12b', 'gpt-oss:20b', 'qwen3:14b'],
+  // Suggestions only: an Azure list holds the user's own deployments.
+  [ProviderTypeEnum.AzureOpenAI]: ['gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna'],
+  [ProviderTypeEnum.OpenRouter]: ['google/gemini-3.8-flash', 'anthropic/claude-sonnet-5.6', 'openai/gpt-6.2-sol', 'google/gemini-helium', 'x-ai/grok-4.7'],
+  [ProviderTypeEnum.Groq]: ['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'qwen/qwen3.8-27b'],
+  [ProviderTypeEnum.Cerebras]: ['gpt-oss-120b', 'qwen-3.8-27b'],
+  // Meta's own service. Its Llama API, and every Llama model on it, closed in July 2026.
+  [ProviderTypeEnum.Llama]: ['muse-spark-1.3', 'muse-ember-1.1', 'muse-wonder-1.0'],
   // Cross-region (global.) inference profile ids: bedrock-runtime refuses the bare model ids of these models.
+  // Opus 5.6 and Fable need a data-retention setting on the AWS account, so neither comes first.
   [ProviderTypeEnum.Bedrock]: [
-    'global.anthropic.claude-sonnet-5-5',
+    'global.anthropic.claude-sonnet-5-6',
+    'global.anthropic.claude-haiku-5-5',
     'global.anthropic.claude-opus-5-5',
+    'global.anthropic.claude-opus-5-6',
     'global.anthropic.claude-fable-5-2',
-    'us.anthropic.claude-sonnet-4-20250514-v1:0',
   ],
-  [ProviderTypeEnum.VertexAI]: ['gemini-3.8-flash', 'gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-pro-preview'],
+  [ProviderTypeEnum.VertexAI]: ['gemini-3.8-flash', 'gemini-helium', 'gemini-4-hydrogen', 'gemini-4-neon', 'gemini-4-carbon', 'gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-pro-preview'],
   // Custom OpenAI providers don't have predefined models as they are user-defined
 };
 

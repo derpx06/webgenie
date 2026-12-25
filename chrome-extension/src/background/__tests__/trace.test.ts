@@ -8,11 +8,13 @@ describe('trace sanitize', () => {
       usage: { inputTokens: 12, outputTokens: 3 },
       header: 'Bearer ya29.a0AfH6SMBx-secret_123',
       note: 'key ya29.abcDEF-123 inside text',
-    }) as { apiKey: string; usage: { inputTokens: number; outputTokens: number }; header: string; note: string };
+      auth: 'key AQ.Ab8RN6_notARealKey-0123456789 inside text',
+    }) as { apiKey: string; usage: { inputTokens: number; outputTokens: number }; header: string; note: string; auth: string };
 
     expect(out.apiKey).toBe('[redacted]');
     expect(out.usage).toEqual({ inputTokens: 12, outputTokens: 3 });
     expect(out.header).not.toContain('ya29.');
+    expect(out.auth).not.toContain('AQ.Ab8');
     expect(out.note).toBe('key [redacted] inside text');
   });
 

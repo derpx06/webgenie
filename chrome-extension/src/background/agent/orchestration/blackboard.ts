@@ -7,9 +7,12 @@
  * everyone else is told who has it. The block the workers see is rendered by `TaskLedger` (`memory/in-chat/ledger.ts`),
  * the same compaction-proof format a single task already uses for its own visits and dead ends.
  */
+import { createLogger } from '@src/background/log';
 import { TaskLedger } from '../memory/in-chat/ledger';
 import { addressKey } from '../validation/service';
 import type { KeyValueStorage } from '../contracts/checkpoint';
+
+const logger = createLogger('Blackboard');
 
 export type BlackboardKind = 'fact' | 'url' | 'artifact' | 'failure';
 
@@ -23,7 +26,7 @@ export interface BlackboardEntry {
   at: number;
 }
 
-function blackboardKey(runId: string): string {
+export function blackboardKey(runId: string): string {
   return `orchestration:blackboard:${runId}`;
 }
 
@@ -99,13 +102,18 @@ export class Blackboard {
   }
 
   /** Every fact, artifact and failure as one text, which is all the verifier is allowed to check a claim against. */
-  evidence(maxChars = 8_000): string {
+  evidence(maxChars = 60_000): string {
     const lines = this.records
       // A worker's own answer is the claim being checked, so it is never evidence for itself.
       .filter(entry => entry.kind !== 'url' && entry.kind !== 'artifact')
       .map(entry => `- [${entry.nodeId}] ${entry.kind}: ${entry.subject}${entry.note ? ` — ${entry.note}` : ''}`);
     const urls = this.records.filter(entry => entry.kind === 'url').map(entry => `- [${entry.nodeId}] read ${entry.subject}`);
-    return [...lines, ...urls].join('\n').slice(0, maxChars);
+    // An equal share each: cut in the order they finished, the last parts' facts were never seen and their right answers were
+    // sent back to be done again.
+    const nodes = [...new Set(this.records.map(entry => entry.nodeId))];
+    const share = Math.floor(maxChars / Math.max(1, nodes.length));
+    const all = [...new Set([...lines, ...urls])];
+    return nodes.map(node => all.filter(line => line.startsWith(`- [${node}] `)).join('\n').slice(0, share)).join('\n');
   }
 
   /** The addresses and failures as a worker sees them, in the ledger's format so compaction cannot drop it. */
@@ -119,7 +127,11 @@ export class Blackboard {
   }
 
   private flush(): Promise<void> {
-    this.writing = this.writing.then(() => this.storage.set(blackboardKey(this.runId), this.records));
+    // A write that fails costs the copy a resume would read, not the run: the records are in memory, and the next write
+    // carries them all. Left rejected, this one chain failed every later append too.
+    this.writing = this.writing
+      .then(() => this.storage.set(blackboardKey(this.runId), this.records))
+      .catch(error => logger.warning(`the blackboard was not saved: ${error instanceof Error ? error.message : String(error)}`));
     return this.writing;
   }
 }

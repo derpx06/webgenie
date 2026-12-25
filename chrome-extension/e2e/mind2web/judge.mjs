@@ -214,6 +214,9 @@ function accessToken(refresh = false) {
   return token;
 }
 
+// JUDGE_RPM: at most this many calls a minute, and the run ends at the first 401, 403 or 429 instead of retrying it.
+const PACE_MS = process.env.JUDGE_RPM ? 60_000 / Number(process.env.JUDGE_RPM) : 0;
+let nextCallAt = 0;
 let active = 0;
 const waiting = [];
 async function limited(fn) {
@@ -263,6 +266,30 @@ async function generate(stage, system, text, images = [], calls = []) {
           `  [dry-run] ${stage}: ${images.length} image(s), payload ${(Buffer.byteLength(body) / 1e6).toFixed(3)} MB`,
         );
         return { text: CANNED[stage] };
+      }
+      // E2E_OPENAI_BASEURL: an OpenAI-compatible server (e.g. e2e/claude-bridge.mjs) judges instead.
+      if (process.env.E2E_OPENAI_BASEURL) {
+        const content = [{ type: 'text', text }, ...parts.slice(1).map(p => ({ type: 'image_url', image_url: { url: `data:${p.inlineData.mimeType};base64,${p.inlineData.data}` } }))];
+        try {
+          const response = await fetch(`${process.env.E2E_OPENAI_BASEURL.replace(/\/$/, '')}/chat/completions`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', authorization: `Bearer ${process.env.E2E_OPENAI_KEY ?? 'none'}` },
+            body: JSON.stringify({ model: callModel, temperature: 0, messages: [{ role: 'system', content: system }, { role: 'user', content }] }),
+            signal: AbortSignal.timeout(300_000),
+          });
+          if (response.ok) return { text: (await response.json()).choices?.[0]?.message?.content ?? '' };
+          // A refused account or a spent usage limit does not clear in minutes: stop instead of waiting on it.
+          if (response.status === 429 || response.status === 401 || response.status === 403) throw new Error(`judge model ${response.status}: ${(await response.text()).slice(0, 300)}`);
+          return { status: response.status, detail: (await response.text()).slice(0, 300) };
+        } catch (error) {
+          if (/judge model 4\d\d/.test(error.message)) throw error;
+          return { error };
+        }
+      }
+      if (PACE_MS) {
+        const at = Math.max(Date.now(), nextCallAt);
+        nextCallAt = at + PACE_MS;
+        await sleep(at - Date.now());
       }
       const host =
         opts.location === 'global' ? 'aiplatform.googleapis.com' : `${opts.location}-aiplatform.googleapis.com`;
@@ -323,6 +350,10 @@ async function generate(stage, system, text, images = [], calls = []) {
       console.log(`judge model ${model} unavailable (404); falling back to ${opts['fallback-model']}`);
       model = opts['fallback-model'];
       continue;
+    }
+    if (PACE_MS && [401, 403, 429].includes(reply.status)) {
+      console.log(`Vertex AI ${reply.status} on ${stage}; stopping: ${reply.detail}`);
+      process.exit(1);
     }
     if (reply.status === 401 && !refreshed) {
       refreshed = true;
@@ -496,7 +527,7 @@ function summarize(tasks) {
 }
 
 async function main() {
-  if (!DRY && !process.env.E2E_GEMINI_KEY) project ??= gcloud('config', 'get-value', 'project');
+  if (!DRY && !process.env.E2E_GEMINI_KEY && !process.env.E2E_OPENAI_BASEURL) project ??= gcloud('config', 'get-value', 'project');
   const outFile = path.join(runDir, DRY ? 'judgments.dry-run.json' : (opts.out ?? 'judgments.json'));
   const readTasks = file => (fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')).tasks : {});
   // A shard judge skips what judgments.json already holds; its own file adds what it judged since.

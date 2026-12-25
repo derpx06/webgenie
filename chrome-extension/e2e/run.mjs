@@ -46,6 +46,22 @@ const withTimeout = (promise, ms, label) =>
 // Output is captured and never printed: it may be an access token.
 const gcloud = (...args) => execFileSync('gcloud', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
 /**
+ * E2E_BLOCK_HOSTS="google.com,*.google.com": hosts the test browser cannot reach. Automated browsing of a provider's own
+ * sites can cost the account that pays for the model.
+ */
+export const blockedHostRules = () =>
+  (process.env.E2E_BLOCK_HOSTS ?? '').split(',').map(host => host.trim()).filter(Boolean).map(host => `MAP ${host} ~NOTFOUND`);
+/** Chrome keeps only the last --host-resolver-rules switch, so the proxy, the block list and the fixtures share one. */
+export const hostRuleArgs = fixtures => {
+  const proxy = process.env.E2E_PROXY_PORT;
+  const rules = [
+    ...(proxy ? [`MAP ${process.env.E2E_PROXY_HOST ?? 'generativelanguage.googleapis.com'} 127.0.0.1:${proxy}`] : []),
+    ...blockedHostRules(),
+    ...(fixtures ? WEB_HOSTS.map(host => `MAP ${host} 127.0.0.1:${fixtures.port}`) : []),
+  ];
+  return [...(rules.length ? [`--host-resolver-rules=${rules.join(', ')}`] : []), ...(proxy ? ['--ignore-certificate-errors'] : [])];
+};
+/**
  * An access token. With E2E_ADC=<path to an authorized-user or service-account JSON> it is minted from that credentials
  * file instead of the gcloud login, for a project the logged-in account cannot call. The file is handed to gcloud by
  * path and never read here, so nothing in it reaches this process or its output.
@@ -108,9 +124,13 @@ function searchSettings() {
 
 /** E2E_GEMINI_KEY: the Gemini API (AI Studio) instead of Vertex; the key stays in the environment, never written out. */
 const GEMINI_KEY = process.env.E2E_GEMINI_KEY;
-const PROVIDER_ID = GEMINI_KEY ? 'gemini' : 'vertex_ai';
+/** E2E_OPENAI_BASEURL: any OpenAI-compatible server (e.g. e2e/claude-bridge.mjs); E2E_OPENAI_KEY if it needs one. */
+const OPENAI_BASEURL = process.env.E2E_OPENAI_BASEURL;
+const PROVIDER_ID = OPENAI_BASEURL ? 'e2e_openai' : GEMINI_KEY ? 'gemini' : 'vertex_ai';
 
 function vertexProvider() {
+  if (OPENAI_BASEURL)
+    return { type: 'custom_openai', name: 'E2E OpenAI-compatible', apiKey: process.env.E2E_OPENAI_KEY ?? 'none', baseUrl: OPENAI_BASEURL, modelNames: [...new Set([MODEL, PLANNER_MODEL])], createdAt: Date.now() };
   if (GEMINI_KEY)
     return { type: 'gemini', name: 'Gemini', apiKey: GEMINI_KEY, modelNames: [...new Set([MODEL, PLANNER_MODEL])], createdAt: Date.now() };
   project ??= process.env.E2E_PROJECT ?? gcloud('config', 'get-value', 'project');
@@ -726,7 +746,10 @@ export class Harness {
       }
       if (!outcome && !stopReason) {
         if (Date.now() - started > maxMs) await stop('limit_time');
-        else if (maxStep >= maxSteps) await stop('limit_steps');
+        // Past the limit, not at it: the extension ends itself at its own limit and its last planner call (the best answer
+        // so far) runs as that step. Stopping at the limit cancelled that call in every step-limit task of a live round,
+        // so the run reported no answer where a user would have had one.
+        else if (maxStep > maxSteps) await stop('limit_steps');
         else if (inputTokens - cachedTokens > maxInputTokens) await stop('limit_tokens');
       }
       if (!outcome && stopReason && Date.now() - stopAt > 15_000) outcome = stopReason;
@@ -953,7 +976,7 @@ export async function launchSession(fixtures) {
     // A hung page call fails in a minute instead of the default three.
     protocolTimeout: 60_000,
     ignoreDefaultArgs: ['--disable-extensions'],
-    args: [...(process.env.E2E_PROXY_PORT ? [`--host-resolver-rules=MAP ${process.env.E2E_PROXY_HOST ?? 'generativelanguage.googleapis.com'} 127.0.0.1:${process.env.E2E_PROXY_PORT}`, '--ignore-certificate-errors'] : []), `--disable-extensions-except=${DIST}`, `--load-extension=${DIST}`, '--no-first-run', '--no-default-browser-check', '--window-size=1400,900', '--disable-features=HttpsUpgrades,HttpsFirstBalancedModeAutoEnable,HttpsFirstModeV2ForEngagedSites', ...(fixtures ? [`--host-resolver-rules=${WEB_HOSTS.map(host => `MAP ${host} 127.0.0.1:${fixtures.port}`).join(',')}`] : []), ...(lang ? [`--lang=${lang}`] : []), ...(process.env.E2E_NETLOG ? [`--log-net-log=${process.env.E2E_NETLOG}`] : [])],
+    args: [...hostRuleArgs(fixtures), `--disable-extensions-except=${DIST}`, `--load-extension=${DIST}`, '--no-first-run', '--no-default-browser-check', '--window-size=1400,900', '--disable-features=HttpsUpgrades,HttpsFirstBalancedModeAutoEnable,HttpsFirstModeV2ForEngagedSites', ...(lang ? [`--lang=${lang}`] : []), ...(process.env.E2E_NETLOG ? [`--log-net-log=${process.env.E2E_NETLOG}`] : [])],
     env: { ...process.env, ...(process.env.E2E_TZ ? { TZ: process.env.E2E_TZ } : {}), ...(lang ? { LANG: `${lang.replace('-', '_')}.UTF-8`, LANGUAGE: lang } : {}) },
   });
   try {

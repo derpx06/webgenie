@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DOMElementNode } from '../../../../browser/dom/views';
 import type { AgentContext } from '../../../types';
+import { capPromptSection, MAX_RESULT_CHARS } from '../../../prompts/base';
 import { ContentHandler } from '../content';
 
 vi.mock('@extension/i18n', () => ({
@@ -165,6 +166,21 @@ describe('ContentHandler read_page', () => {
     };
   }
 
+  it('returns chunks the prompt shows whole, so no text is skipped', async () => {
+    const lines = Array.from({ length: 700 }, (_, i) => `row ${i} ${'x'.repeat(50)}`);
+    const { handler } = handlerFor(readablePage(['# Rows', ...lines.slice(0, 350), '## More', ...lines.slice(350)].join('\n\n')));
+    let seen = '';
+    for (let cursor: number | undefined = 0; cursor !== undefined; ) {
+      const result: { extractedContent?: string | null } = await handler.handleReadPage({ max_tokens: 8000, cursor });
+      const text = result.extractedContent ?? '';
+      expect(capPromptSection(text, MAX_RESULT_CHARS, 'action result')).toBe(text);
+      seen += text;
+      const next = /read_page cursor (\d+)/.exec(text)?.[1];
+      cursor = next === undefined ? undefined : Number(next);
+    }
+    for (let i = 0; i < 700; i++) expect(seen).toContain(`row ${i} `);
+  });
+
   it('returns the first chunk with the outline and a cursor, and keeps the read on the context', async () => {
     const page = readablePage(article);
     const { handler, context } = handlerFor(page);
@@ -263,6 +279,32 @@ describe('ContentHandler read_page', () => {
     expect(all.extractedContent).toContain('2 pages');
   });
 
+  it('does not repeat what a list already showed, however often it loads more', async () => {
+    let items = 1;
+    const page = readablePage('', {
+      readPageMarkdown: vi.fn(async () => Array.from({ length: items }, (_, i) => `item ${i + 1}.`).join('\n\n')),
+      getScrollInfo: vi.fn(async () => [0, 500, items * 1000]),
+      scrollToPercent: vi.fn(async () => void (items = Math.min(items + 1, 4))),
+    });
+    const all = (await handlerFor(page).handler.handleReadPage({ all_pages: true, max_pages: 6 })).extractedContent!;
+    for (const n of [1, 2, 3, 4]) expect(all.split(`item ${n}.`)).toHaveLength(2);
+  });
+
+  it('reads on in the joined text of several pages, not in the last page alone', async () => {
+    let pageNumber = 1;
+    const page = readablePage('', {
+      readPageMarkdown: vi.fn(async () => `Start of page ${pageNumber}. ${'word '.repeat(900)}End of page ${pageNumber}.`),
+      nextPageHref: vi.fn(async () => (pageNumber < 3 ? `https://example.test/p${pageNumber + 1}` : '')),
+      navigateTo: vi.fn(async () => void pageNumber++),
+    });
+    const { handler } = handlerFor(page);
+    const first = (await handler.handleReadPage({ all_pages: true, max_tokens: 1000 })).extractedContent!;
+    const cursor = Number(/cursor (\d+)/.exec(first)![1]);
+    const next = (await handler.handleReadPage({ cursor, max_tokens: 4000 })).extractedContent!;
+    expect(next).toContain('Start of page 2.');
+    expect(next).toContain('3 pages');
+  });
+
   it('reports a failed read instead of throwing', async () => {
     const { handler } = handlerFor(
       readablePage('', {
@@ -329,6 +371,14 @@ describe('ContentHandler find_in_page', () => {
 
     // The shortest element carrying the text is the specific one.
     expect(found.extractedContent).toContain('element [4]');
+  });
+
+  it('gives the address of a link the element list leaves out', async () => {
+    const linksNamed = vi.fn(async () => [{ label: 'Widget news', href: 'https://example.test/news' }]);
+    const hidden = handlerFor({ ...searchablePage(page), linksNamed });
+    expect((await hidden.handler.handleFindInPage({ query: 'Widget' })).extractedContent).toContain('"Widget news" https://example.test/news');
+    const listed = handlerFor({ ...searchablePage(page, new Map([[4, labelled(4, 'Widget')]])), linksNamed });
+    expect((await listed.handler.handleFindInPage({ query: 'Widget' })).extractedContent).not.toContain('https://example.test/news');
   });
 
   it('returns a matched table row whole, with its header', async () => {

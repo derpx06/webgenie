@@ -65,7 +65,7 @@ const outcomeLabel = (outcome: TaskOverview['outcome']): string =>
 
 const Stat = ({ label, value, isDarkMode }: { label: string; value: string; isDarkMode: boolean }) => (
   <div className={`rounded-xl border px-4 py-3 ${isDarkMode ? 'border-white/5 bg-white/[0.02]' : 'border-slate-200 bg-slate-50/60'}`}>
-    <div className="text-[11px] font-semibold opacity-40">{label}</div>
+    <div className="text-[11px] font-semibold opacity-75">{label}</div>
     <div className="mt-1 font-outfit text-lg font-bold tracking-tight">{value}</div>
   </div>
 );
@@ -90,7 +90,7 @@ const WallClockBar = ({ wallClock, isDarkMode }: { wallClock: WallClock; isDarkM
             <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: bucket.color }} />
             <span className="flex-1 truncate opacity-70">{bucket.label()}</span>
             <span className="font-mono tabular-nums opacity-90">{formatDuration(wallClock[bucket.key])}</span>
-            <span className="w-10 text-right font-mono tabular-nums opacity-40">
+            <span className="w-10 text-right font-mono tabular-nums opacity-75">
               {Math.round((wallClock[bucket.key] / total) * 100)}%
             </span>
           </li>
@@ -106,11 +106,11 @@ const StepRow = ({ step, isDarkMode }: { step: StepSummary; isDarkMode: boolean 
       <span className="min-w-14 font-outfit text-sm font-semibold tracking-tight">
         {t('traces_step')} {step.step}
       </span>
-      <span className="font-mono text-[11px] tabular-nums opacity-50">{formatDuration(step.durationMs)}</span>
-      <span className="font-mono text-[11px] tabular-nums opacity-50">
+      <span className="font-mono text-[11px] tabular-nums opacity-75">{formatDuration(step.durationMs)}</span>
+      <span className="font-mono text-[11px] tabular-nums opacity-75">
         {formatTokens(step.tokens.inputTokens)} / {formatTokens(step.tokens.outputTokens)}
       </span>
-      <span className="font-mono text-[11px] tabular-nums opacity-50">
+      <span className="font-mono text-[11px] tabular-nums opacity-75">
         {t('traces_step_model')} {formatDuration(step.modelMs)}
       </span>
     </div>
@@ -218,14 +218,14 @@ export const TraceDashboard = ({ isDarkMode = false }: TraceDashboardProps) => {
   return (
     <div className="animate-in fade-in slide-in-from-bottom-4 space-y-6 duration-700">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-[11px] font-medium opacity-50">
+        <p className="text-[11px] font-medium opacity-75">
           {t('traces_store_summary')} {records} · {t('traces_store_limit')} {MAX_TASKS}
         </p>
         <button
           type="button"
           onClick={() => void refresh()}
           disabled={busy}
-          className={`flex items-center gap-2 rounded-xl px-4 py-2 text-[11.5px] font-semibold transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-600 disabled:opacity-40 ${isDarkMode ? 'bg-white/5 text-white hover:bg-white/10' : 'bg-slate-100 text-slate-900 hover:bg-slate-200'}`}>
+          className={`flex items-center gap-2 rounded-xl px-4 py-2 text-[11.5px] font-semibold transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-600 disabled:opacity-75 ${isDarkMode ? 'bg-white/5 text-white hover:bg-white/10' : 'bg-slate-100 text-slate-900 hover:bg-slate-200'}`}>
           <FiRefreshCw size={12} className={busy ? 'animate-spin' : ''} />
           {t('traces_refresh')}
         </button>
@@ -257,7 +257,7 @@ export const TraceDashboard = ({ isDarkMode = false }: TraceDashboardProps) => {
           colorTheme="indigo">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-[11px]">
-              <thead className={`border-b text-[11px] font-semibold opacity-40 ${cardBorder}`}>
+              <thead className={`border-b text-[11px] font-semibold opacity-75 ${cardBorder}`}>
                 <tr>
                   <th className="px-5 py-2 font-semibold">{t('traces_col_started')}</th>
                   <th className="px-3 py-2 font-semibold">{t('traces_col_task')}</th>
@@ -291,11 +291,11 @@ export const TraceDashboard = ({ isDarkMode = false }: TraceDashboardProps) => {
                           ? 'hover:bg-white/[0.03]'
                           : 'hover:bg-slate-50'
                     }`}>
-                    <td className="whitespace-nowrap px-5 py-2.5 font-mono tabular-nums opacity-60">
+                    <td className="whitespace-nowrap px-5 py-2.5 font-mono tabular-nums opacity-75">
                       {new Date(task.startedAt).toLocaleString()}
                     </td>
                     <td className="max-w-xs truncate px-3 py-2.5" title={task.task ?? task.taskId}>
-                      {task.task ?? <span className="font-mono opacity-50">{task.taskId}</span>}
+                      {task.task ?? <span className="font-mono opacity-75">{task.taskId}</span>}
                     </td>
                     <td className="px-3 py-2.5">
                       <span className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${OUTCOME_STYLE[task.outcome]}`}>
@@ -308,7 +308,7 @@ export const TraceDashboard = ({ isDarkMode = false }: TraceDashboardProps) => {
                       {formatTokens(task.tokens.inputTokens)} / {formatTokens(task.tokens.outputTokens)}
                     </td>
                     <td className="px-3 py-2.5 text-right font-mono tabular-nums">{Math.round(task.cachedShare * 100)}%</td>
-                    <td className="max-w-40 truncate px-5 py-2.5 font-mono opacity-60" title={task.models.join(', ')}>
+                    <td className="max-w-40 truncate px-5 py-2.5 font-mono opacity-75" title={task.models.join(', ')}>
                       {task.models.join(', ') || '—'}
                     </td>
                   </tr>
@@ -316,7 +316,7 @@ export const TraceDashboard = ({ isDarkMode = false }: TraceDashboardProps) => {
               </tbody>
             </table>
           </div>
-          <p className="px-5 py-3 text-[11.5px] font-medium opacity-40">{t('traces_provider_note')}</p>
+          <p className="px-5 py-3 text-[11.5px] font-medium opacity-75">{t('traces_provider_note')}</p>
         </DashboardSection>
       )}
 
@@ -360,7 +360,7 @@ export const TraceDashboard = ({ isDarkMode = false }: TraceDashboardProps) => {
             <ul className="grid grid-cols-2 gap-x-6 gap-y-1 p-5 sm:grid-cols-3">
               {HEALTH_ROWS.map(row => (
                 <li key={row.key} className="flex items-baseline justify-between gap-3 text-[11px] font-medium">
-                  <span className="truncate opacity-60">{row.label()}</span>
+                  <span className="truncate opacity-75">{row.label()}</span>
                   <span
                     className={`font-mono tabular-nums ${detail.detail.health[row.key] > 0 ? 'font-bold text-amber-500' : 'opacity-30'}`}>
                     {detail.detail.health[row.key]}

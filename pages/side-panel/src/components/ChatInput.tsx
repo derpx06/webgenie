@@ -3,7 +3,7 @@ import { t } from '@extension/i18n';
 import { AttachmentBar, RecordingOverlay } from './chat-input/Visuals';
 import { ChatActionButtons } from './chat-input/Controls';
 import { TabMentionsDropdown } from './chat-input/TabMentionsDropdown';
-import { useChatInput, type UploadFile } from './chat-input/useChatInput';
+import { useChatInput, type SetInputText, type UploadFile } from './chat-input/useChatInput';
 import Menu from './Menu';
 import { IconMic, IconPaperclip, IconPlus, IconTabs } from './icons';
 
@@ -13,12 +13,17 @@ interface ChatInputProps {
   onPauseTask: () => void;
   onResumeTask: () => void;
   isPaused: boolean;
+  isWaitingForHuman: boolean;
+  /** The running task has begun, so it can be paused and steered. */
+  canControl: boolean;
+  /** There is a conversation already: what is typed continues it. */
+  isFollowUp?: boolean;
   onMicClick?: () => void;
   isRecording?: boolean;
   isProcessingSpeech?: boolean;
   disabled: boolean;
   showStopButton: boolean;
-  setContent?: (setter: (text: string) => void) => void;
+  setContent?: (setter: SetInputText | null) => void;
 }
 
 type ActiveTab = { host: string; favicon?: string } | null;
@@ -57,6 +62,9 @@ export default function ChatInput({
   onPauseTask,
   onResumeTask,
   isPaused,
+  isWaitingForHuman,
+  canControl,
+  isFollowUp = false,
   onMicClick,
   isRecording = false,
   isProcessingSpeech = false,
@@ -67,6 +75,8 @@ export default function ChatInput({
   const {
     text,
     attachedFiles,
+    tooBig,
+    isEmpty,
     showMentions,
     setShowMentions,
     mentionQuery,
@@ -80,7 +90,7 @@ export default function ChatInput({
     startMention,
     handleFileChange,
     handleRemoveFile,
-  } = useChatInput(onSendMessage, setContent, disabled);
+  } = useChatInput(onSendMessage, setContent, disabled || (showStopButton && !isPaused && !canControl));
 
   const [moreOpen, setMoreOpen] = useState(false);
   const moreRef = useRef<HTMLButtonElement>(null);
@@ -94,6 +104,11 @@ export default function ChatInput({
 
       <div className="wg-composer-box" data-disabled={disabled && !showStopButton} data-running={showStopButton && !isPaused}>
         <AttachmentBar attachedFiles={attachedFiles} onRemoveFile={handleRemoveFile} />
+        {tooBig.length > 0 && (
+          <p role="alert" className="wg-meta break-words px-4 pt-3" style={{ color: 'var(--wg-err)' }}>
+            {t('chat_input_fileTooBig', [tooBig.join(', ')])}
+          </p>
+        )}
 
         <label htmlFor="wg-composer-text" className="sr-only">
           {t('chat_input_editor')}
@@ -105,9 +120,10 @@ export default function ChatInput({
           value={text}
           onChange={handleTextChange}
           onKeyDown={handleKeyDown}
+          onBlur={() => setShowMentions(false)}
           disabled={disabled}
           rows={2}
-          placeholder={showStopButton ? t('chat_input_steer_placeholder') : t('chat_input_placeholder')}
+          placeholder={isWaitingForHuman ? t('chat_input_answer_placeholder') : showStopButton ? t('chat_input_steer_placeholder') : isFollowUp ? t('chat_input_followup_placeholder') : t('chat_input_placeholder')}
         />
 
         <div className="wg-composer-bar">
@@ -149,7 +165,7 @@ export default function ChatInput({
           </Menu>
           <input ref={fileInputRef} type="file" multiple onChange={handleFileChange} className="hidden" />
 
-          {page && !showStopButton && (
+          {page && !showStopButton && !isWaitingForHuman && (
             <span className="wg-chip ml-1 min-w-0" title={t('chat_input_onPage', [page.host])}>
               {page.favicon ? (
                 <span className="wg-fav">
@@ -179,8 +195,11 @@ export default function ChatInput({
               showStopButton={showStopButton}
               onStopTask={onStopTask}
               isPaused={isPaused}
+              isWaitingForHuman={isWaitingForHuman}
+              canControl={canControl}
               onPauseTask={onPauseTask}
               onResumeTask={onResumeTask}
+              isEmpty={isEmpty}
               isSendButtonDisabled={isSendButtonDisabled}
             />
           </div>

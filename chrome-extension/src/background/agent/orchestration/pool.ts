@@ -44,6 +44,8 @@ export async function runSupervised(
   allowanceTokens: number,
   options: { pollMs?: number; signal?: AbortSignal } = {},
 ): Promise<AttemptOutcome> {
+  // An abort that has already happened fires no listener: without this the worker would run on after the stop.
+  if (options.signal?.aborted) return { error: 'the run was stopped' };
   const controller = new AbortController();
   const abortRun = () => controller.abort();
   options.signal?.addEventListener('abort', abortRun, { once: true });
@@ -58,7 +60,7 @@ export async function runSupervised(
     controller.abort();
   }, options.pollMs ?? 1_000);
 
-  let settled: Promise<unknown> = Promise.resolve();
+  let settled: Promise<NodeResult | void> = Promise.resolve();
   try {
     const result = await new Promise<NodeResult>((resolve, reject) => {
       controller.signal.addEventListener('abort', () => reject(new Error(killed ?? 'aborted')), { once: true });
@@ -75,10 +77,14 @@ export async function runSupervised(
     // The aborted worker closes its tab and detaches its debugger before a retry opens another; a wedged one is
     // abandoned after ten seconds so it cannot hold the run.
     let timer: ReturnType<typeof setTimeout> | undefined;
-    await Promise.race([settled, new Promise(resolve => (timer = setTimeout(resolve, 10_000)))]);
+    const late = await Promise.race([settled, new Promise<void>(resolve => (timer = setTimeout(resolve, 10_000)))]);
     clearTimeout(timer);
-    if (killed) return { killed };
-    if (options.signal?.aborted) return { error: 'the run was stopped' };
+    // Finished before the stop reached it, and only closing its tab: the answer stands.
+    if (late?.ok) return { result: late };
+    // What a stopped worker saved and spent still counts.
+    const rest = late ? { result: late } : {};
+    if (killed) return { killed, ...rest };
+    if (options.signal?.aborted) return { error: 'the run was stopped', ...rest };
     return { error: error instanceof Error ? error.message : String(error) };
   } finally {
     clearInterval(watchdog);

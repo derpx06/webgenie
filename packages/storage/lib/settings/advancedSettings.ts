@@ -33,13 +33,7 @@ const storage = createStorage<AdvancedSettingsConfig>('advanced-settings', DEFAU
 export const advancedSettingsStore: AdvancedSettingsStorage = {
   ...storage,
   async updateSettings(settings: Partial<AdvancedSettingsConfig>) {
-    const currentSettings = (await storage.get()) || DEFAULT_ADVANCED_SETTINGS;
-    const updatedSettings = {
-      ...currentSettings,
-      ...settings,
-    };
-
-    await storage.set(updatedSettings);
+    await storage.set(saved => ({ ...DEFAULT_ADVANCED_SETTINGS, ...saved, ...settings }));
   },
   async getSettings() {
     const settings = await storage.get();

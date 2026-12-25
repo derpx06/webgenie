@@ -1,8 +1,9 @@
 import React from 'react';
-import { FiChevronDown } from 'react-icons/fi';
 import { t } from '@extension/i18n';
 import { AgentNameEnum, isEffortClaude, isOpenAIReasoningModel } from '@extension/storage';
 import { isAnthropicModel, getAgentDescription } from './ModelSettingsUtils';
+import { ModelSelect } from './ModelSelect';
+import { radioArrows } from '../GeneralSettingsComponents';
 
 interface AgentCalibrationCardProps {
   agentName: AgentNameEnum;
@@ -61,8 +62,8 @@ export const AgentCalibrationCard: React.FC<AgentCalibrationCardProps> = ({
   const bedrockArn = isBedrock ? currentSelectedValue.split('>')[1] : '';
 
   const model = currentSelectedValue.split('>')[1] ?? '';
-  // Reasoning models (OpenAI o-series and GPT-5, Claude 5 and later) refuse sampling parameters, so none is offered.
-  const samplingAllowed = Boolean(currentSelectedValue) && !isOpenAIReasoningModel(currentSelectedValue) && !isEffortClaude(model);
+  // Reasoning models (OpenAI o-series and GPT-5, Claude 5 and later) refuse sampling parameters and Gemini 4 ignores them, so none is offered.
+  const samplingAllowed = Boolean(currentSelectedValue) && !isOpenAIReasoningModel(currentSelectedValue) && !isEffortClaude(model) && !/^gemini-([4-9]|[a-z])/.test(model);
   const name = isPlanner ? t('models_role_planner') : isFallback ? t('models_role_fallback') : t('models_role_navigator');
   const panel = 'rounded-xl border p-4 ' + (isDark ? 'border-white/5 bg-black/20' : 'border-slate-200 bg-slate-50');
 
@@ -80,23 +81,14 @@ export const AgentCalibrationCard: React.FC<AgentCalibrationCardProps> = ({
           <span className="mb-1.5 block text-[12px] font-medium" style={{ color: 'var(--wg-text-3)' }}>
             {t('models_field_model')}
           </span>
-          <span className="relative block">
-            <select
-              className={`w-full cursor-pointer appearance-none bg-transparent pr-8 text-sm font-medium outline-none ${isDark ? 'text-white' : 'text-slate-900'}`}
-              disabled={availableModels.length === 0}
-              value={currentSelectedValue}
-              onChange={e => handleModelChange(agentName, e.target.value)}>
-              <option value="" className="bg-slate-900">
-                {t('models_field_none')}
-              </option>
-              {availableModels.map(({ provider, providerName, model: id }) => (
-                <option key={`${provider}>${id}`} value={`${provider}>${id}`} className="bg-slate-900">
-                  {`${providerName} · ${provider === 'bedrock' ? getFriendlyBedrockName(id) : id}`}
-                </option>
-              ))}
-            </select>
-            <FiChevronDown className="pointer-events-none absolute right-0 top-1/2 -translate-y-1/2 opacity-50" />
-          </span>
+          <ModelSelect
+            label={`${name}: ${t('models_field_model')}`}
+            emptyLabel={t('models_field_none')}
+            value={currentSelectedValue}
+            models={availableModels}
+            nameOf={item => (item.provider === 'bedrock' ? getFriendlyBedrockName(item.model) : item.model)}
+            onChange={value => handleModelChange(agentName, value)}
+          />
           {isBedrock && (
             <span className="mt-2 block select-all font-mono text-[11.5px] opacity-60">{bedrockArn}</span>
           )}
@@ -154,7 +146,8 @@ export const AgentCalibrationCard: React.FC<AgentCalibrationCardProps> = ({
                   key={level}
                   type="button"
                   role="radio"
-                  aria-checked={(reasoningEffort[agentName] || 'low') === level}
+                  aria-checked={(reasoningEffort[agentName] || (agentName === AgentNameEnum.Planner ? 'medium' : 'low')) === level}
+                  tabIndex={(reasoningEffort[agentName] || (agentName === AgentNameEnum.Planner ? 'medium' : 'low')) === level ? 0 : -1} onKeyDown={radioArrows}
                   onClick={() => handleReasoningEffortChange(agentName, level)}>
                   {label()}
                 </button>

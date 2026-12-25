@@ -14,6 +14,7 @@ import type { DOMElementNode } from '../../../browser/dom/views';
 const KINDS: Record<string, AgentActionKind> = {
   click_element: 'click',
   select_dropdown_option: 'click',
+  apply_filter: 'click',
   handle_dialog: 'click',
   input_text: 'type',
   send_keys: 'type',
@@ -39,6 +40,7 @@ export const MAX_GOAL_CHARS = 64;
 const VERBS: Record<string, string> = {
   click_element: 'Clicking',
   select_dropdown_option: 'Choosing in',
+  apply_filter: 'Filtering by',
   input_text: 'Typing in',
   fill_form: 'Filling in',
   send_keys: 'Typing in',
@@ -60,6 +62,13 @@ const VERBS: Record<string, string> = {
   assert: 'Checking the page',
 };
 
+/** What an element is called on the page, or '' when nothing says. A field's own content is not its name. */
+export function elementName(node: DOMElementNode): string {
+  const { type = '', value, placeholder, title } = node.attributes;
+  const caption = /^(submit|button|reset)$/i.test(type) ? value : '';
+  return (node.attributes['aria-label'] || node.getAllTextTillNextClickableElement(2) || placeholder || caption || title || '').replace(/\s+/g, ' ').trim();
+}
+
 /**
  * The line under the cursor. The planner's goal only changes when it re-plans, so on its own it described a step the
  * agent had finished several steps earlier; what the agent is doing this moment is the action and the element it names.
@@ -67,7 +76,7 @@ const VERBS: Record<string, string> = {
  */
 export function actionLabel(actionName: string, node: DOMElementNode | undefined, goal: string | undefined): string | undefined {
   const verb = VERBS[actionName];
-  const name = node ? (node.attributes['aria-label'] || node.getAllTextTillNextClickableElement(2) || node.attributes.placeholder || node.attributes.value || '').replace(/\s+/g, ' ').trim() : '';
+  const name = node ? elementName(node) : '';
   const line = verb && name ? `${verb} “${name}”` : (verb ?? goal ?? '');
   return line.replace(/\s+/g, ' ').trim().slice(0, MAX_GOAL_CHARS) || undefined;
 }

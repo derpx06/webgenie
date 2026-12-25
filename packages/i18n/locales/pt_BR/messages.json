@@ -11,13 +11,13 @@
     "message": "Algo deu errado. Tente novamente."
   },
   "errors_conn_serviceWorker": {
-    "message": "Falha ao conectar ao service worker"
+    "message": "Não foi possível falar com o WebGenie. Feche este painel e abra de novo."
   },
   "errors_conn_lost": {
     "message": "Perdi o contato com o WebGenie. Reabra este painel para reconectar."
   },
   "errors_cmd_unknown": {
-    "message": "Comando não suportado: $COMMAND$.\n\nComandos disponíveis: /state, /nohighlight, /replay <historySessionId>",
+    "message": "Comando não suportado: $COMMAND$.\n\nComandos disponíveis: /state, /nohighlight",
     "placeholders": {
       "command": {
         "content": "$1",
@@ -120,6 +120,12 @@
   },
   "chat_answer_cancelled": {
     "message": "Parado"
+  },
+  "chat_input_followup_placeholder": {
+    "message": "Continue a conversa"
+  },
+  "trail_checkingPage": {
+    "message": "Verificando a página antes da próxima etapa"
   },
   "chat_input_placeholder": {
     "message": "Como posso ajudar?"
@@ -428,19 +434,19 @@
     "message": "URL Base do OpenRouter (opcional, padrão para https://openrouter.ai/api/v1)"
   },
   "options_models_providers_placeholders_baseUrl_llama": {
-    "message": "URL Base da API Llama (padrão para https://api.llama.com/v1)"
+    "message": "URL Base da API da Meta (padrão para https://api.meta.ai/v1)"
   },
   "options_models_providers_placeholders_baseUrl_ollama": {
     "message": "URL base do Ollama"
   },
   "options_models_providers_placeholders_azureDeployment": {
-    "message": "Insira o nome do modelo Azure (ex: gpt-4o, gpt-4o-mini)"
+    "message": "Insira o nome do modelo Azure (ex: gpt-6.2-sol, gpt-6-luna)"
   },
   "options_models_providers_placeholders_azureApiVersion": {
     "message": "ex: 2025-04-01-preview"
   },
   "options_models_providers_deployment_desc": {
-    "message": "Digite o nome do modelo e pressione Enter ou Espaço para definir. O nome da implantação deve corresponder ao nome do modelo OpenAI (ex: gpt-4o) para melhor compatibilidade."
+    "message": "Digite o nome do modelo e pressione Enter ou Espaço para definir. O nome da implantação deve corresponder ao nome do modelo OpenAI (ex: gpt-6.2-sol) para melhor compatibilidade."
   },
   "options_models_providers_models_instructions": {
     "message": "Digite e pressione Enter ou Espaço para adicionar."
@@ -677,11 +683,11 @@
     }
   },
   "act_click_start": {
-    "message": "Clicar no elemento com índice $INDEX$",
+    "message": "Clicar em $NAME$",
     "placeholders": {
-      "index": {
+      "name": {
         "content": "$1",
-        "example": "5"
+        "example": "“Search”"
       }
     }
   },
@@ -729,11 +735,11 @@
     "message": "Nova aba aberta - mudando para ela"
   },
   "act_inputText_start": {
-    "message": "Inserir texto no índice $INDEX$",
+    "message": "Digitar em $NAME$",
     "placeholders": {
-      "index": {
+      "name": {
         "content": "$1",
-        "example": "5"
+        "example": "“Search”"
       }
     }
   },
@@ -889,15 +895,15 @@
     }
   },
   "act_selectDropdownOption_start": {
-    "message": "Selecionar opção \"$TEXT$\" do menu suspenso com índice $INDEX$",
+    "message": "Selecionar “$TEXT$” em $NAME$",
     "placeholders": {
       "text": {
         "content": "$1",
-        "example": "Opção 1"
+        "example": "Option 1"
       },
-      "index": {
+      "name": {
         "content": "$2",
-        "example": "5"
+        "example": "“Search”"
       }
     }
   },
@@ -961,7 +967,7 @@
     "message": "Ferramentas de dados do navegador"
   },
   "options_advanced_browserDataTools_desc": {
-    "message": "Permite que o agente leia e altere seus favoritos, histórico, downloads, lista de leitura, grupos de guias, sessões e extensões, e limpe dados de navegação. Desativado por padrão: uma página da web poderia tentar convencer o agente a usá-las."
+    "message": "Permite que o agente leia e altere seus favoritos, histórico, downloads, lista de leitura, grupos de guias, sessões e extensões, e limpe dados de navegação. Ativado por padrão, mas o Chrome pede sua permissão antes de dar acesso. Uma página da web poderia tentar convencer o agente a usá-las; desativar também devolve o acesso."
   },
   "options_tabs_traces": {
     "message": "Traces"
@@ -1155,7 +1161,7 @@
     "message": "Ferramentas avançadas"
   },
   "options_advanced_advancedTools_desc": {
-    "message": "Permite que o agente execute uma expressão JavaScript na página, leia os endpoints JSON do próprio site e baixe e leia arquivos (pdf, csv, xlsx, docx). Desativado por padrão: uma lista de ferramentas mais curta torna o agente mais preciso, e estas alcançam além da página."
+    "message": "Permite que o agente execute uma expressão JavaScript na página, leia os endpoints JSON do próprio site e baixe e leia arquivos (pdf, csv, xlsx, docx). Ativado por padrão. Estas vão além do que a página mostra; desative para manter o agente apenas na página."
   },
   "status_phase_idle": {
     "message": "Pronto"
@@ -1188,7 +1194,7 @@
     "message": "Parou com um erro"
   },
   "status_phase_cancelled": {
-    "message": "Cancelado"
+    "message": "Parado"
   },
   "status_stepOf": {
     "message": "Passo $1 de $2"
@@ -1203,7 +1209,7 @@
     "message": "Falhou"
   },
   "trail_cancelled": {
-    "message": "Cancelado"
+    "message": "Parado"
   },
   "trail_steps": {
     "message": "$1 passos"
@@ -1284,7 +1290,7 @@
     "message": "O serviço de IA diz que esta chave não tem permissão. Verifique as permissões ou use outra chave."
   },
   "options_models_agents_fallback": {
-    "message": "Modelo reserva (opcional). Se o serviço do modelo principal cair ou continuar recusando durante uma tarefa, o WebGenie passa a usar este pelo resto da tarefa."
+    "message": "Opcional. Assume o resto da tarefa se o modelo principal estiver ocupado ou o serviço cair. Sem ele, o WebGenie usa o próximo modelo do mesmo serviço."
   },
   "swarm_runsAsOne": {
     "message": "Executando como um único agente: $REASON$.",
@@ -2200,7 +2206,7 @@
     "message": "Exaustiva"
   },
   "options_thorough_exhaustive_hint": {
-    "message": "Muitas opções e fontes; leva mais tempo."
+    "message": "Muitas opções e fontes; leva mais tempo e permite pelo menos 100 etapas."
   },
   "options_personal_title": {
     "message": "Memória pessoal"
@@ -2255,5 +2261,651 @@
   },
   "answer_followUps": {
     "message": "Próximos passos sugeridos"
+  },
+  "firstrun_step": {
+    "message": "Etapa $CURRENT$ de $TOTAL$",
+    "placeholders": {
+      "current": {
+        "content": "$1"
+      },
+      "total": {
+        "content": "$2"
+      }
+    }
+  },
+  "connect_title": {
+    "message": "Conecte sua IA"
+  },
+  "connect_sub": {
+    "message": "Eu funciono com um serviço de IA que você escolhe, usando sua própria chave. A chave fica neste navegador e vai só para esse serviço."
+  },
+  "connect_service": {
+    "message": "Serviço"
+  },
+  "connect_key": {
+    "message": "Chave de API do $SERVICE$",
+    "placeholders": {
+      "service": {
+        "content": "$1"
+      }
+    }
+  },
+  "connect_getKey": {
+    "message": "Obter uma chave"
+  },
+  "connect_keyPlaceholder": {
+    "message": "Cole sua chave"
+  },
+  "connect_note": {
+    "message": "Vou verificar a chave com o serviço antes de salvá-la."
+  },
+  "connect_action": {
+    "message": "Conectar"
+  },
+  "connect_checking": {
+    "message": "Verificando a chave…"
+  },
+  "connect_unverified": {
+    "message": "O $SERVICE$ não aceitou esta chave ou não pôde ser acessado. Confira a chave e tente de novo.",
+    "placeholders": {
+      "service": {
+        "content": "$1"
+      }
+    }
+  },
+  "connect_failed": {
+    "message": "Não foi possível salvar a chave. Tente de novo ou use a página de configurações."
+  },
+  "connect_saveAnyway": {
+    "message": "Salvar mesmo assim"
+  },
+  "connect_otherService": {
+    "message": "Usar outro serviço ou um modelo local"
+  },
+  "models_err_url": {
+    "message": "Este endereço não é válido. Digite um completo, como https://example.com/v1."
+  },
+  "models_err_azureUrl": {
+    "message": "Use o endpoint do próprio recurso, como https://meu-recurso.openai.azure.com."
+  },
+  "models_err_vertexProject": {
+    "message": "Adicione o ID do seu projeto do Google Cloud: este tipo de chave funciona dentro de um projeto."
+  },
+  "models_err_save": {
+    "message": "Não foi possível salvar este serviço. Confira os dados e tente novamente."
+  },
+  "models_check_busyNow": {
+    "message": "Verificando com o serviço…"
+  },
+  "models_check_ok": {
+    "message": "Funciona. $COUNT$ modelos disponíveis.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "models_check_noModels": {
+    "message": "Conectado, mas ainda não há modelos de chat. Adicione um ao serviço ou digite o ID de um modelo abaixo."
+  },
+  "models_check_unchecked": {
+    "message": "Não é possível testar este serviço daqui. Sua primeira tarefa mostrará se os dados funcionam."
+  },
+  "models_check_rejected": {
+    "message": "$SERVICE$ não aceitou esta chave. Copie-a novamente da sua conta, por inteiro, e confira se não foi excluída ou expirou. Se acabou de criá-la, espere um minuto e tente de novo.",
+    "placeholders": {
+      "service": {
+        "content": "$1"
+      }
+    }
+  },
+  "models_check_denied": {
+    "message": "$SERVICE$ reconhece esta chave, mas não permite usá-la aqui. Confira as permissões da chave e se o serviço está ativado na sua conta.",
+    "placeholders": {
+      "service": {
+        "content": "$1"
+      }
+    }
+  },
+  "models_check_ollamaOrigins": {
+    "message": "O Ollama está em execução, mas recusa esta extensão. Defina OLLAMA_ORIGINS=chrome-extension://* e reinicie o Ollama."
+  },
+  "models_check_ollamaDown": {
+    "message": "O Ollama não respondeu neste endereço. Inicie o Ollama e tente novamente."
+  },
+  "models_check_notFound": {
+    "message": "Não há um serviço de IA neste endereço. Confira o endpoint; ele geralmente termina em /v1."
+  },
+  "models_check_busy": {
+    "message": "$SERVICE$ informa que esta conta passou do limite ou está sem crédito. Confira a página de cobrança ou tente mais tarde.",
+    "placeholders": {
+      "service": {
+        "content": "$1"
+      }
+    }
+  },
+  "models_check_unreachable": {
+    "message": "Não foi possível acessar $SERVICE$. Confira sua conexão e o endpoint e tente novamente.",
+    "placeholders": {
+      "service": {
+        "content": "$1"
+      }
+    }
+  },
+  "models_check_savedAnyway": {
+    "message": "Salvo sem uma verificação bem-sucedida."
+  },
+  "models_moved": {
+    "message": "Não está mais disponível: $OLD$. As funções que o usavam agora usam $NEW$.",
+    "placeholders": {
+      "old": {
+        "content": "$1"
+      },
+      "new": {
+        "content": "$2"
+      }
+    }
+  },
+  "models_remove_confirm": {
+    "message": "Remover $SERVICE$? A chave será excluída deste navegador. As funções que o usam passam para outro serviço conectado, se houver.",
+    "placeholders": {
+      "service": {
+        "content": "$1"
+      }
+    }
+  },
+  "models_service_test": {
+    "message": "Testar"
+  },
+  "models_service_unnamed": {
+    "message": "Novo serviço"
+  },
+  "models_field_namePlaceholder": {
+    "message": "Meu servidor"
+  },
+  "models_field_showAll": {
+    "message": "Mostrar todos os $COUNT$ modelos",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "models_field_showFewer": {
+    "message": "Mostrar menos"
+  },
+  "models_field_gone": {
+    "message": "$MODEL$ (indisponível agora)",
+    "placeholders": {
+      "model": {
+        "content": "$1"
+      }
+    }
+  },
+  "models_pick_sub": {
+    "message": "Escolha a empresa ou o servidor da sua chave."
+  },
+  "models_pick_search": {
+    "message": "Buscar serviços"
+  },
+  "models_pick_none": {
+    "message": "Nenhum serviço corresponde."
+  },
+  "models_pick_close": {
+    "message": "Fechar"
+  },
+  "models_pick_popular": {
+    "message": "Populares"
+  },
+  "models_pick_open": {
+    "message": "Modelos abertos"
+  },
+  "models_pick_business": {
+    "message": "Contas de empresa e outros"
+  },
+  "models_pick_hosted": {
+    "message": "Precisa de chave de API"
+  },
+  "models_pick_onComputer": {
+    "message": "Roda no seu computador"
+  },
+  "models_pick_company": {
+    "message": "Conta de nuvem da empresa"
+  },
+  "models_pick_many": {
+    "message": "Uma chave, muitos modelos"
+  },
+  "models_pick_ownAddress": {
+    "message": "Seu próprio endereço"
+  },
+  "models_pick_custom": {
+    "message": "Compatível com OpenAI"
+  },
+  "options_search_noKey": {
+    "message": "Sem uma chave do $SERVICE$, o WebGenie pesquisa no DuckDuckGo.",
+    "placeholders": {
+      "service": {
+        "content": "$1"
+      }
+    }
+  },
+  "options_personal_failed": {
+    "message": "Não funcionou: $REASON$",
+    "placeholders": {
+      "reason": {
+        "content": "$1"
+      }
+    }
+  },
+  "options_personal_clearConfirm": {
+    "message": "Esquecer tudo o que o WebGenie lembra sobre você? Não é possível desfazer."
+  },
+  "sites_rules_title": {
+    "message": "Regras de sites"
+  },
+  "sites_rules_sub": {
+    "message": "As mudanças valem a partir da próxima tarefa"
+  },
+  "sites_toggle": {
+    "message": "Usar regras de sites"
+  },
+  "sites_state_off": {
+    "message": "Desativado. O WebGenie pode abrir qualquer site que você abriria."
+  },
+  "sites_state_only": {
+    "message": "Ativado. O WebGenie abre somente o que está permitido abaixo ($COUNT$).",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "sites_state_except": {
+    "message": "Ativado. O WebGenie abre qualquer site, exceto os bloqueados abaixo ($COUNT$).",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "sites_state_none": {
+    "message": "Ativado, mas ainda não há regras, então o WebGenie pode abrir qualquer site."
+  },
+  "sites_kind": {
+    "message": "O que a regra faz"
+  },
+  "sites_allow": {
+    "message": "Permitir"
+  },
+  "sites_block": {
+    "message": "Bloquear"
+  },
+  "sites_placeholder": {
+    "message": "Um site, como example.com"
+  },
+  "sites_hint": {
+    "message": "Um site inclui seus subdomínios. Você pode colar um endereço completo ou vários de uma vez."
+  },
+  "sites_err_notASite": {
+    "message": "Não é um endereço da web: $ENTRY$",
+    "placeholders": {
+      "entry": {
+        "content": "$1"
+      }
+    }
+  },
+  "sites_note_noEnding": {
+    "message": "Adicionado, mas “$ENTRY$” não tem um final como .com e pode não corresponder a nada.",
+    "placeholders": {
+      "entry": {
+        "content": "$1"
+      }
+    }
+  },
+  "sites_pageOnly": {
+    "message": "Somente esta página"
+  },
+  "sites_how_title": {
+    "message": "Como as regras funcionam"
+  },
+  "sites_how_sub": {
+    "message": "Qual regra prevalece"
+  },
+  "sites_how": {
+    "message": "Sem regras, todos os sites ficam abertos.\nSó com sites bloqueados, todo o resto continua aberto.\nAssim que um site é permitido, o WebGenie abre apenas os sites permitidos.\nSe um site está bloqueado, seus subdomínios também ficam, mesmo que um subdomínio esteja permitido.\nUma regra com caminho, como example.com/page, vale somente para aquele endereço exato e prevalece sobre a regra do site inteiro."
+  },
+  "dev_title": {
+    "message": "Opções de desenvolvedor"
+  },
+  "dev_sub": {
+    "message": "Registros para descobrir por que uma tarefa falhou"
+  },
+  "dev_enable": {
+    "message": "Ativar opções de desenvolvedor"
+  },
+  "dev_enable_desc": {
+    "message": "Mostra as opções de registro abaixo. Desativar interrompe todas."
+  },
+  "dev_dom": {
+    "message": "Registrar o que o modelo vê"
+  },
+  "dev_dom_desc": {
+    "message": "Escreve a página enviada ao modelo, a cada etapa, no console do service worker."
+  },
+  "dev_traces": {
+    "message": "Capturar rastros"
+  },
+  "dev_traces_desc": {
+    "message": "Guarda registros, chamadas ao modelo e tempos neste navegador, incluindo texto de páginas e prompts. As chaves de API ficam de fora. Nada sai do navegador."
+  },
+  "dev_traces_download": {
+    "message": "Baixar rastros"
+  },
+  "dev_traces_clear": {
+    "message": "Limpar rastros"
+  },
+  "dev_traces_downloaded": {
+    "message": "$COUNT$ registros baixados.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "dev_traces_none": {
+    "message": "Ainda não há rastros. Ative Capturar rastros e execute uma tarefa."
+  },
+  "dev_traces_cleared": {
+    "message": "Rastros limpos."
+  },
+  "dev_confirmations_clear": {
+    "message": "Limpar confirmações lembradas"
+  },
+  "dev_confirmations_cleared": {
+    "message": "Confirmações lembradas removidas: $COUNT$.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "dev_failed": {
+    "message": "Não funcionou: $REASON$",
+    "placeholders": {
+      "reason": {
+        "content": "$1"
+      }
+    }
+  },
+  "dev_langsmith": {
+    "message": "LangSmith"
+  },
+  "dev_langsmith_sub": {
+    "message": "Enviar chamadas do modelo para sua conta do LangSmith"
+  },
+  "dev_langsmith_enable": {
+    "message": "Enviar para o LangSmith"
+  },
+  "dev_langsmith_enable_desc": {
+    "message": "Envia cada prompt e resposta, incluindo o texto das páginas lidas, para o LangSmith."
+  },
+  "dev_langsmith_key": {
+    "message": "Chave de API do LangSmith"
+  },
+  "dev_langsmith_key_desc": {
+    "message": "Guardada neste navegador e enviada somente ao endpoint abaixo."
+  },
+  "dev_langsmith_key_missing": {
+    "message": "Nada é enviado até você inserir uma chave."
+  },
+  "dev_langsmith_endpoint": {
+    "message": "Endpoint"
+  },
+  "dev_langsmith_endpoint_desc": {
+    "message": "Deixe como está, a menos que use outra região ou seu próprio servidor."
+  },
+  "dev_langsmith_project": {
+    "message": "Projeto"
+  },
+  "dev_langsmith_project_desc": {
+    "message": "O projeto do LangSmith onde as chamadas são registradas."
+  },
+  "usage_title": {
+    "message": "O que você usou"
+  },
+  "usage_sub": {
+    "message": "Contado e guardado neste navegador"
+  },
+  "usage_tokensIn": {
+    "message": "Tokens enviados aos modelos"
+  },
+  "usage_tokensOut": {
+    "message": "Tokens recebidos"
+  },
+  "usage_chatsRecent": {
+    "message": "Conversas nos últimos 30 dias"
+  },
+  "usage_chatsTotal": {
+    "message": "Conversas guardadas"
+  },
+  "usage_messages": {
+    "message": "Mensagens nelas"
+  },
+  "usage_note": {
+    "message": "Os modelos cobram por token, cerca de três quartos de uma palavra. Pedidos que falharam não são contados; o valor exato está na fatura do serviço."
+  },
+  "usage_report_title": {
+    "message": "Relatórios de uso"
+  },
+  "usage_report_sub": {
+    "message": "Desativado até você ativar"
+  },
+  "usage_report_toggle": {
+    "message": "Enviar relatórios de uso"
+  },
+  "usage_report_toggle_desc": {
+    "message": "Envia um pequeno relatório aos desenvolvedores do WebGenie. A lista abaixo é tudo o que ele contém."
+  },
+  "usage_report_sends": {
+    "message": "O que envia, para o PostHog:"
+  },
+  "usage_report_sends_desc": {
+    "message": "quando uma tarefa começa, termina, falha ou é cancelada, com um número aleatório de tarefa, a duração e uma categoria geral de erro; e o nome do site (por exemplo, example.com) de cada site que o agente abre; tudo sob um ID aleatório criado neste dispositivo quando você ativa a opção."
+  },
+  "usage_report_never": {
+    "message": "O que nunca envia:"
+  },
+  "usage_report_never_desc": {
+    "message": "o que você pediu ao agente, qualquer conteúdo de uma página, o endereço completo de qualquer página, suas respostas, suas chaves de API ou sua navegação fora de uma tarefa."
+  },
+  "usage_report_provider": {
+    "message": "Seu serviço de IA é à parte: a página em que o agente trabalha é sempre enviada ao serviço que você escolheu, com sua própria chave, esteja isto ativado ou não."
+  },
+  "errors_noActiveTab": {
+    "message": "Não encontrei uma aba aberta para trabalhar. Abra uma página da web e tente de novo."
+  },
+  "chat_input_answer_placeholder": {
+    "message": "Digite sua resposta…"
+  },
+  "chat_input_fileTooBig": {
+    "message": "Não anexado, mais de 10 MB: $1"
+  },
+  "trail_continued": {
+    "message": "Continua abaixo"
+  },
+  "trail_unfinished": {
+    "message": "Não terminado"
+  },
+  "fail_details": {
+    "message": "Detalhes técnicos"
+  },
+  "fail_openSettings": {
+    "message": "Abrir configurações"
+  },
+  "fail_tryAgain": {
+    "message": "Tentar de novo"
+  },
+  "research_tooMany": {
+    "message": "Esta profundidade cobre $1 perguntas. Remova $2 ou escolha uma mais profunda."
+  },
+  "history_confirmDeleteOne": {
+    "message": "Excluir esta conversa? Não é possível desfazer."
+  },
+  "history_confirmDelete": {
+    "message": "Excluir $1 conversas? Não é possível desfazer."
+  },
+  "empty_saved": {
+    "message": "Salvos"
+  },
+  "menu_summarize": {
+    "message": "Pedir ao WebGenie que resuma esta página"
+  },
+  "menu_explain": {
+    "message": "Pedir ao WebGenie que explique \"%s\""
+  },
+  "omnibox_run": {
+    "message": "WebGenie: %s"
+  },
+  "omnibox_ask": {
+    "message": "Pedir ao WebGenie: $TASK$",
+    "placeholders": {
+      "task": {
+        "content": "$1",
+        "example": "find a mug"
+      }
+    }
+  },
+  "research_filesNotUsed": {
+    "message": "A Pesquisa lê apenas páginas da web, então os arquivos anexados não são usados. Para trabalhar com eles, mude para Normal e envie-os de novo."
+  },
+  "swarm_filesRunAsOne": {
+    "message": "Esta tarefa tem arquivos anexados, então um único agente faz tudo."
+  },
+  "run_otherChat": {
+    "message": "Uma tarefa está em execução em outra conversa. Enviar uma mensagem aqui a interrompe."
+  },
+  "run_otherChatAsks": {
+    "message": "Uma tarefa em outra conversa está aguardando sua resposta. Enviar uma mensagem aqui a interrompe."
+  },
+  "run_otherWindow": {
+    "message": "Esta tarefa está em execução em outra janela."
+  },
+  "run_openChat": {
+    "message": "Abrir essa conversa"
+  },
+  "run_showHere": {
+    "message": "Mostrar aqui"
+  },
+  "chat_hitl_leftBlank": {
+    "message": "(deixado em branco)"
+  },
+  "panel_crashed_title": {
+    "message": "O painel parou de funcionar"
+  },
+  "panel_crashed_body": {
+    "message": "Recarregue-o para continuar. Uma tarefa que estava em execução fica salva e pode ser retomada na conversa dela."
+  },
+  "panel_crashed_reload": {
+    "message": "Recarregar o painel"
+  },
+  "header_finished": {
+    "message": "Tarefa concluída"
+  },
+  "header_failed": {
+    "message": "A tarefa falhou"
+  },
+  "header_stopped": {
+    "message": "Tarefa interrompida"
+  },
+  "models_err_vertexKeyFile": {
+    "message": "Este não é um arquivo de chave do Google completo. Abra o arquivo .json que você baixou e cole todo o conteúdo."
+  },
+  "models_field_vertexProject": {
+    "message": "ID do projeto ou endpoint (não precisa com uma chave de API)"
+  },
+  "models_field_vertexKey": {
+    "message": "Chave de API ou o texto de um arquivo .json de conta de serviço"
+  },
+  "models_check_vertexNotFound": {
+    "message": "Este projeto não tem nenhum dos modelos Gemini habituais neste local. Confira o ID do projeto e use o local “global” se definiu outro."
+  },
+  "models_check_reason": {
+    "message": "$SERVICE$ diz: “$REASON$”",
+    "placeholders": {
+      "service": {
+        "content": "$1"
+      },
+      "reason": {
+        "content": "$2"
+      }
+    }
+  },
+  "fail_tokenExpired": {
+    "message": "Seu token de acesso do Google expirou; ele dura cerca de uma hora. Nas Configurações, use uma chave de API ou uma chave de conta de serviço, que continuam funcionando."
+  },
+  "exec_model_backup": {
+    "message": "$FROM$ está ocupado ou não responde; vou usar $TO$ nesta tarefa",
+    "placeholders": {
+      "from": {
+        "content": "$1"
+      },
+      "to": {
+        "content": "$2"
+      }
+    }
+  },
+  "options_foldhint_tune": {
+    "message": "Quantas etapas uma tarefa pode ter e quanto ela espera pelas páginas"
+  },
+  "options_foldhint_tools": {
+    "message": "Arquivos, downloads e dados da página, e seus favoritos e histórico, se você permitir"
+  },
+  "options_foldhint_usage": {
+    "message": "Tokens e tarefas, contados neste navegador"
+  },
+  "options_foldhint_developer": {
+    "message": "Registros e rastreamento, para descobrir por que uma tarefa deu errado"
+  },
+  "options_foldhint_traces": {
+    "message": "O que aconteceu em cada tarefa recente, etapa por etapa"
+  },
+  "act_hover_start": {
+    "message": "Apontar para $NAME$",
+    "placeholders": {
+      "name": {
+        "content": "$1",
+        "example": "“Search”"
+      }
+    }
+  },
+  "act_rightClick_start": {
+    "message": "Clicar com o botão direito em $NAME$",
+    "placeholders": {
+      "name": {
+        "content": "$1",
+        "example": "“Search”"
+      }
+    }
+  },
+  "act_drag_start": {
+    "message": "Arrastar $NAME$",
+    "placeholders": {
+      "name": {
+        "content": "$1",
+        "example": "“Search”"
+      }
+    }
+  },
+  "act_unnamed": {
+    "message": "um item sem rótulo"
+  },
+  "trail_checkingAnswer": {
+    "message": "Conferindo a resposta"
+  },
+  "trail_finishing": {
+    "message": "Finalizando"
+  },
+  "trail_pageChanged": {
+    "message": "Essa parte da página mudou; olhando de novo"
   }
 }

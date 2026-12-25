@@ -62,7 +62,7 @@ describe('view_screenshot', () => {
 
   it('can leave the index boxes off, for an image where they would cover what is being looked at', async () => {
     const { options, said } = await shoot({ annotate: false });
-    expect(options).toEqual({ clip: undefined, scrollY: 0, annotate: false });
+    expect(options).toEqual({ clip: undefined, annotate: false });
     expect(said).toContain('with no index boxes');
   });
 

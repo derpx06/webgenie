@@ -1,15 +1,10 @@
-import { useState, useEffect } from 'react';
-import { 
-  type AdvancedSettingsConfig, 
-  advancedSettingsStore, 
-  DEFAULT_ADVANCED_SETTINGS, 
-  type GeneralSettingsConfig, 
-  generalSettingsStore, 
-  DEFAULT_GENERAL_SETTINGS 
-} from '@extension/storage';
-import { FiTerminal, FiActivity } from 'react-icons/fi';
+import { useEffect, useState } from 'react';
+import { type AdvancedSettingsConfig, advancedSettingsStore, DEFAULT_ADVANCED_SETTINGS } from '@extension/storage';
+import { t } from '@extension/i18n';
+import { FiActivity, FiTerminal } from 'react-icons/fi';
 import { DashboardSection } from './shared/DashboardSection';
-import { SettingToggle, SettingTextInput } from './GeneralSettingsComponents';
+import { SettingTextInput, SettingToggle } from './GeneralSettingsComponents';
+import { useGeneralSettings } from './useGeneralSettings';
 
 interface DeveloperSettingsProps {
   isDarkMode?: boolean;
@@ -55,192 +50,102 @@ async function downloadTraces(): Promise<number> {
   return records.length;
 }
 
+const DEFAULT_ENDPOINT = 'https://api.smith.langchain.com';
+
+/** Developer options: stored confirmations, the local trace store, and sending model calls to the user's LangSmith. */
 export const DeveloperSettings = ({ isDarkMode = false }: DeveloperSettingsProps) => {
-  const [traceStatus, setTraceStatus] = useState('');
+  const [status, setStatus] = useState('');
   const [settings, setSettings] = useState<AdvancedSettingsConfig>(DEFAULT_ADVANCED_SETTINGS);
-  const [generalSettings, setGeneralSettings] = useState<GeneralSettingsConfig>(DEFAULT_GENERAL_SETTINGS);
+  const { settings: general, update: updateGeneral } = useGeneralSettings();
 
   useEffect(() => {
-    advancedSettingsStore.getSettings().then(setSettings);
-    generalSettingsStore.getSettings().then(setGeneralSettings);
+    const read = () => void advancedSettingsStore.getSettings().then(setSettings);
+    read();
+    return advancedSettingsStore.subscribe(read);
   }, []);
 
-  const updateSetting = async <K extends keyof AdvancedSettingsConfig>(
-    key: K,
-    value: AdvancedSettingsConfig[K],
-  ) => {
-    setSettings(prev => ({ ...prev, [key]: value }));
-    await advancedSettingsStore.updateSettings({ [key]: value } as Partial<AdvancedSettingsConfig>);
-    const confirmed = await advancedSettingsStore.getSettings();
-    setSettings(confirmed);
+  const update = (changes: Partial<AdvancedSettingsConfig>) => {
+    setSettings(prev => ({ ...prev, ...changes }));
+    void advancedSettingsStore.updateSettings(changes);
   };
 
-  const updateGeneralSetting = async <K extends keyof GeneralSettingsConfig>(
-    key: K,
-    value: GeneralSettingsConfig[K],
-  ) => {
-    setGeneralSettings(prev => ({ ...prev, [key]: value }));
-    await generalSettingsStore.updateSettings({ [key]: value } as Partial<GeneralSettingsConfig>);
-    const confirmed = await generalSettingsStore.getSettings();
-    setGeneralSettings(confirmed);
+  /** A button whose result, or failure, is said in the line under the buttons. */
+  const action = (label: string, run: () => Promise<string>) => (
+    <button
+      type="button"
+      className="wg-btn-soft"
+      onClick={() =>
+        run()
+          .then(setStatus)
+          .catch(error => setStatus(t('dev_failed', [error instanceof Error ? error.message : String(error)])))
+      }>
+      {label}
+    </button>
+  );
+
+  const clearConfirmations = async () => {
+    const keys = Object.keys(await chrome.storage.local.get(null)).filter(key => key.startsWith('auto_confirm'));
+    await chrome.storage.local.remove(keys);
+    return t('dev_confirmations_cleared', [String(keys.length)]);
+  };
+  const saveTraces = async () => {
+    const count = await downloadTraces();
+    return count ? t('dev_traces_downloaded', [String(count)]) : t('dev_traces_none');
+  };
+  const clearTraces = async () => {
+    await traceStoreRequest('readwrite', store => store.clear());
+    return t('dev_traces_cleared');
   };
 
   return (
-    <div className="animate-in fade-in slide-in-from-bottom-4 grid grid-cols-1 gap-8 duration-700 lg:grid-cols-2">
-      
-      {/* 1. DEVELOPER DIAGNOSTICS */}
-      <DashboardSection
-        title="Developer Diagnostics"
-        subtitle="Low-level telemetry and console overrides"
-        icon={<FiTerminal size={20} />}
-        isDarkMode={isDarkMode}
-        colorTheme="indigo"
-        headerClassName="py-5 px-8"
-        contentClassName="flex flex-col"
-      >
-        <SettingToggle
-          title="Enable Developer Options"
-          desc="Master toggle to unlock aggressive logging and security bypasses"
-          checked={settings.enableDeveloperOptions}
-          isDarkMode={isDarkMode}
-          onChange={val => updateSetting('enableDeveloperOptions', val)}
-        />
-        <div className="flex flex-wrap items-center gap-3 px-8 py-4">
-          {[
-            {
-              label: 'Clear site memory',
-              // Everything remembered across tasks: routes, site playbooks and the stores older versions kept.
-              run: async () => {
-                const reply = await chrome.runtime.sendMessage({ type: 'forget_site_memory' });
-                setTraceStatus(reply?.ok ? `Site memory cleared (${reply.removed} entries).` : `Storage error: ${reply?.error ?? 'unknown'}`);
-              },
-            },
-            {
-              label: 'Clear remembered confirmations',
-              run: async () => {
-                const keys = Object.keys(await chrome.storage.local.get(null)).filter(key => key.startsWith('auto_confirm'));
-                await chrome.storage.local.remove(keys);
-                setTraceStatus(`Cleared ${keys.length} remembered confirmation${keys.length === 1 ? '' : 's'}.`);
-              },
-            },
-          ].map(({ label, run }) => (
-            <button
-              key={label}
-              type="button"
-              onClick={() => run().catch(error => setTraceStatus(`Storage error: ${error instanceof Error ? error.message : String(error)}`))}
-              className={`rounded-xl px-4 py-2 text-[11.5px] font-semibold transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-600 ${isDarkMode ? 'bg-white/5 text-white hover:bg-white/10' : 'bg-slate-100 text-slate-900 hover:bg-slate-200'}`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-        {!settings.enableDeveloperOptions && traceStatus && (
-          <p className="px-8 pb-4 text-[11px] opacity-70" aria-live="polite">
-            {traceStatus}
-          </p>
-        )}
+    <div className="flex flex-col gap-6">
+      <DashboardSection title={t('dev_title')} subtitle={t('dev_sub')} icon={<FiTerminal size={20} />} isDarkMode={isDarkMode} contentClassName="flex flex-col">
+        <SettingToggle title={t('dev_enable')} desc={t('dev_enable_desc')} checked={settings.enableDeveloperOptions} onChange={enableDeveloperOptions => update({ enableDeveloperOptions })} />
         {settings.enableDeveloperOptions && (
-          <div className="animate-in fade-in slide-in-from-top-2 flex flex-col duration-300">
-            <SettingToggle
-              title="Log DOM Snapshot (What LLM Sees)"
-              desc="Log the complete serialized DOM — all indexed interactive elements — that the LLM receives each step. Inspect in the background service worker console."
-              checked={settings.logDOMSnapshot}
-              isDarkMode={isDarkMode}
-              onChange={val => updateSetting('logDOMSnapshot', val)}
-              severity="caution"
-            />
-            <SettingToggle
-              title="Capture Traces"
-              desc="Persist structured logs, agent events, every LLM call (latency, finish reason, token usage, raw output on parse failure) and action timings to this browser's IndexedDB. Includes page text and prompts; API keys and tokens are redacted. Nothing leaves the browser."
-              checked={settings.captureTraces}
-              isDarkMode={isDarkMode}
-              onChange={val => updateSetting('captureTraces', val)}
-              severity="caution"
-            />
-            <div className="flex flex-wrap gap-3 px-8 py-4">
-              {[
-                {
-                  label: 'Download traces (JSONL)',
-                  run: async () => {
-                    const count = await downloadTraces();
-                    setTraceStatus(count ? `Downloaded ${count} trace records.` : 'No trace records yet. Enable capture and run a task.');
-                  },
-                },
-                {
-                  label: 'Clear traces',
-                  run: async () => {
-                    await traceStoreRequest('readwrite', store => store.clear());
-                    setTraceStatus('Trace records cleared.');
-                  },
-                },
-              ].map(({ label, run }) => (
-                <button
-                  key={label}
-                  type="button"
-                  onClick={() => run().catch(error => setTraceStatus(`Trace storage error: ${error instanceof Error ? error.message : String(error)}`))}
-                  className={`rounded-xl px-4 py-2 text-[11.5px] font-semibold transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-600 ${isDarkMode ? 'bg-white/5 text-white hover:bg-white/10' : 'bg-slate-100 text-slate-900 hover:bg-slate-200'}`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            {traceStatus && (
-              <p className="px-8 pb-4 text-[11px] opacity-70" aria-live="polite">
-                {traceStatus}
-              </p>
-            )}
-          </div>
+          <>
+            <SettingToggle title={t('dev_dom')} desc={t('dev_dom_desc')} checked={settings.logDOMSnapshot} onChange={logDOMSnapshot => update({ logDOMSnapshot })} severity="caution" />
+            <SettingToggle title={t('dev_traces')} desc={t('dev_traces_desc')} checked={settings.captureTraces} onChange={captureTraces => update({ captureTraces })} severity="caution" />
+          </>
         )}
+        <div className="flex flex-wrap items-center gap-3 px-7 py-4 max-sm:px-4">
+          {action(t('dev_confirmations_clear'), clearConfirmations)}
+          {/* Offered with capture off too: turning it off keeps what was recorded. */}
+          {action(t('dev_traces_download'), saveTraces)}
+          {action(t('dev_traces_clear'), clearTraces)}
+        </div>
+        <p role="status" className={`wg-meta px-7 max-sm:px-4 ${status ? 'pb-4' : ''}`}>
+          {status}
+        </p>
       </DashboardSection>
 
-      {/* 2. LANGSMITH OBSERVABILITY */}
-      <DashboardSection
-        title="Langsmith Tracing"
-        subtitle="LLM observability and execution profiling"
-        icon={<FiActivity size={20} />}
-        isDarkMode={isDarkMode}
-        colorTheme="rose"
-        headerClassName="py-5 px-8"
-        contentClassName="flex flex-col"
-      >
-        <SettingToggle
-          title="Enable Langsmith Tracing"
-          desc="Stream LLM prompts, generations, and token metrics to Langsmith"
-          checked={generalSettings.enableTracing}
-          isDarkMode={isDarkMode}
-          onChange={val => updateGeneralSetting('enableTracing', val)}
-        />
-        {generalSettings.enableTracing && (
-          <div className="animate-in fade-in slide-in-from-top-2 duration-300">
+      <DashboardSection title={t('dev_langsmith')} subtitle={t('dev_langsmith_sub')} icon={<FiActivity size={20} />} isDarkMode={isDarkMode} colorTheme="rose" contentClassName="flex flex-col">
+        <SettingToggle title={t('dev_langsmith_enable')} desc={t('dev_langsmith_enable_desc')} checked={general.enableTracing} onChange={value => void updateGeneral('enableTracing', value)} severity="caution" />
+        {general.enableTracing && (
+          <>
             <SettingTextInput
-              title="Langsmith API Key"
-              desc="Your authentication token for the Langsmith platform"
-              value={generalSettings.langsmithApiKey}
-              placeholder="ls__..."
-              isSecret={true}
-              isDarkMode={isDarkMode}
-              onChange={val => updateGeneralSetting('langsmithApiKey', val)}
+              title={t('dev_langsmith_key')}
+              desc={general.langsmithApiKey ? t('dev_langsmith_key_desc') : t('dev_langsmith_key_missing')}
+              value={general.langsmithApiKey}
+              isSecret
+              onChange={value => void updateGeneral('langsmithApiKey', value)}
             />
             <SettingTextInput
-              title="Langsmith Endpoint"
-              desc="Langsmith API endpoint"
-              value={generalSettings.langsmithEndpoint}
-              placeholder="https://api.smith.langchain.com"
-              isDarkMode={isDarkMode}
-              onChange={val => updateGeneralSetting('langsmithEndpoint', val)}
+              title={t('dev_langsmith_endpoint')}
+              desc={t('dev_langsmith_endpoint_desc')}
+              value={general.langsmithEndpoint}
+              placeholder={DEFAULT_ENDPOINT}
+              onChange={value => void updateGeneral('langsmithEndpoint', value)}
             />
             <SettingTextInput
-              title="Langsmith Project"
-              desc="The project name to group these traces under"
-              value={generalSettings.langsmithProject}
-              placeholder="default"
-              isDarkMode={isDarkMode}
-              onChange={val => updateGeneralSetting('langsmithProject', val)}
+              title={t('dev_langsmith_project')}
+              desc={t('dev_langsmith_project_desc')}
+              value={general.langsmithProject}
+              placeholder="web-surfer"
+              onChange={value => void updateGeneral('langsmithProject', value)}
             />
-          </div>
+          </>
         )}
       </DashboardSection>
-
     </div>
   );
 };

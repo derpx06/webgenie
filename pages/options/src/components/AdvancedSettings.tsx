@@ -83,7 +83,9 @@ export const AdvancedSettings = ({ isDarkMode = false }: AdvancedSettingsProps) 
       // Granting it all now is optional: a tool whose access is missing asks for it in the panel when a task needs it.
       await chrome.permissions.request(BROWSER_DATA_PERMISSIONS).catch(() => false);
     } else {
-      await chrome.permissions.remove(BROWSER_DATA_PERMISSIONS).catch(() => false);
+      // "Save to bookmarks" when a task ends needs the same access: keep it, or that choice quietly stops working.
+      const permissions = BROWSER_DATA_PERMISSIONS.permissions?.filter(name => name !== 'bookmarks' || settings.afterTaskTabs !== 'bookmark');
+      await chrome.permissions.remove({ permissions }).catch(() => false);
     }
     await update('enableBrowserDataTools', enable);
   };

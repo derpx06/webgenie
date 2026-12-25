@@ -1,29 +1,25 @@
 import { describe, expect, it } from 'vitest';
-import { deflateSync, zipSync } from 'fflate';
-import { columnOf, fileKind, parseDelimited, parseDocx, parseFile, parseXlsx } from '../parse';
-import { pdfPages, toUnicodeMap } from '../pdf-text';
+import { zipSync, zlibSync } from 'fflate';
+import { columnOf, parseDelimited, parseDocx, parseFile, parseXlsx } from '../parse';
+import { ENCRYPTED_PDF } from './encrypted-pdf';
 
 const bytesOf = (text: string) => new TextEncoder().encode(text);
 const latin1Bytes = (text: string) => Uint8Array.from([...text].map(char => char.charCodeAt(0)));
 
-/** A PDF whose page content streams are deflated, as a real one's are. */
-function makePdf(pages: string[], extra = ''): Uint8Array {
-  const parts: Uint8Array[] = [latin1Bytes(`%PDF-1.4\n${extra}`)];
-  pages.forEach((content, index) => {
-    const deflated = deflateSync(latin1Bytes(content));
-    parts.push(latin1Bytes(`${index + 2} 0 obj\n<< /Length ${deflated.length} /Filter /FlateDecode >>\nstream\n`));
-    parts.push(deflated);
-    parts.push(latin1Bytes('\nendstream\nendobj\n'));
+/** A PDF as a real one is built: a page tree, a standard font, and content streams in the zlib wrapping PDF asks for. */
+function makePdf(pages: string[]): Uint8Array {
+  const parts: Uint8Array[] = [];
+  const add = (...items: (string | Uint8Array)[]) => parts.push(...items.map(item => (typeof item === 'string' ? latin1Bytes(item) : item)));
+  add('%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
+  add(`2 0 obj\n<< /Type /Pages /Count ${pages.length} /Kids [${pages.map((_, i) => `${4 + 2 * i} 0 R`).join(' ')}] >>\nendobj\n`);
+  add('3 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>\nendobj\n');
+  pages.forEach((content, i) => {
+    const packed = zlibSync(latin1Bytes(content));
+    add(`${4 + 2 * i} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Resources << /Font << /F1 3 0 R >> >> /Contents ${5 + 2 * i} 0 R >>\nendobj\n`);
+    add(`${5 + 2 * i} 0 obj\n<< /Length ${packed.length} /Filter /FlateDecode >>\nstream\n`, packed, '\nendstream\nendobj\n');
   });
-  parts.push(latin1Bytes('trailer\n<< >>\n%%EOF'));
-  const total = parts.reduce((sum, part) => sum + part.length, 0);
-  const out = new Uint8Array(total);
-  let at = 0;
-  for (const part of parts) {
-    out.set(part, at);
-    at += part.length;
-  }
-  return out;
+  add('trailer\n<< /Root 1 0 R >>\n%%EOF');
+  return Uint8Array.from(parts.flatMap(part => [...part]));
 }
 
 /** A minimal xlsx: the parts the parser reads and nothing else. */
@@ -70,8 +66,8 @@ describe('csv', () => {
     expect(parseDelimited('a;b\n1;2')).toEqual([['a', 'b'], ['1', '2']]);
   });
 
-  it('reads a .csv file into rows the model can read', () => {
-    const parsed = parseFile('sales.csv', bytesOf('region,total\nNorth,12\nSouth,9\n'));
+  it('reads a .csv file into rows the model can read', async () => {
+    const parsed = await parseFile('sales.csv', bytesOf('region,total\nNorth,12\nSouth,9\n'));
     expect(parsed.text).toBe('region | total\nNorth | 12\nSouth | 9');
     expect(parsed.note).toContain('3 row(s)');
   });
@@ -89,8 +85,8 @@ describe('xlsx', () => {
     ]);
   });
 
-  it('names the sheet and counts the rows when read as a file', () => {
-    const parsed = parseFile('report.xlsx', makeXlsx());
+  it('names the sheet and counts the rows when read as a file', async () => {
+    const parsed = await parseFile('report.xlsx', makeXlsx());
     expect(parsed.text).toContain('[sheet Q3 & Q4] 3 row(s)');
     expect(parsed.text).toContain('North, inc. |  | 1200.5');
     expect(parsed.note).toContain('1 sheet(s), 3 row(s)');
@@ -108,53 +104,34 @@ describe('docx', () => {
 });
 
 describe('pdf', () => {
-  it('reads each page and marks it, so a value can cite the page it came from', () => {
-    const parsed = parseFile('report.pdf', makePdf([
-      'BT /F1 12 Tf (Quarterly report) Tj T* (Revenue: 1,200) Tj ET',
-      'BT /F1 12 Tf (Appendix A) Tj ET',
+  it('reads each page and marks it, so a value can cite the page it came from', async () => {
+    const parsed = await parseFile('report.pdf', makePdf([
+      'BT /F1 12 Tf 50 700 Td (Quarterly report) Tj 0 -20 Td (Revenue: 1,200 caf\\351 \\(open\\)) Tj ET',
+      'q 1 0 0 1 0 0 cm Q',
+      'BT /F1 12 Tf 50 700 Td (Appendix A) Tj ET',
     ]));
-    expect(parsed.text).toBe('[page 1]\nQuarterly report\nRevenue: 1,200\n\n[page 2]\nAppendix A');
-    expect(parsed.note).toContain('2 page(s)');
+    // A page without text keeps its number: the next one is still page 3.
+    expect(parsed.text).toBe('[page 1]\nQuarterly report\nRevenue: 1,200 café (open)\n\n[page 3]\nAppendix A');
+    expect(parsed.note).toContain('3 page(s)');
   });
 
-  it('skips a stream that draws no text, so a font or image is not a page', () => {
-    expect(pdfPages(makePdf(['q 1 0 0 1 0 0 cm /Im0 Do Q', 'BT (Only page) Tj ET']))).toEqual(['Only page']);
+  it('reads a file encrypted without a password, as banks publish them', async () => {
+    const bytes = Uint8Array.from(atob(ENCRYPTED_PDF), char => char.charCodeAt(0));
+    expect((await parseFile('fees.pdf', bytes)).text).toContain('Foreign transaction fee: 3.5%');
+    // The caller keeps the bytes for a second read.
+    expect((await parseFile('fees.pdf', bytes)).text).toContain('3.5%');
   });
 
-  it('decodes octal escapes and hex strings', () => {
-    expect(pdfPages(makePdf(['BT (Caf\\351 \\(open\\)) Tj T* <48656C6C6F> Tj ET']))).toEqual(['Café (open)\nHello']);
+  it('stops at the limit but searches the whole file when asked to', async () => {
+    const long = makePdf(Array.from({ length: 5 }, (_, i) => `BT /F1 12 Tf 50 700 Td (Page number ${i + 1} of the terms) Tj ET`));
+    const cut = await parseFile('terms.pdf', long, 40);
+    expect(cut.note).toContain('5 page(s), the first 2 read');
+    expect((await parseFile('terms.pdf', long, Infinity)).text).toContain('Page number 5');
   });
 
-  it('maps a subset font through its ToUnicode table instead of returning control characters', () => {
-    const cmap =
-      '/CIDInit /ProcSet findresource begin 1 begincmap\nbeginbfchar\n<0003> <0054>\n<0004> <004F>\nendbfchar\nbeginbfrange\n<0010> <0012> <0041>\nendbfrange\nendcmap';
-    expect(toUnicodeMap([cmap]).get(0x0003)).toBe('T');
-    expect(pdfPages(makePdf([cmap, 'BT <00030004001000110012> Tj ET']))).toEqual(['TOABC']);
-  });
-
-  it('says so rather than inventing text when nothing is readable', () => {
-    const parsed = parseFile('scan.pdf', latin1Bytes('%PDF-1.4\ntrailer\n<< /Encrypt 1 0 R >>\n%%EOF'));
+  it('says so rather than inventing text when nothing is readable', async () => {
+    const parsed = await parseFile('scan.pdf', makePdf(['q 1 0 0 1 0 0 cm Q']));
     expect(parsed.text).toBe('');
     expect(parsed.note).toContain('No text could be read');
-  });
-});
-
-describe('fileKind', () => {
-  it('goes by extension, and by the bytes when the name says nothing', () => {
-    expect(fileKind('a.PDF', new Uint8Array())).toBe('pdf');
-    expect(fileKind('a.tsv', new Uint8Array())).toBe('csv');
-    expect(fileKind('download', latin1Bytes('%PDF-1.7 ...'))).toBe('pdf');
-    expect(fileKind('download', makeXlsx())).toBe('xlsx');
-    expect(fileKind('download', makeDocx())).toBe('docx');
-    expect(fileKind('notes', bytesOf('plain'))).toBe('text');
-  });
-});
-
-describe('the whole file is capped', () => {
-  it('cuts a long file and says so, because an unbounded file is an unbounded prompt', () => {
-    const parsed = parseFile('big.csv', bytesOf(Array.from({ length: 4000 }, (_, i) => `row${i},${'value'.repeat(10)}`).join('\n')));
-    expect(parsed.note).toContain('first 2000 shown');
-    expect(parsed.note).toContain('Cut at 60000 characters');
-    expect(parsed.text.endsWith('…cut at 60000 characters.')).toBe(true);
   });
 });

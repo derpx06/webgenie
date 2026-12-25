@@ -15,11 +15,11 @@ interface ChatSession {
 interface ChatHistoryListProps {
   sessions: ChatSession[];
   onSessionSelect: (sessionId: string) => void;
-  onSessionDelete: (sessionId: string) => void;
+  onSessionDelete: (sessionId: string) => Promise<void>;
   onSessionBookmark: (sessionId: string) => void;
 }
 
-type Outcome = 'done' | 'failed' | 'stopped' | 'chat';
+type Outcome = 'done' | 'failed' | 'stopped' | 'unfinished' | 'chat';
 type Summary = { outcome: Outcome; took?: string; steps: number };
 type Filter = 'all' | 'tasks' | 'chats';
 
@@ -29,6 +29,7 @@ const OUTCOME_TILE: Record<Outcome, { color: string; Icon: typeof IconCheck }> =
   done: { color: 'var(--wg-ok)', Icon: IconCheck },
   failed: { color: 'var(--wg-err)', Icon: IconAlert },
   stopped: { color: 'var(--wg-text-3)', Icon: IconCancel },
+  unfinished: { color: 'var(--wg-text-3)', Icon: IconCancel },
   chat: { color: 'var(--wg-primary)', Icon: IconQuestion },
 };
 
@@ -36,7 +37,9 @@ const subtitle = (s: Summary | undefined) => {
   if (!s) return '';
   if (s.outcome === 'failed') return t('chat_answer_failed');
   if (s.outcome === 'stopped') return t('chat_answer_cancelled');
+  if (s.outcome === 'unfinished') return t('trail_unfinished');
   if (s.outcome === 'done' && s.took) return t('trail_doneIn', [s.took]);
+  if (s.steps === 0) return '';
   return s.steps === 1 ? t('trail_stepOne') : t('trail_steps', [String(s.steps)]);
 };
 
@@ -66,10 +69,19 @@ const ChatHistoryList = ({ sessions, onSessionSelect, onSessionDelete, onSession
         const full = await chatHistoryStore.getSession(session.id).catch(() => null);
         const messages = full?.messages ?? [];
         const agent = messages.filter(m => AGENTS.has(m.actor));
-        // How the newest run ended, not whether any run in the chat ever failed.
-        const ended = [...messages].reverse().find(m => m.actor === Actors.SYSTEM && (m.isFailed !== undefined || m.isCancelled));
-        const outcome: Outcome = ended?.isFailed ? 'failed' : ended?.isCancelled ? 'stopped' : agent.length > 0 ? 'done' : 'chat';
-        const took = messages.length > 1 ? duration(messages[messages.length - 1].timestamp - messages[0].timestamp) : undefined;
+        // The newest request and what followed it, not the whole chat: how that run ended and how long it took.
+        const newest = messages.slice(messages.map(m => m.actor).lastIndexOf(Actors.USER));
+        const ended = newest.reverse().find(m => m.actor === Actors.SYSTEM && (m.isFailed !== undefined || m.isCancelled));
+        const outcome: Outcome = ended?.isFailed
+          ? 'failed'
+          : ended?.isCancelled
+            ? 'stopped'
+            : agent.length === 0
+              ? 'chat'
+              : ended
+                ? 'done'
+                : 'unfinished';
+        const took = ended ? duration(ended.timestamp - newest[newest.length - 1].timestamp) : undefined;
         return [session.id, { outcome, took, steps: agent.length }] as const;
       }),
     ).then(entries => active && setSummaries(Object.fromEntries(entries)));
@@ -98,12 +110,17 @@ const ChatHistoryList = ({ sessions, onSessionSelect, onSessionDelete, onSession
 
   const toggle = (id: string) => setSelected(prev => (prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]));
 
-  const deleteSelected = async () => {
-    await Promise.all(selected.map(id => chatHistoryStore.deleteSession(id)));
-    // The parent reloads the list on any delete.
-    if (selected.length > 0) onSessionDelete(selected[selected.length - 1]);
+  const remove = async (ids: string[]) => {
+    if (!window.confirm(ids.length === 1 ? t('history_confirmDeleteOne') : t('history_confirmDelete', [String(ids.length)]))) return;
     setSelected([]);
     setManaging(false);
+    for (const id of ids) await onSessionDelete(id);
+  };
+
+  const [bookmarked, setBookmarked] = useState<string[]>([]);
+  const bookmark = (id: string) => {
+    onSessionBookmark(id);
+    setBookmarked(prev => [...prev, id]);
   };
 
   return (
@@ -137,7 +154,7 @@ const ChatHistoryList = ({ sessions, onSessionSelect, onSessionDelete, onSession
 
       <div className="flex-1 px-2 pb-24">
         {groups.length === 0 ? (
-          <p className="wg-meta px-4 py-10 text-center">{query ? t('history_noMatches') : t('chat_history_empty')}</p>
+          <p className="wg-meta px-4 py-10 text-center">{sessions.length > 0 ? t('history_noMatches') : t('chat_history_empty')}</p>
         ) : (
           groups.map(([group, items]) => (
             <section key={group} aria-label={group}>
@@ -175,10 +192,10 @@ const ChatHistoryList = ({ sessions, onSessionSelect, onSessionDelete, onSession
                       </button>
                       {!managing && (
                         <span className="invisible absolute right-2 top-1/2 flex -translate-y-1/2 gap-0.5 group-focus-within:visible group-hover:visible">
-                          <button type="button" className="wg-icon-btn" style={{ width: 30, height: 30 }} onClick={() => onSessionBookmark(session.id)} aria-label={t('chat_history_bookmark')} title={t('chat_history_bookmark')}>
-                            <IconBookmark size={15} />
+                          <button type="button" className="wg-icon-btn" style={{ width: 30, height: 30 }} onClick={() => bookmark(session.id)} disabled={bookmarked.includes(session.id)} aria-label={t('chat_history_bookmark')} title={t('chat_history_bookmark')}>
+                            {bookmarked.includes(session.id) ? <IconCheck size={15} /> : <IconBookmark size={15} />}
                           </button>
-                          <button type="button" className="wg-icon-btn" style={{ width: 30, height: 30 }} onClick={() => onSessionDelete(session.id)} aria-label={t('chat_history_delete')} title={t('chat_history_delete')}>
+                          <button type="button" className="wg-icon-btn" style={{ width: 30, height: 30 }} onClick={() => void remove([session.id])} aria-label={t('chat_history_delete')} title={t('chat_history_delete')}>
                             <IconTrash size={15} />
                           </button>
                         </span>
@@ -195,7 +212,7 @@ const ChatHistoryList = ({ sessions, onSessionSelect, onSessionDelete, onSession
       {managing && (
         <div className="sticky bottom-0 flex items-center gap-2 border-t px-4 py-3" style={{ background: 'var(--wg-bg)', borderColor: 'var(--wg-border)' }}>
           <span className="wg-meta flex-1">{t('history_selected', [String(selected.length)])}</span>
-          <button type="button" className="wg-btn wg-btn-tone wg-tone-err" disabled={selected.length === 0} onClick={() => void deleteSelected()}>
+          <button type="button" className="wg-btn wg-btn-tone wg-tone-err" disabled={selected.length === 0} onClick={() => void remove(selected)}>
             <IconTrash size={15} />
             {t('history_deleteSelected')}
           </button>

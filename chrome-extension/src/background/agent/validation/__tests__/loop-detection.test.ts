@@ -50,6 +50,9 @@ describe('The nudge a loop earns', () => {
     expect(loopNudge(6, 0)).toBeNull();
     expect(loopNudge(8, 0)).toContain('Change the approach');
     expect(loopNudge(12, 0)).toContain('done (success: false)');
+    // A carousel whose next still shows something new is working, and is not at its end.
+    expect(loopNudge(5, 0, true)).toContain('this is working');
+    expect(loopNudge(2, 0, true)).toBeNull();
   });
 
   it('comes for a page that will not change, too', () => {

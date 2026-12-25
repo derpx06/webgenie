@@ -63,6 +63,59 @@ describe('the ledger itself', () => {
     expect(lines[lines.length - 1]).toMatch(/^- and \d+ more entries$/);
   });
 
+  it('says so when the task comes back to a page that shows the same as when it left it', () => {
+    const ledger = new TaskLedger();
+    const all = { address: 'shop.test/wine', lines: ['Wine (390)', 'Color', 'Country'] };
+    const filtered = { address: 'shop.test/wine?vintage=2020', lines: ['Wine (2)', '2020 Red Blend', '$9.99'] };
+    expect(ledger.moved(all, filtered, 3, 'click_element "2020 (2)"')).toBe('');
+    // Left for a page that is new, then back to the unfiltered list, then the same filter again.
+    expect(ledger.moved(filtered, { address: 'shop.test/search?q=2020', lines: ['284 results'] }, 4, 'input_text "Search"')).toBe('');
+    expect(ledger.moved({ address: 'shop.test/search?q=2020', lines: ['284 results'] }, all, 9, 'go_to_url "shop.test/wine"')).toContain('6 steps ago with click_element "2020 (2)"');
+    expect(ledger.moved(all, filtered, 10, 'click_element "2020 (2)"')).toContain('6 steps ago with input_text "Search"');
+    // A page that changed since (a cart with something in it now) is not the page it had.
+    expect(ledger.moved(filtered, { address: 'shop.test/wine', lines: ['Wine (12)', 'Only 12 left', 'Color'] }, 11, 'click_element "Reset"')).toBe('');
+  });
+
+  it('keeps why a page was left, so an item ruled out is not opened and read again', () => {
+    const ledger = new TaskLedger();
+    const list = { address: 'shop.test/desks', lines: ['Desks (12)'] };
+    const desk = { address: 'shop.test/desk-a', lines: ['Desk A', '$310'] };
+    ledger.visited(list.address, 'Desks');
+    ledger.moved(list, desk, 1, 'click_element "Desk A"', 'Opening Desk A.');
+    ledger.visited(desk.address, 'Desk A');
+    ledger.moved(desk, list, 2, 'go_back', 'Desk A is $310, over the $250 limit.');
+    expect(ledger.render(1600)).toContain('seen shop.test/desk-a: Desk A (left with your note: "Desk A is $310, over the $250 limit.")');
+    expect(ledger.render(1600)).not.toContain('Opening Desk A');
+    expect(ledger.moved(list, desk, 5, 'click_element "Desk A"', 'Checking Desk A.')).toContain('Your note on leaving it: "Desk A is $310, over the $250 limit."');
+    // Left again without a word: the first reason stands.
+    ledger.moved(desk, list, 6, 'go_back', 'Going back to the list.');
+    expect(ledger.render(1600)).toContain('over the $250 limit');
+  });
+
+  it('keeps the values a click brought up on a page, and not the counts of a filtered list', () => {
+    const ledger = new TaskLedger();
+    ledger.visited('food.test/soup', 'Soup');
+    ledger.brought('food.test/soup', 'Nutrition', ['Nutrition: per serving', 'kcal', '363']);
+    ledger.brought('food.test/soup', 'Vegan', ['Showing 1 to 23 of 23 results']);
+    ledger.brought('food.test/soup', 'Method', ['Fry the onions']);
+    expect(ledger.render(1600)).toBe('- seen food.test/soup: Soup (there "Nutrition" showed: Nutrition: per serving; kcal; 363)');
+  });
+
+  it('keeps apart two sets of filters that differ only at the end of a long address', () => {
+    const ledger = new TaskLedger();
+    const red = 'https://shop.test/collections/all-wine?filter.p.m.drinks.color=Red&filter.p.m.drinks.country=United+States';
+    const at = (url: string) => ({ url, text: '' });
+    ledger.recordRoute('click_element', at('https://shop.test/collections/all-wine'), at(red));
+    ledger.recordRoute('click_element', at(red), at(`${red}&filter.p.m.drinks.vintage=2020`));
+    for (const url of [red, `${red}&filter.p.m.drinks.vintage=2020`]) ledger.visited(url.replace('https://', ''), 'Wine');
+    const lines = ledger.render(1600).split('\n');
+    expect(lines[0]).toContain('[color=Red&country=United States]');
+    expect(lines[1]).toContain('[color=Red&country=United States&vintage=2020]');
+    expect(lines[3]).toContain('vintage=2020');
+    expect(new Set(lines).size).toBe(4);
+    expect(ledger.landedOn(red)).toBe(true);
+  });
+
   it('is empty until something happens', () => {
     expect(new TaskLedger().render(1600)).toBe('');
   });
@@ -156,6 +209,24 @@ describe('the agent writing to the ledger', () => {
     expect(said).toContain('[ALREADY TRIED]');
     expect(said).toContain('shop.test/b');
     expect(h.executor.getContext().ledger.all().some(entry => entry.kind === 'visit')).toBe(true);
+  });
+
+  it.each([
+    ['click_element', { index: 0, commits: 'none', target: 'Shop' }, true],
+    ['go_back', {}, false],
+  ] as const)('tells the navigator it is back on a page it already had, unless it went back on purpose (%s)', async (name, args, told) => {
+    const h = createHarness({
+      pages: [page('https://shop.test/a', 'Page A'), page('https://shop.test/b', 'Page B'), page('https://shop.test/a', 'Page A')],
+      planner: Array(8).fill(plan()),
+      navigator: [call('click_element', { index: 0, commits: 'none', target: 'Wine' }), call(name, args), done('Finished')],
+    });
+    const execution = h.executor.execute();
+    await until(() => h.llm.remaining('navigator') === 0);
+    await h.executor.cancel();
+    await settle(execution);
+
+    const said = h.llm.requests.map(request => textOf(request.messages)).join('\n');
+    expect(said.includes('You already had this page') && said.includes('click_element "Wine"')).toBe(told);
   });
 
   it('records a page it went back from as a dead end', async () => {

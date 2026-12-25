@@ -10,15 +10,36 @@ export interface FirewallConfig {
 }
 
 /**
- * Normalizes a URL by trimming whitespace and converting to lowercase
- * @param url The URL to normalize
- * @returns The normalized URL
+ * The rule for what a user typed or pasted, in the form the agent compares against (isUrlAllowed in the background): a
+ * bare site name, which covers the site and its subdomains, or one exact page address without its protocol. Null when it
+ * is neither. An address copied from the address bar ends in "/": kept, the rule matched the home page and nothing else.
  */
-function normalizeUrl(url: string): string {
-  return url
-    .trim()
-    .toLowerCase()
-    .replace(/^https?:\/\//, '');
+export function parseSiteRule(input: string): string | null {
+  const rule = toRule(input);
+  // "www." goes too: someone who blocks www.example.com means the site, not that one name.
+  return rule && !rule.includes('/') ? rule.replace(/^www\.(?=[^.]+\.)/, '') : rule;
+}
+
+function toRule(input: string): string | null {
+  const address = input.trim().replace(/^https?:\/\//i, '').replace(/^\*\./, '');
+  if (!address || address.includes('://') || /\s/.test(address)) return null;
+  let url: URL;
+  try {
+    url = new URL(`https://${address}`);
+  } catch {
+    return null;
+  }
+  const site = url.hostname.replace(/\.+$/, '');
+  if (!site) return null;
+  // The agent compares site names without a port, so a rule that kept one would never match.
+  if (url.pathname === '/' && !url.search && !url.hash) return site;
+  return `${url.host}${url.pathname}${url.search}${url.hash}`.toLowerCase();
+}
+
+/** Saved settings with every field present, and rules saved by older versions in a form that matches. */
+function withDefaults(saved?: Partial<FirewallConfig>): FirewallConfig {
+  const rules = (list?: string[]) => [...new Set((list ?? []).map(rule => toRule(rule) ?? rule))];
+  return { ...DEFAULT_FIREWALL_SETTINGS, ...saved, allowList: rules(saved?.allowList), denyList: rules(saved?.denyList) };
 }
 
 export type FirewallStorage = BaseStorage<FirewallConfig> & {
@@ -43,62 +64,35 @@ const storage = createStorage<FirewallConfig>('firewall-settings', DEFAULT_FIREW
   liveUpdate: true,
 });
 
+const add = (to: 'allowList' | 'denyList', from: 'allowList' | 'denyList', input: string) => {
+  const rule = parseSiteRule(input);
+  if (!rule) throw new Error(`Not a site or page address: ${input}`);
+  // A site is on one list at a time: the last choice wins.
+  return storage.set(saved => {
+    const current = withDefaults(saved);
+    return { ...current, [to]: [...current[to].filter(item => item !== rule), rule], [from]: current[from].filter(item => item !== rule) };
+  });
+};
+
+const remove = (list: 'allowList' | 'denyList', rule: string) =>
+  storage.set(saved => {
+    const current = withDefaults(saved);
+    return { ...current, [list]: current[list].filter(item => item !== rule) };
+  });
+
 export const firewallStore: FirewallStorage = {
   ...storage,
   async updateFirewall(settings: Partial<FirewallConfig>) {
-    const currentSettings = (await storage.get()) || DEFAULT_FIREWALL_SETTINGS;
-    await storage.set({
-      ...currentSettings,
-      ...settings,
-    });
+    await storage.set(saved => ({ ...withDefaults(saved), ...settings }));
   },
   async getFirewall() {
-    const settings = await storage.get();
-    return settings || DEFAULT_FIREWALL_SETTINGS;
+    return withDefaults(await storage.get());
   },
   async resetToDefaults() {
     await storage.set(DEFAULT_FIREWALL_SETTINGS);
   },
-  async addToAllowList(url: string) {
-    const normalizedUrl = normalizeUrl(url);
-    const currentSettings = await this.getFirewall();
-
-    if (!currentSettings.allowList.includes(normalizedUrl)) {
-      // Remove from deny list if it exists there
-      const denyList = currentSettings.denyList.filter(item => item !== normalizedUrl);
-      // Add to allow list
-      await this.updateFirewall({
-        allowList: [...currentSettings.allowList, normalizedUrl],
-        denyList,
-      });
-    }
-  },
-  async removeFromAllowList(url: string) {
-    const normalizedUrl = normalizeUrl(url);
-    const currentSettings = await this.getFirewall();
-    await this.updateFirewall({
-      allowList: currentSettings.allowList.filter(item => item !== normalizedUrl),
-    });
-  },
-  async addToDenyList(url: string) {
-    const normalizedUrl = normalizeUrl(url);
-    const currentSettings = await this.getFirewall();
-
-    if (!currentSettings.denyList.includes(normalizedUrl)) {
-      // Remove from allow list if it exists there
-      const allowList = currentSettings.allowList.filter(item => item !== normalizedUrl);
-      // Add to deny list
-      await this.updateFirewall({
-        denyList: [...currentSettings.denyList, normalizedUrl],
-        allowList,
-      });
-    }
-  },
-  async removeFromDenyList(url: string) {
-    const normalizedUrl = normalizeUrl(url);
-    const currentSettings = await this.getFirewall();
-    await this.updateFirewall({
-      denyList: currentSettings.denyList.filter(item => item !== normalizedUrl),
-    });
-  },
+  addToAllowList: async url => add('allowList', 'denyList', url),
+  removeFromAllowList: rule => remove('allowList', rule),
+  addToDenyList: async url => add('denyList', 'allowList', url),
+  removeFromDenyList: rule => remove('denyList', rule),
 };

@@ -63,6 +63,22 @@ describe('BaseAgent tool calling', () => {
     expect(bindTools).toHaveBeenCalledTimes(1);
   });
 
+  it('asks the usual way when a service refuses to think longer, and stays on its own model', async () => {
+    const answer = new AIMessage({ content: '', tool_calls: [{ id: 'a', name: 'done', args: { text: 'usual' }, type: 'tool_call' }] });
+    const model = (invoke: () => Promise<AIMessage>) => ({ model: 'thinking-model', bindTools: vi.fn(() => ({ invoke })), invoke: vi.fn() }) as unknown as BaseChatModel;
+    const refused = vi.fn(async () => Promise.reject(Object.assign(new Error('400 effort "high" is not supported'), { name: 'BadRequestError' })));
+    const usual = vi.fn(async () => answer);
+    const backup = vi.fn(async () => answer);
+    const agent = new TestAgent({ chatLLM: model(usual), deepLLM: model(refused), fallback: { chatLLM: model(backup) }, context: createContext().context, prompt: {} as BasePrompt }, { id: 'test' });
+
+    agent.thinkHarder = true;
+    expect((await agent.execute()).result).toBe('usual');
+    expect((await agent.execute()).result).toBe('usual');
+    expect(refused).toHaveBeenCalledTimes(1);
+    expect(usual).toHaveBeenCalledTimes(2);
+    expect(backup).not.toHaveBeenCalled();
+  });
+
   it('does not downgrade on bad requests unrelated to tools', async () => {
     const rejected = Object.assign(new Error('400 invalid temperature'), { name: 'BadRequestError' });
     const chatLLM = {

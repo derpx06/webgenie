@@ -99,6 +99,28 @@ export function truncateGoal(text: string | undefined, max = 42): string {
   return `${(lastSpace > max * 0.6 ? cut.slice(0, lastSpace) : cut).trimEnd()}…`;
 }
 
+/**
+ * What the capsule says for an event's details. A question is sent as JSON, so only its wording is shown; a task's start
+ * carries its id, which means nothing to a person, so it gives nothing and the stage's own word is used.
+ */
+export function statusLine(details: string | undefined): string {
+  const text = (details ?? '').trim();
+  if (/^[0-9a-f]{8}-[0-9a-f-]{27}(:\S*)?$/i.test(text)) return '';
+  const json = text.indexOf('{"');
+  if (json === -1) return text;
+  try {
+    const { question } = JSON.parse(text.slice(json)) as { question?: unknown };
+    return typeof question === 'string' ? question : '';
+  } catch {
+    return text;
+  }
+}
+
+/** Whether an event's details are a question to the person, which is sent as JSON. */
+export function isQuestion(details: string | undefined): boolean {
+  return /\{"/.test(details ?? '') && statusLine(details) !== '' && statusLine(details) !== (details ?? '').trim();
+}
+
 /** The point the cursor travels to: the element's centre, or the page centre when no element is involved. */
 export function targetPoint(rect: Rect | undefined, viewport: Viewport): Point {
   if (!rect) return { x: viewport.width / 2, y: viewport.height / 2 };
@@ -251,7 +273,7 @@ export function motion(reduced: boolean, ms: number): number {
 
 /** The travel easing: quick away, a touch past the target, then settle. */
 /* No overshoot: the cursor decelerates onto the point and stops there, so it is on the target when the click lands. */
-export const TRAVEL_EASING = 'cubic-bezier(0.22, 0.9, 0.3, 1)';
+export const TRAVEL_EASING = 'cubic-bezier(0.25, 0.6, 0.15, 1)';
 /**
  * The cursor's path: a shallow arc, not a straight slide. A hand moving a mouse bends toward the target, and the bend
  * is what makes the motion read as someone's rather than as a CSS transition. Sampled from a quadratic curve whose
@@ -275,6 +297,11 @@ export function arcPath(from: Point, to: Point, samples = 8): Point[] {
   }
   points[points.length - 1] = to;
   return points;
+}
+
+/** How long a glide takes: a hand crosses a wide page slower than it hops to the next button, but never in proportion. */
+export function glideMs(distance: number, longest: number): number {
+  return Math.round(Math.min(longest, 200 + Math.sqrt(Math.max(0, distance)) * 8));
 }
 
 /** Everything that is not travel — fades, dips, glows. */

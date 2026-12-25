@@ -12,6 +12,8 @@ export class WebGenieDB extends Dexie {
   }
 }
 
+const MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+
 export class IndexedDBStorageProvider implements IStorageProvider {
   private db: WebGenieDB;
 
@@ -38,6 +40,21 @@ export class IndexedDBStorageProvider implements IStorageProvider {
       // Resuming a task rests on this write. Swallowing it reported a checkpoint that does not exist.
       console.error(`[IndexedDBStorageProvider] Failed to set key: ${key}`, error);
       throw error;
+    }
+  }
+
+  /** Deletes checkpoints of tasks and runs nobody came back to in a month: each holds a task's text and findings. */
+  async prune(now = Date.now()): Promise<void> {
+    try {
+      await this.db.keyValues
+        .filter(({ value }) => {
+          // A checkpoint carries `updatedAt`; a blackboard is a list of entries, each with the time it was added.
+          const at = Array.isArray(value) ? value.at(-1)?.at : value?.updatedAt;
+          return typeof at === 'number' && now - at > MAX_AGE_MS;
+        })
+        .delete();
+    } catch (error) {
+      console.error('[IndexedDBStorageProvider] Failed to prune', error);
     }
   }
 

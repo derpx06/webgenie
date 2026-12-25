@@ -47,6 +47,13 @@ describe('sourced facts and citations', () => {
 });
 
 describe('citations next to other brackets', () => {
+  it('checks and lists each number of a group', () => {
+    const { report, removed, cited } = checkCitations('Both agree [1, 2]. One of them [2,7].', ['https://a.test', 'https://b.test']);
+    expect(report).toContain('Both agree [1][2]. One of them [2].');
+    expect([removed, cited.length]).toEqual([1, 2]);
+  });
+
+
   it('leaves a year in brackets and a markdown link alone', () => {
     const { report, removed } = checkCitations('Built in [1889] as noted [1]. See [2](https://x.test).', ['https://a.test']);
     expect(removed).toBe(0);

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('webextension-polyfill', () => ({}));
 vi.mock('@extension/i18n', () => ({ t: (key: string) => key }));
 
-import { baseName, matchDownload, passagesAround } from '../files';
+import { baseName, FilesHandler, matchDownload, passagesAround } from '../files';
 
 const item = (filename: string, url = 'https://files.test/get?id=1') => ({ filename, url, finalUrl: url });
 
@@ -22,6 +22,19 @@ describe('naming a downloaded file', () => {
     expect(matchDownload(items, 'rows.csv')?.filename).toBe('/tmp/dl/sales.csv');
     expect(matchDownload(items, 'nothing.pdf')).toBeUndefined();
     expect(matchDownload(items, '')).toBeUndefined();
+  });
+});
+
+describe('reading files by address', () => {
+  it('does not take one file for another that ends in the same name', async () => {
+    const fetchBytesInPage = vi.fn(async (url: string) => ({ status: 200, bytes: 11, base64: btoa(`report ${/\d{4}/.exec(url)![0]}`) }));
+    const context = { emitEvent: vi.fn(), browserContext: { getConfig: () => ({}), getCurrentPage: async () => ({ fetchBytesInPage }) } };
+    const files = new FilesHandler(context as never);
+    const read = async (path: string) => (await files.handleReadFile({ path })).extractedContent;
+    expect(await read('https://files.test/2023/report.txt')).toContain('report 2023');
+    expect(await read('https://files.test/2024/report.txt')).toContain('report 2024');
+    expect(await read('https://files.test/2023/report.txt')).toContain('report 2023');
+    expect(fetchBytesInPage).toHaveBeenCalledTimes(2);
   });
 });
 

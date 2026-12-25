@@ -172,11 +172,11 @@ configStore.on('change', (newConfig) => {
 
 - **AWS Bedrock**
   - Required fields: Access Key, AWS Secret Key, AWS Region
-  - Model IDs must be Bedrock model IDs (for example `us.anthropic.claude-sonnet-4-20250514-v1:0`)
+  - Model IDs must be Bedrock model IDs (for example `global.anthropic.claude-sonnet-5-6`)
 
-- **Llama API**
+- **Meta** (stored as `llama`)
   - Required fields: API Key, Base Endpoint
-  - Default endpoint: `https://api.llama.com/v1`
+  - Default endpoint: `https://api.meta.ai/v1`
 
 - **Ollama**
   - Required fields: Base Endpoint

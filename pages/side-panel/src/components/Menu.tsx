@@ -53,7 +53,8 @@ export default function Menu({ anchorRef, open, onClose, placement = 'below', al
     const onToggle = (e: Event) => {
       if ((e as ToggleEvent).newState === 'closed') {
         onClose();
-        anchorRef.current?.focus();
+        // Unless choosing an item has already moved focus on, as "Include an open tab" does to the message box.
+        if (document.activeElement === document.body || el.contains(document.activeElement)) anchorRef.current?.focus();
       }
     };
     el.addEventListener('toggle', onToggle);

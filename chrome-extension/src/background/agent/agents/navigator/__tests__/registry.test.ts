@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
+import { z } from 'zod';
 import { NavigatorActionRegistry } from '../registry';
 import { Action, ActionBuilder } from '../../../actions/builder';
 import { manageHistoryActionSchema } from '../../../actions/schemas';
@@ -52,8 +53,8 @@ describe('NavigatorActionRegistry tools', () => {
    * click_element, 4.7 notes/todo_list/assert into save_findings and the per-call memory).
    */
   it('keeps the default tool list small', () => {
-    expect(names().length).toBeLessThanOrEqual(23);
-    expect(names({ useVision: true }).length).toBeLessThanOrEqual(23);
+    expect(names().length).toBeLessThanOrEqual(24);
+    expect(names({ useVision: true }).length).toBeLessThanOrEqual(24);
     expect(names()).toEqual([
       'done',
       'ask_human',
@@ -67,6 +68,7 @@ describe('NavigatorActionRegistry tools', () => {
       'upload_file',
       'handle_dialog',
       'select_dropdown_option',
+      'apply_filter',
       'switch_tab',
       'save_findings',
       'scroll',
@@ -87,5 +89,21 @@ describe('NavigatorActionRegistry tools', () => {
     expect(validators.send_keys.safeParse({ keys: 'ArrowRight', index: 3, repeat: 5, commits: 'none', memory: 'm' }).success).toBe(true);
     expect(validators.input_text.safeParse({ index: 1, text: 'weather', submit: true, memory: 'm' }).success).toBe(true);
     expect(validators.scroll.safeParse({ pages: 2, memory: 'm' }).success).toBe(false);
+  });
+});
+
+describe('the checklist tool', () => {
+  const named = (name: string) => new Action(async () => new ActionResult(), { name, description: name, schema: z.object({}) } as never);
+  const names = (registry: NavigatorActionRegistry) => registry.getTools().map(tool => tool.function.name);
+
+  it('is left out when the first plan already lists requirements, and never dropped once the model has seen it', () => {
+    const early = new NavigatorActionRegistry([named('task_notes'), named('scroll')]);
+    early.withoutChecklist();
+    expect(names(early)).toEqual(['scroll']);
+    expect(Object.keys(early.getValidators())).toEqual(['scroll']);
+    const late = new NavigatorActionRegistry([named('task_notes'), named('scroll')]);
+    names(late);
+    late.withoutChecklist();
+    expect(names(late)).toEqual(['task_notes', 'scroll']);
   });
 });

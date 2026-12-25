@@ -73,11 +73,39 @@ export function atPath(value: unknown, path: string): unknown {
     }, value);
 }
 
+/**
+ * Parsed JSON as at most `cap` characters of still valid JSON: its longest list keeps the rows that fit. Null when no list
+ * can be cut short enough. A reply over the limit used to be refused whole, and live that ended the one good route.
+ */
+export function fitRows(value: unknown, cap: number): { body: string; shown: number; total: number } | null {
+  let longest: { list: unknown[]; size: number } | null = null;
+  const visit = (node: unknown) => {
+    if (node === null || typeof node !== 'object') return;
+    if (Array.isArray(node) && node.length > 1) {
+      const size = JSON.stringify(node).length;
+      if (!longest || size > longest.size) longest = { list: node, size };
+      return; // the lists inside it are shorter than it
+    }
+    Object.values(node).forEach(visit);
+  };
+  visit(value);
+  if (!longest) return null;
+  const { list, size } = longest as { list: unknown[]; size: number };
+  let room = cap - (JSON.stringify(value).length - size) - 2;
+  const shown = list.findIndex(row => (room -= (JSON.stringify(row) ?? 'null').length + 1) < 0);
+  if (shown === 0) return null;
+  const total = list.length;
+  if (shown > 0) list.length = shown;
+  return { body: JSON.stringify(value), shown: list.length, total };
+}
+
 const DEFAULT_LIMIT = 10;
 const MAX_LIMIT = 30;
 const DEFAULT_CHARS = 8000;
 const MIN_CHARS = 500;
 const MAX_CHARS = 40_000;
+/** What one reply may weigh before it is cut to what the model is shown. */
+const MAX_REPLY = 2_000_000;
 
 /**
  * The site's own data endpoints, and a way to call one. A paginated list is one request here and 25 page reads
@@ -118,7 +146,7 @@ export class NetworkHandler extends BaseHandler {
 
     let reply: Awaited<ReturnType<typeof page.fetchInPage>>;
     try {
-      reply = await page.fetchInPage(input.url, cap);
+      reply = await page.fetchInPage(input.url, MAX_REPLY);
     } catch (error) {
       const msg = `The request failed: ${error instanceof Error ? error.message : String(error)}. The page may have navigated away, or the site may refuse a request made this way; read the page instead.`;
       this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_FAIL, msg);
@@ -137,7 +165,7 @@ export class NetworkHandler extends BaseHandler {
       parsed = JSON.parse(body);
     } catch {
       if (reply.truncated) {
-        const msg = `The reply is longer than ${cap} characters, so it could not be parsed as JSON. Ask for fewer rows in the query (limit, per_page, size) or raise max_chars.`;
+        const msg = `The reply is longer than ${MAX_REPLY} characters, so it could not be parsed as JSON. Ask for fewer rows in the query (limit, per_page, size).`;
         this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_FAIL, msg);
         return new ActionResult({ error: msg, includeInMemory: true });
       }
@@ -157,8 +185,12 @@ export class NetworkHandler extends BaseHandler {
     }
     if (Array.isArray(parsed)) note += `\n(${parsed.length} items)`;
     body = JSON.stringify(parsed);
-    const truncated = body.length > cap;
-    if (truncated) body = `${body.slice(0, cap)}\n…cut at ${cap} characters; narrow the query or use path.`;
+    if (body.length > cap) {
+      const fitted = fitRows(parsed, cap);
+      if (fitted) note += `\n(only the first ${fitted.shown} of ${fitted.total} rows are shown: never rank or count from these alone; filter or sort in the query, ask for the next rows, or raise max_chars)`;
+      body = fitted?.body ?? `${body.slice(0, cap)}\n…cut at ${cap} characters; narrow the query or use path.`;
+    }
+    this.context.jsonRead = { url: input.url, text: body };
 
     this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_OK, `Read ${body.length} characters of JSON`);
     return new ActionResult({

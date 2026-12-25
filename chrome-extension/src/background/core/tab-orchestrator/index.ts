@@ -178,16 +178,31 @@ export class TabOrchestrator {
   }
 
   /**
+   * Called when a saved task goes on: its tabs and group are already registered, from this service worker or restored
+   * from the one before, and only which task is current has to be set again.
+   */
+  async resumeTask(taskId: string, description: string, settings: GeneralSettingsConfig): Promise<void> {
+    const groups = (await tabOrchestrationStore.getState().catch(() => null))?.groups ?? {};
+    const open = await chrome.tabs.query({}).catch(() => [] as chrome.tabs.Tab[]);
+    this._currentTaskId = taskId;
+    this._currentGroupId = groups[`tg-${taskId}`] ? `tg-${taskId}` : null;
+    this._activityEngine.setCurrentTask(taskId, description, settings);
+    this._tabsBeforeTask = new Set(open.flatMap(tab => (tab.id === undefined ? [] : [tab.id])));
+  }
+
+  /**
    * Process an AgentEvent from the executor. Wire this into subscribeExecutionEvents.
    *
    * This replaces the old broadcast logic in background/index.ts — the ActivityEngine
    * handles all AGENT_STATUS broadcasting with richer stage-aware data.
+   *
+   * @param stopped - The agent has been stopped: a pause it reports is its end (saved to be resumed), not a wait.
    */
-  async onAgentEvent(event: AgentEvent): Promise<void> {
+  async onAgentEvent(event: AgentEvent, stopped = false): Promise<void> {
     // Keep the active tab synchronized with browserContext
     // The executor.getCurrentTabId() call is done in background/index.ts and
     // the tabId is updated via updateActiveTab() below.
-    await this._activityEngine.processEvent(event);
+    await this._activityEngine.processEvent(event, stopped);
   }
 
   /**

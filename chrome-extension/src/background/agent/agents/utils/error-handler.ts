@@ -66,7 +66,8 @@ export function handleAgentError(error: unknown, fallbackPrefix: string): never 
   }
 
   if (isForbiddenError(error)) {
-    throw new ChatModelForbiddenError(LLM_FORBIDDEN_ERROR_MESSAGE, error);
+    // The provider's own words say why (a suspended project, a model the key may not use).
+    throw new ChatModelForbiddenError(`${LLM_FORBIDDEN_ERROR_MESSAGE}\n\n${errorMessage}`, error);
   }
 
   if (error instanceof URLNotAllowedError) {

@@ -80,6 +80,8 @@ export interface TaskProgress {
   maxSteps: number;
   /** The newest event detail, shown when there is no goal text to show. */
   detail: string;
+  /** When this run started, for the elapsed time. Unset until its task.start arrives. */
+  startedAt?: number;
 }
 
 export const IDLE_PROGRESS: TaskProgress = { phase: 'idle', step: 0, maxSteps: 0, detail: '' };

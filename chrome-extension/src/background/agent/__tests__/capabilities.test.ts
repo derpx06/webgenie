@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { geminiThinkingBudget, getLlmCapabilities, isOpenAIReasoningModel, ProviderTypeEnum } from '@extension/storage';
+import { geminiThinkingBudget, geminiThinkingLevel, getLlmCapabilities, isOpenAIReasoningModel, ProviderTypeEnum } from '@extension/storage';
 
 describe('LLM capability table', () => {
   it('has an entry for every provider type', () => {
@@ -12,7 +12,7 @@ describe('LLM capability table', () => {
   });
 
   it('routes models without usable tool calling to the prompt fallback', () => {
-    expect(getLlmCapabilities(ProviderTypeEnum.Llama, 'Llama-4-Maverick').nativeTools).toBe(false);
+    expect(getLlmCapabilities(ProviderTypeEnum.Llama, 'muse-spark-1.3')).toMatchObject({ nativeTools: true, forceToolChoice: false });
     expect(getLlmCapabilities(ProviderTypeEnum.DeepSeek, 'deepseek-reasoner').nativeTools).toBe(false);
     expect(getLlmCapabilities(ProviderTypeEnum.DeepSeek, 'deepseek-chat').nativeTools).toBe(true);
   });
@@ -103,5 +103,10 @@ describe('LLM capability table', () => {
     expect(geminiThinkingBudget('minimal', 'gemini-2.5-flash')).toBe(0);
     expect(geminiThinkingBudget('minimal', 'gemini-2.5-pro')).toBe(128);
     expect(geminiThinkingBudget('high', 'gemini-2.5-flash')).toBe(8192);
+    expect(geminiThinkingLevel('high', 'gemini-2.5-flash')).toBeNull();
+    expect(geminiThinkingLevel(undefined, 'gemini-3.5-flash-lite')).toBe('LOW');
+    expect(geminiThinkingLevel('minimal', 'gemini-3.5-flash-lite')).toBe('MINIMAL');
+    expect(geminiThinkingLevel('minimal', 'gemini-3.1-pro-preview')).toBe('LOW');
+    expect(geminiThinkingLevel('minimal', 'gemini-3.8-flash')).toBe('LOW');
   });
 });

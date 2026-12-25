@@ -6,6 +6,7 @@
  * A single-node plan gets the user's task text unchanged, so the ordinary path sends exactly what it sends today.
  */
 import type { Blackboard } from './blackboard';
+import { ATTACHED_FILES_TAG_END, ATTACHED_FILES_TAG_START, defangTags } from '../messages/utils';
 import { isSingleNode } from './dag';
 import type { GovernorPolicy } from './governor';
 import type { PlanDag, PlanNode, WorkerBrief } from './types';
@@ -36,12 +37,7 @@ export function briefFor(params: {
   // refused for leaving the other parts out. The other parts are also none of its business.
   const lines = [node.goal, `Done when: ${node.successCriteria}`];
   const found = [...blackboard.answers(node.dependsOn), ...blackboard.facts(node.dependsOn)];
-  if (found.length > 0) {
-    lines.push(
-      'Already established by the earlier parts of this job (take as given, do not check it again):',
-      ...found.map(entry => `- ${entry.subject}${entry.note ? ` — ${entry.note}` : ''}`),
-    );
-  }
+  if (found.length > 0) lines.push('What the earlier parts of this job established is attached; take it as given, do not check it again.');
   const taken = blackboard.render(800, node.id);
   if (taken) {
     lines.push('Already covered by other parts of this job — pages read, and routes that led nowhere. Do not repeat these:', taken);
@@ -50,5 +46,7 @@ export function briefFor(params: {
   // Worded without asking for a value: the completion checks read this text as what the answer must contain.
   lines.push('Save the facts your answer rests on with save_findings, each with quote; when you work something out from several items, save each item.');
   lines.push('This is one part of a larger job. Do this part only.');
-  return { ...common, task: lines.join('\n') };
+  // Attached, never part of the request: another worker took it from pages, and a page's words must not count as the user's.
+  const attached = found.map(entry => `- ${entry.subject}${entry.note ? ` — ${entry.note}` : ''}`).join('\n');
+  return { ...common, task: `${lines.join('\n')}${attached ? `\n\n${ATTACHED_FILES_TAG_START}\n${defangTags(attached)}\n${ATTACHED_FILES_TAG_END}` : ''}` };
 }

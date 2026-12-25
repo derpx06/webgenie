@@ -31,14 +31,21 @@ export type SearchSettingsStorage = BaseStorage<SearchSettingsConfig> & {
   updateSettings: (settings: Partial<SearchSettingsConfig>) => Promise<void>;
 };
 
+const withDefaults = (saved?: Partial<SearchSettingsConfig>): SearchSettingsConfig => ({
+  ...DEFAULT_SEARCH_SETTINGS,
+  ...saved,
+  keys: { ...DEFAULT_SEARCH_SETTINGS.keys, ...saved?.keys },
+});
+
 export const searchSettingsStore: SearchSettingsStorage = {
   ...storage,
   async getSettings() {
-    const saved = await storage.get();
-    return { ...DEFAULT_SEARCH_SETTINGS, ...saved, keys: { ...DEFAULT_SEARCH_SETTINGS.keys, ...saved?.keys } };
+    return withDefaults(await storage.get());
   },
   async updateSettings(settings) {
-    const current = await this.getSettings();
-    await storage.set({ ...current, ...settings, keys: { ...current.keys, ...settings.keys } });
+    await storage.set(saved => {
+      const current = withDefaults(saved);
+      return { ...current, ...settings, keys: { ...current.keys, ...settings.keys } };
+    });
   },
 };

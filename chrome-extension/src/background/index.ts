@@ -17,7 +17,7 @@ import {
   generalSettingsStore,
   advancedSettingsStore,
   llmProviderStore,
-  analyticsSettingsStore, getLlmCapabilities, chatHistoryStore } from '@extension/storage';
+  analyticsSettingsStore, getLlmCapabilities, chatHistoryStore, standInModel, type GeneralSettingsConfig, type ModelConfig, type ProviderConfig } from '@extension/storage';
 import { t } from '@extension/i18n';
 import BrowserContext from './browser/context';
 import { ChromeBrowserAdapter } from './adapters/ChromeBrowserAdapter';
@@ -28,7 +28,10 @@ import { TaskCheckpointStore, isCheckpointResumable, type TaskCheckpoint } from 
 import {
   DEFAULT_RUN_BUDGET_TOKENS,
   Orchestrator,
+  RunCheckpointStore,
   createWorkerRunner,
+  workerTaskId,
+  isPlainlyOneTask,
   decomposeTask,
   isSingleNode,
   checkCitations,
@@ -45,15 +48,16 @@ import {
   type AskFn,
   type ModelTier,
   type PlanDag,
+  type RunCheckpoint,
   type RunOutcome,
   type WorkerBrief,
 } from './agent/orchestration';
-import { invokeLLM, invokeTools } from './agent/agents/base';
+import { invokeLLM, invokeTools, isUnwell, markUnwell, nameOfModel, shouldUseFallback, type BackupModel, type ToolMode } from './agent/agents/base';
 import { zodToToolParameters } from './utils';
 import { HumanMessage } from '@langchain/core/messages';
 import { Actors, EventType, ExecutionState, type AgentEvent } from './agent/event/types';
 import { keepAliveManager } from './services/keepAliveManager';
-import { record, scrubForDisplay } from './trace';
+import { credentialsInTask, record, registerSecret, scrubForDisplay } from './trace';
 import { createLogger } from './log';
 import { createChatModel } from './agent/helper';
 import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
@@ -75,10 +79,56 @@ const logger = createLogger('background');
 const browserAdapter = new ChromeBrowserAdapter();
 const storageProvider = new IndexedDBStorageProvider();
 const browserContext = new BrowserContext({}, browserAdapter, storageProvider);
-let currentExecutor: Executor | null = null;
-/** The orchestrated run in flight, if any; `cancel_task` stops it and its checkpoint keeps what finished. */
-let currentOrchestrator: Orchestrator | null = null;
+/** The browsers of the parts of a split run, each with a tab of its own. */
+const workerBrowsers = new Set<BrowserContext>();
+const allBrowsers = () => [browserContext, ...workerBrowsers];
+/** The panel the events go to: the one whose task runs. Each browser window can have its own panel open. */
 let currentPort: chrome.runtime.Port | null = null;
+/** The open panels and the chat each last asked about, so another one can take over when the owner closes. */
+const panelChats = new Map<chrome.runtime.Port, string>();
+/** Commands that make the panel sending them the one that owns what runs. */
+const OWNING_COMMANDS = new Set(['new_task', 'follow_up_task', 'parallel_task', 'research_start', 'resume_task', 'resume_saved_task', 'resume_parallel_task', 'human_response', 'steer_task']);
+
+/** Makes `port` the panel that is told what happens. A panel in another window whose task this replaces is told it ended. */
+function claimPanel(port: chrome.runtime.Port, message: { type?: string; taskId?: string; take?: boolean }): void {
+  const owns = OWNING_COMMANDS.has(message.type ?? '') || (message.type === 'reattach' && message.take === true);
+  const chat = message.taskId ?? slot?.taskId;
+  if (chat && (owns || message.type === 'reattach')) panelChats.set(port, chat);
+  // A new window's panel opens on the last chat and asks for its task; the panel already showing that task keeps it.
+  if (currentPort === port || (currentPort && !owns && !(message.type === 'reattach' && !slot))) return;
+  const previous = currentPort;
+  currentPort = port;
+  if (!previous || !slot || isStopped(slot)) return;
+  // The same chat in another window: its task goes on, shown there from now on.
+  tell(previous, slot.taskId === chat ? { type: 'task_elsewhere', taskId: chat } : runEvent(slot.taskId, ExecutionState.TASK_CANCEL, t('exec_task_cancel')));
+}
+
+function tell(port: chrome.runtime.Port, message: object): void {
+  try {
+    port.postMessage(message);
+  } catch {
+    // That panel is gone.
+  }
+}
+
+/** Tells the other panels open on this chat that its task runs in another window, or that it has ended there. */
+function tellOtherPanels(taskId: string, over: boolean): void {
+  for (const [port, chat] of panelChats) if (chat === taskId && port !== currentPort) tell(port, { type: 'task_elsewhere', taskId, over });
+}
+
+/** Brings the running task back in a panel that returned to its chat: its controls, its parts and the question it waits on. */
+function showRun(port: chrome.runtime.Port, task: TaskSlot): void {
+  tell(port, task.paused ? runEvent(task.taskId, ExecutionState.TASK_PAUSE, t('exec_task_pause')) : runEvent(task.taskId, ExecutionState.TASK_RESUME, task.taskId));
+  for (const message of task.parts.values()) tell(port, message);
+  task.executor?.reemitQuestion();
+  if (askingPart) swarmWorkers.get(askingPart)?.executor.reemitQuestion();
+}
+
+/** Shows the plan of a split run or what one of its parts does, and keeps the latest of each for a panel that comes back. */
+function showPart(message: { type: string; runId: string; partId?: string } & Record<string, unknown>): void {
+  if (slot?.taskId === message.runId) slot.parts.set(message.partId ?? '', message);
+  currentPort?.postMessage(message);
+}
 const SIDE_PANEL_URL = chrome.runtime.getURL('side-panel/index.html');
 const PENDING_OMNIBOX_KEY = 'pendingOmniboxPrompt';
 
@@ -98,7 +148,8 @@ chrome.windows.onFocusChanged.addListener(windowId => {
 });
 
 chrome.windows.getLastFocused({ populate: false }, window => {
-  lastFocusedWindowId = window.id;
+  // With no window open Chrome sets lastError and passes none.
+  if (!chrome.runtime.lastError) lastFocusedWindowId = window?.id;
 });
 
 // Setup side panel behavior
@@ -111,10 +162,7 @@ chrome.webNavigation.onHistoryStateUpdated.addListener(details => {
     logger.info(`History state updated for tab ${tabId}: ${url}`);
 
     // Update URL of the attached page if it exists
-    const page = browserContext.getPageForTab(tabId);
-    if (page) {
-      page.updateUrl(url);
-    }
+    for (const browser of allBrowsers()) browser.getPageForTab(tabId)?.updateUrl(url);
   }
 });
 
@@ -124,48 +172,176 @@ chrome.debugger.onDetach.addListener((source, reason) => {
   logger.info(`Debugger detached from tab ${source.tabId}: ${reason}`);
   // A child session (an iframe) detaching leaves the tab's own session intact.
   if (!source.tabId || (source as { sessionId?: string }).sessionId) return;
-  browserContext.getPageForTab(source.tabId)?.markDetached();
-  if (reason === 'canceled_by_user') {
-    void currentExecutor?.interrupt(t('bg_interrupt_debuggerDetached'));
-  }
+  for (const browser of allBrowsers()) browser.getPageForTab(source.tabId)?.markDetached();
+  // The banner's Cancel ends every session at once. It stops a split run too, whose parts would otherwise attach again.
+  if (reason === 'canceled_by_user' && slot) stopTask(slot, t('bg_interrupt_debuggerDetached'));
 });
 
 // Cleanup when tab is closed
 chrome.tabs.onRemoved.addListener(tabId => {
   // The agent clears its current tab before closing one itself, so this is someone closing the tab the agent works in.
-  if (currentExecutor && runningTask && browserContext.getCurrentTabId() === tabId) {
-    void currentExecutor.interrupt(t('bg_interrupt_tabClosed'));
+  if (slot && browserContext.getCurrentTabId() === tabId) stopTask(slot, t('bg_interrupt_tabClosed'));
+  // A part whose tab was closed ends this attempt and starts again in a new one; left running, it carried on in
+  // whichever tab the user was looking at.
+  for (const { executor } of swarmWorkers.values()) {
+    if (executor.getCurrentTabId() === tabId) void executor.interrupt(t('bg_interrupt_tabClosed'));
   }
-  browserContext.removeAttachedPage(tabId);
+  for (const browser of allBrowsers()) browser.removeAttachedPage(tabId);
 });
+
+/** The agent at work, or a split run's workers. */
+const runningAgents = (): Executor[] => (slot?.executor ? [slot.executor] : [...swarmWorkers.values()].map(worker => worker.executor));
 
 // Downloads during a task show in the agents' state (the name and whether Chrome saved or held it).
 // ponytail: every download while a task runs counts, including one the user starts in another tab.
 chrome.downloads.onCreated.addListener(item => {
-  if (currentExecutor && runningTask) currentExecutor.noteDownload(item);
+  for (const executor of runningAgents()) executor.noteDownload(item);
 });
 chrome.downloads.onChanged.addListener(delta => {
-  if (!currentExecutor || !runningTask) return;
-  void chrome.downloads.search({ id: delta.id }).then(([item]) => {
-    if (item) currentExecutor?.noteDownload(item);
-  });
+  if (runningAgents().length === 0) return;
+  chrome.downloads
+    .search({ id: delta.id })
+    .then(([item]) => {
+      if (item) for (const executor of runningAgents()) executor.noteDownload(item);
+    })
+    .catch(error => logger.warning('Could not read a download:', error));
 });
 
 /** The last task started in this browser session, so a restarted worker or a late answer can find its checkpoint. */
 const ACTIVE_TASK_KEY = 'webgenie_active_task';
 const checkpointStore = new TaskCheckpointStore();
-/** The run of `currentExecutor`, awaited before another task starts. */
-let runningTask: Promise<void> | null = null;
+const runStore = new RunCheckpointStore(storageProvider);
 
-/** The saved task for this id (without one, the last task that ran), or null when it cannot be resumed. */
-async function loadSavedTask(taskId?: string): Promise<TaskCheckpoint | null> {
-  const id = taskId ?? (await chrome.storage.session.get(ACTIVE_TASK_KEY))[ACTIVE_TASK_KEY]?.taskId;
+/**
+ * The task that owns the browser, from the command that starts it to its last clean-up. There is one: a newer command
+ * stops it and waits for `done`, so the old task never tears down the keep-alive, the debugger sessions or the saved-task
+ * pointer of the new one. A stop or pause that arrives before the agent runs is kept here and applied when it does.
+ */
+interface TaskSlot {
+  taskId: string;
+  controller: AbortController;
+  /** Why it was stopped, when it stays resumable (the panel or its tab closed, the debugger was cancelled). */
+  interruption?: string;
+  paused: boolean;
+  /** What the user typed for agents that had not started: to resume a split run, or while its later parts waited. */
+  notes: LateAnswer[];
+  /** The single agent while it runs, or the run's orchestrator. */
+  executor?: Executor;
+  orchestrator?: Orchestrator;
+  /** What the panel was last told about a split run: its plan (under '') and each part. */
+  parts: Map<string, object>;
+  done: Promise<void>;
+}
+let slot: TaskSlot | null = null;
+const isStopped = (task: TaskSlot) => task.controller.signal.aborted;
+
+/** Stops a task: for good, or with a reason, saved so it can be resumed. The first stop decides which. */
+function stopTask(task: TaskSlot, interruption?: string): void {
+  if (isStopped(task)) return;
+  task.interruption = interruption;
+  task.controller.abort();
+  task.orchestrator?.stop();
+  void (interruption ? task.executor?.interrupt(interruption) : task.executor?.cancel());
+}
+
+/** Runs `body` as the task that owns the browser, after the one before it has been stopped and has ended. */
+async function takeSlot(taskId: string, tabId: number | undefined, body: (mine: TaskSlot) => Promise<void>): Promise<void> {
+  const previous = slot;
+  let release = () => {};
+  const mine: TaskSlot = { taskId, controller: new AbortController(), paused: false, notes: [], parts: new Map(), done: new Promise(resolve => (release = resolve)) };
+  slot = mine;
+  tellOtherPanels(taskId, false);
+  try {
+    if (previous) {
+      stopTask(previous);
+      await previous.done;
+    }
+    if (isStopped(mine)) {
+      currentPort?.postMessage(runEvent(taskId, ExecutionState.TASK_CANCEL, t('exec_task_cancel')));
+      return;
+    }
+    await chrome.storage.session.set({ [ACTIVE_TASK_KEY]: { taskId, tabId: tabId ?? null } });
+    await keepAliveManager.startKeepAlive();
+    await body(mine);
+  } finally {
+    await keepAliveManager.stopKeepAlive().catch(() => {});
+    // An interrupted task keeps the pointer: a reopened panel or a late answer resumes it.
+    if (!mine.interruption) await chrome.storage.session.remove(ACTIVE_TASK_KEY).catch(() => {});
+    if (slot === mine) {
+      slot = null;
+      tellOtherPanels(taskId, true);
+    }
+    release();
+  }
+}
+
+type LateAnswer = { response: string; secrets: string[]; files?: unknown };
+
+interface SavedTask {
+  taskId: string;
+  task: string;
+  status: 'waiting_human' | 'paused';
+  question?: string;
+  /** It was running in this browser session and nothing stopped it: the service worker died under it. */
+  workerDied: boolean;
+  resume: (mine: TaskSlot, tabId?: number, answer?: LateAnswer) => Promise<void>;
+}
+
+/** The saved task or split run for this id (without one, the last that ran), or null when there is nothing to resume. */
+async function loadSavedTask(taskId?: string): Promise<SavedTask | null> {
+  const active = (await chrome.storage.session.get(ACTIVE_TASK_KEY))[ACTIVE_TASK_KEY]?.taskId;
+  const id = taskId ?? active;
   if (!id) return null;
   const checkpoint = await checkpointStore.load(id);
   // A store we could not read is not an empty store. Say so, rather than letting the user believe there was
   // nothing to resume.
   if (checkpointStore.loadFailed) logger.error(`Could not read the saved task ${id}; not offering to resume it.`);
-  return isCheckpointResumable(checkpoint) ? checkpoint : null;
+  if (isCheckpointResumable(checkpoint)) {
+    return {
+      taskId: id,
+      task: checkpoint.task,
+      status: checkpoint.status === 'waiting_human' ? 'waiting_human' : 'paused',
+      question: checkpoint.pendingQuestion?.question,
+      workerDied: checkpoint.status === 'running' && active === id,
+      resume: (mine, tabId, answer) => resumeSavedTask(mine, checkpoint, tabId, answer),
+    };
+  }
+  // A run's checkpoint is removed once its answer is given, so one that is still there has not given it.
+  const run = await runStore.load(id).catch(error => {
+    logger.error(`Could not read the saved run ${id}; not offering to resume it.`, error);
+    return null;
+  });
+  if (!run) return null;
+  return {
+    taskId: id,
+    task: run.task,
+    status: 'paused',
+    workerDied: run.status !== 'stopped' && active === id,
+    resume: async (mine, tabId, answer) => {
+      if (answer) mine.notes.push(answer);
+      const tab = await workingTab(tabId);
+      if (run.dag.research) await finishResearch(mine, run.dag, run.dag.research, tab, run);
+      else if (!(await finishSplit(mine, run.dag, tab, run))) await runSingleTask(mine, { task: run.task, taskId: id, tabId: tab });
+    },
+  };
+}
+
+/** Continues the task an interruption saved; false when there is none. */
+async function continueSavedTask(taskId?: string, tabId?: number, answer?: LateAnswer): Promise<boolean> {
+  // A task that is still ending would swallow the answer: let it end, then resume it.
+  if (slot && isStopped(slot)) await slot.done;
+  const saved = await loadSavedTask(taskId);
+  if (!saved || slot) return false;
+  await takeSlot(saved.taskId, tabId, mine => saved.resume(mine, tabId, answer));
+  return true;
+}
+
+/** The first of these tabs that is still open, or the tab the user is on. */
+async function workingTab(...candidates: (number | null | undefined)[]): Promise<number> {
+  for (const id of candidates) if (id && (await chrome.tabs.get(id).catch(() => null))) return id;
+  const [active] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  if (!active?.id) throw new Error(t('bg_errors_noTabId'));
+  return active.id;
 }
 
 /**
@@ -175,6 +351,11 @@ async function loadSavedTask(taskId?: string): Promise<TaskCheckpoint | null> {
  */
 async function disclosureAccepted(): Promise<boolean> {
   return (await generalSettingsStore.getSettings()).dataDisclosureAcceptedAt !== null;
+}
+
+/** After a command that looked at a page with no task running: the debugger, and its banner, do not stay on the tab. */
+async function detachWhenIdle(): Promise<void> {
+  if (!slot) await browserContext.cleanup();
 }
 
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
@@ -188,53 +369,43 @@ function attachFiles(executor: Executor, files: unknown): void {
   }
 }
 
-/** Cancels the running task, if any, and waits until it has ended: one task drives the browser at a time. */
-async function stopRunningTask(): Promise<void> {
-  await stopSplitRun();
-  const running = runningTask;
-  if (!running) return;
-  await currentExecutor?.cancel();
-  await running.catch(() => {});
+/** Gives an executor that is about to start what the user has typed since the task began. */
+function applyNotes(mine: TaskSlot, executor: Executor): void {
+  if (mine.notes.length === 0) return;
+  for (const note of mine.notes) attachFiles(executor, note.files);
+  executor.setPendingAnswer(mine.notes.map(note => note.response).join('\n'), mine.notes.flatMap(note => note.secrets));
 }
 
-/** Runs an executor to its end with keep-alive on; afterwards only this executor is cleaned up, never a newer one. */
-async function runExecutor(executor: Executor, tabId: number | null | undefined, start: () => Promise<void>): Promise<void> {
-  await chrome.storage.session.set({ [ACTIVE_TASK_KEY]: { taskId: await executor.getCurrentTaskId(), tabId: tabId ?? null } });
-  await keepAliveManager.startKeepAlive();
-  const run = start();
-  runningTask = run;
+/** The same for a writer call. One that came with a password stays out: only an agent keeps it as a placeholder. */
+const notesForWriter = (mine: TaskSlot) => mine.notes.filter(note => note.secrets.length === 0).map(note => `The user added: ${note.response}`);
+
+/** Runs an executor to its end, then cleans up after it. */
+async function runExecutor(mine: TaskSlot, executor: Executor, start: () => Promise<unknown>): Promise<void> {
+  mine.executor = executor;
   try {
-    await run;
-  } finally {
-    if (runningTask === run) runningTask = null;
-    await keepAliveManager.stopKeepAlive().catch(() => {});
-    if (currentExecutor === executor) {
-      await executor.cleanup();
-      currentExecutor = null;
+    // Cancelled while it was being set up. An interrupted one starts, and stops saved at its first event.
+    if (isStopped(mine) && !mine.interruption) {
+      endRun(mine.taskId, ExecutionState.TASK_CANCEL, t('exec_task_cancel'));
+      return;
     }
-    // An interrupted task keeps the pointer: a reopened panel or a late answer resumes it.
-    if (!executor.getContext().interruption) await chrome.storage.session.remove(ACTIVE_TASK_KEY).catch(() => {});
+    if (mine.paused) await executor.pause();
+    await start();
+  } finally {
+    mine.interruption ??= executor.getContext().interruption ?? undefined;
+    mine.executor = undefined;
+    await executor.cleanup();
   }
 }
 
 /** Rebuilds an executor from a checkpoint (its transcript is in session storage) and continues the task. */
-async function resumeSavedTask(
-  checkpoint: TaskCheckpoint,
-  fallbackTabId?: number,
-  answer?: { response: string; secrets: string[]; files?: unknown },
-): Promise<void> {
-  const savedTab = checkpoint.tabId ? await chrome.tabs.get(checkpoint.tabId).catch(() => null) : null;
-  const tabId = savedTab?.id ?? fallbackTabId;
-  if (!tabId) throw new Error(t('bg_errors_noTabId'));
-  browserContext.updateCurrentTabId(tabId);
+async function resumeSavedTask(mine: TaskSlot, checkpoint: TaskCheckpoint, fallbackTabId?: number, answer?: LateAnswer): Promise<void> {
+  browserContext.updateCurrentTabId(await workingTab(checkpoint.tabId, fallbackTabId));
   const executor = await setupExecutor(checkpoint.taskId, checkpoint.task, browserContext);
-  currentExecutor = executor;
-  subscribeToExecutorEvents(executor);
-  if (answer) {
-    attachFiles(executor, answer.files);
-    executor.setPendingAnswer(answer.response, answer.secrets);
-  }
-  await runExecutor(executor, tabId, () => executor.execute());
+  subscribeToExecutorEvents(mine, executor);
+  if (answer) mine.notes.push(answer);
+  applyNotes(mine, executor);
+  await tabOrchestrator.resumeTask(checkpoint.taskId, checkpoint.task, await generalSettingsStore.getSettings());
+  await runExecutor(mine, executor, () => executor.execute());
 }
 
 /**
@@ -247,69 +418,40 @@ async function createAsk() {
   const generalSettings = await generalSettingsStore.getSettings();
   const model = agentModels[AgentNameEnum.Planner] ?? agentModels[AgentNameEnum.Navigator];
   if (!model || !providers[model.provider]) throw new Error(t('bg_setup_noApiKeys'));
-  const llm = createChatModel(providers[model.provider], model, generalSettings);
-  const capabilities = getLlmCapabilities(providers[model.provider].type ?? model.provider, model.modelName);
+  type Served = { llm: BaseChatModel; mode: ToolMode; name: string };
+  const main: Served = { llm: createChatModel(providers[model.provider], model, generalSettings), mode: getLlmCapabilities(providers[model.provider].type ?? model.provider, model.modelName), name: model.modelName };
+  const backup = backupFor(model, agentModels, providers, generalSettings);
   // The one path every model call takes: time limits, hedging, rate-limit waits, the trace record and token counts. A
   // call that asks for data is one forced tool call validated against its schema and re-asked when it does not fit,
   // exactly like a planner call; the answer is that object as JSON text.
-  return async (prompt: string, signal?: AbortSignal, shape?: AnswerShape): Promise<string> => {
+  const askOn = async ({ llm, mode, name }: Served, hasBackup: boolean, prompt: string, signal?: AbortSignal, shape?: AnswerShape): Promise<string> => {
+    const options = { component: 'orchestrator', model: name, provider: mode.provider, timeoutMs: mode.callTimeoutMs, hedge: mode.hedge, hasBackup, signal };
     if (shape) {
       const { calls } = await invokeTools({
+        ...options,
         chatModel: llm,
         messages: [new HumanMessage(prompt)],
         tools: [{ type: 'function', function: { name: shape.name, description: shape.description, parameters: zodToToolParameters(shape.schema) } }],
         validators: { [shape.name]: shape.schema },
-        native: capabilities.nativeTools && typeof llm.bindTools === 'function',
-        forceToolChoice: capabilities.forceToolChoice,
-        component: 'orchestrator',
-        model: model.modelName,
-        provider: capabilities.provider,
-        timeoutMs: capabilities.callTimeoutMs,
-        hedge: capabilities.hedge,
-        signal,
+        native: mode.nativeTools && typeof llm.bindTools === 'function',
+        forceToolChoice: mode.forceToolChoice,
       });
       return JSON.stringify(calls[0]?.args ?? {});
     }
-    const reply = await invokeLLM(llm, [new HumanMessage(prompt)], {
-      component: 'orchestrator',
-      model: model.modelName,
-      provider: capabilities.provider,
-      timeoutMs: capabilities.callTimeoutMs,
-      hedge: capabilities.hedge,
-      signal,
-    });
-    return typeof reply.content === 'string' ? reply.content : JSON.stringify(reply.content);
+    // `text` leaves out the thinking blocks some models send with their answer.
+    return (await invokeLLM(llm, [new HumanMessage(prompt)], options)).text;
   };
-}
-
-/**
- * The split or research run in progress: its cancel signal and the promise of its end. Stopping, cancelling and closing
- * the panel abort it and wait for it, so a new task never starts while the old run's workers are still shutting down.
- */
-let splitRun: { controller: AbortController; done: Promise<unknown> } | null = null;
-
-/** Runs `body` as the current split or research run; nothing it posts after a cancel reaches the panel. */
-async function asSplitRun<T>(body: (signal: AbortSignal) => Promise<T>): Promise<T> {
-  const controller = new AbortController();
-  const done = body(controller.signal);
-  const run = { controller, done: done.catch(() => {}) };
-  splitRun = run;
-  try {
-    return await done;
-  } finally {
-    if (splitRun === run) splitRun = null;
-  }
-}
-
-/** Stops the split or research run in progress, if any, and waits for its workers to end. */
-async function stopSplitRun(): Promise<void> {
-  const run = splitRun;
-  if (!run) return;
-  run.controller.abort();
-  currentOrchestrator?.stop();
-  await run.done;
-  askingPart = null;
-  askQueue.length = 0;
+  return async (prompt: string, signal?: AbortSignal, shape?: AnswerShape): Promise<string> => {
+    const second: Served | null = backup ? { llm: backup.chatLLM, mode: backup.toolMode ?? main.mode, name: nameOfModel(backup.chatLLM) } : null;
+    if (second && isUnwell(main.name)) return askOn(second, false, prompt, signal, shape);
+    try {
+      return await askOn(main, !!second, prompt, signal, shape);
+    } catch (error) {
+      if (!second || signal?.aborted || !shouldUseFallback(error, backup?.sameService)) throw error;
+      markUnwell(main.name);
+      return askOn(second, false, prompt, signal, shape);
+    }
+  };
 }
 
 /** The running split task's workers by part, so the panel's answers, pauses and steering reach them. */
@@ -339,7 +481,7 @@ function runEvent(taskId: string, state: ExecutionState, details: string) {
 function endRun(runId: string, state: ExecutionState, details: string): void {
   const event = runEvent(runId, state, details);
   currentPort?.postMessage(event);
-  void tabOrchestrator.onAgentEvent(event as AgentEvent).catch(() => {});
+  void tabOrchestrator.onAgentEvent(event as AgentEvent, true).catch(() => {});
 }
 
 function showNextQuestion(): void {
@@ -348,6 +490,20 @@ function showNextQuestion(): void {
   if (!next) return;
   askingPart = next.partId;
   currentPort?.postMessage(next.event);
+}
+
+/** A worker that ended takes its unanswered question with it; kept, it hid every other part's questions. */
+function dropQuestion(partId: string): void {
+  for (let i = askQueue.length - 1; i >= 0; i--) if (askQueue[i].partId === partId) askQueue.splice(i, 1);
+  if (askingPart !== partId) return;
+  askingPart = null;
+  showNextQuestion();
+}
+
+/** Removes what a part's attempt left behind: nothing reads it again, and the next run in this chat reuses its id. */
+async function forgetWorker(taskId: string): Promise<void> {
+  await chrome.storage.session.remove([taskId, `${taskId}:wm`]).catch(() => {});
+  await checkpointStore.clear(taskId);
 }
 
 /** One worker event: progress becomes a part row in the panel; a question joins the queue, labelled with its part. */
@@ -359,15 +515,7 @@ function forwardWorkerEvent(brief: WorkerBrief, label: string, event: AgentEvent
     showNextQuestion();
     return;
   }
-  // A worker that ended takes its unanswered question with it; a paused one keeps it for when it resumes.
-  if (event.state === ExecutionState.TASK_OK || event.state === ExecutionState.TASK_FAIL || event.state === ExecutionState.TASK_CANCEL) {
-    for (let i = askQueue.length - 1; i >= 0; i--) if (askQueue[i].partId === brief.nodeId) askQueue.splice(i, 1);
-    if (askingPart === brief.nodeId) {
-      askingPart = null;
-      showNextQuestion();
-    }
-  }
-  currentPort?.postMessage({ type: 'swarm_event', runId: brief.runId, partId: brief.nodeId, partLabel: label, event: plainEvent(event) });
+  showPart({ type: 'swarm_event', runId: brief.runId, partId: brief.nodeId, partLabel: label, event: plainEvent(event) });
 }
 
 /**
@@ -376,7 +524,7 @@ function forwardWorkerEvent(brief: WorkerBrief, label: string, event: AgentEvent
  * claims against the run's blackboard at the end. A task that does not split runs as one worker, exactly as `new_task`
  * runs it. Everything is in this one service worker: the isolation is per tab and per namespace, nothing more.
  */
-async function makeOrchestrator(concurrency?: number, labels: Record<string, string> = {}, mode: { research?: boolean; sources?: number } = {}) {
+async function makeOrchestrator(mine: TaskSlot, concurrency: number, labels: Record<string, string>, depth?: ResearchDepth) {
   const ask = await createAsk();
   const labelOf = (brief: WorkerBrief) => labels[brief.nodeId] ?? brief.nodeId;
   const runner = createWorkerRunner({
@@ -389,7 +537,12 @@ async function makeOrchestrator(concurrency?: number, labels: Record<string, str
         browserAdapter,
         storageProvider,
       );
-      const page = await workerBrowser.openTab(brief.startUrl ?? 'about:blank');
+      workerBrowsers.add(workerBrowser);
+      const page = await workerBrowser.openTab(brief.startUrl ?? 'about:blank').catch(async error => {
+        workerBrowsers.delete(workerBrowser);
+        await workerBrowser.cleanup().catch(() => {});
+        throw error;
+      });
       // Into the run's tab group, so the user sees every worker's tab together.
       if (page.tabId !== null) await tabOrchestrator.updateActiveTab(page.tabId).catch(() => {});
       return {
@@ -398,53 +551,62 @@ async function makeOrchestrator(concurrency?: number, labels: Record<string, str
         close: async () => {
           await workerBrowser.closeTab(page.tabId).catch(() => {});
           await workerBrowser.cleanup().catch(() => {});
+          workerBrowsers.delete(workerBrowser);
+          await forgetWorker(workerTaskId(brief));
         },
       };
     },
-    createExecutor: ({ taskId, brief, workspace }) =>
-      setupExecutor(taskId, brief.task, workspace.browserContext, {
+    createExecutor: async ({ taskId, brief, workspace }) => {
+      // Left by a worker the service worker died under: a part of an earlier run in this chat has the same id.
+      await forgetWorker(taskId);
+      return setupExecutor(taskId, brief.task, workspace.browserContext, {
         maxSteps: brief.maxSteps,
         useVision: brief.useVision,
         tier: brief.model,
-        research: mode.research,
-        researchSources: mode.sources,
-      }),
-    onExecutor: (brief, executor) => {
-      if (executor) swarmWorkers.set(brief.nodeId, { executor, label: labelOf(brief) });
-      else swarmWorkers.delete(brief.nodeId);
+        research: Boolean(depth),
+        researchSources: depth && RESEARCH_DEPTHS[depth].sources,
+      });
     },
-    onEvent: (brief, event) => forwardWorkerEvent(brief, labelOf(brief), event),
+    onExecutor: (brief, executor) => {
+      if (executor) {
+        swarmWorkers.set(brief.nodeId, { executor, label: labelOf(brief) });
+        applyNotes(mine, executor);
+        // A part that starts, or starts again, while the run is paused waits with the others.
+        if (mine.paused) void executor.pause();
+      } else {
+        swarmWorkers.delete(brief.nodeId);
+        dropQuestion(brief.nodeId);
+      }
+    },
+    onEvent: (brief, event) => {
+      // Tabs a part opens join the run's, so they are tidied up with it.
+      if (event.state === ExecutionState.ACT_OK) {
+        const tabId = swarmWorkers.get(brief.nodeId)?.executor.getCurrentTabId() ?? null;
+        void tabOrchestrator.updateActiveTab(tabId).catch(() => {});
+      }
+      forwardWorkerEvent(brief, labelOf(brief), event);
+    },
   });
 
   const orchestrator = new Orchestrator({
     runner,
     storage: storageProvider,
     ask,
-    concurrency: concurrency ?? 3,
+    concurrency,
     onEvent: event => currentPort?.postMessage({ type: 'orchestration_event', event }),
     // A research run writes its own cited report from the findings; a plain split combines the parts' answers.
-    combine: !mode.research,
+    combine: !depth,
+    onWaiting: reason => stopTask(mine, reason),
+    notes: () => notesForWriter(mine),
   });
   return { orchestrator, ask };
 }
 
-/** Runs an orchestrated run to its end with keep-alive on, and reports the outcome to the side panel. */
-async function driveRun(orchestrator: Orchestrator, start: () => Promise<RunOutcome>): Promise<void> {
-  currentOrchestrator = orchestrator;
-  await keepAliveManager.startKeepAlive();
-  try {
-    const outcome = await start();
-    currentPort?.postMessage({ type: 'orchestration_done', outcome });
-  } finally {
-    if (currentOrchestrator === orchestrator) currentOrchestrator = null;
-    await keepAliveManager.stopKeepAlive().catch(() => {});
-  }
-}
-
-/** A part's label as the panel shows it: "Part 2 · booking.com". */
+/** A part's label as the panel shows it: "Part 2 · booking.com", or "Question 2" in research. */
 function partLabels(dag: PlanDag): Record<string, string> {
   return Object.fromEntries(
     dag.nodes.map((node, i) => {
+      if (dag.research) return [node.id, `Question ${i + 1}`];
       const host = node.startUrl ? (() => { try { return new URL(node.startUrl).hostname.replace(/^www\./, ''); } catch { return ''; } })() : '';
       return [node.id, `Part ${i + 1}${host ? ` · ${host}` : ''}`];
     }),
@@ -452,15 +614,53 @@ function partLabels(dag: PlanDag): Record<string, string> {
 }
 
 /**
+ * Runs a plan's parts, or with `saved` only the ones its checkpoint does not have, and answers with the outcome; null
+ * when the run was stopped, which has then been reported.
+ */
+async function runPlan(mine: TaskSlot, dag: PlanDag, tabId: number, saved?: RunCheckpoint): Promise<{ result: RunOutcome; ask: AskFn } | null> {
+  const generalSettings = await generalSettingsStore.getSettings();
+  const labels = partLabels(dag);
+  const workers = Math.max(1, Math.min(5, generalSettings.maxParallelWorkers ?? 3));
+  const { orchestrator, ask } = await makeOrchestrator(mine, workers, labels, dag.research);
+  showPart({ type: 'swarm_plan', runId: dag.runId, parts: dag.nodes.map(node => ({ id: node.id, label: labels[node.id], goal: node.goal })) });
+  for (const [id, state] of Object.entries(saved?.nodes ?? {})) {
+    if (state.status !== 'done') continue;
+    showPart({ type: 'swarm_event', runId: dag.runId, partId: id, partLabel: labels[id], event: runEvent(dag.runId, ExecutionState.TASK_OK, state.answer ?? '') });
+  }
+  await tabOrchestrator.beginTask(dag.runId, dag.task, generalSettings, tabId);
+  askingPart = null;
+  askQueue.length = 0;
+  let result: RunOutcome | null = null;
+  if (!isStopped(mine)) {
+    mine.orchestrator = orchestrator;
+    try {
+      result = await (saved ? orchestrator.resume(dag.runId) : orchestrator.run(dag));
+      currentPort?.postMessage({ type: 'orchestration_done', outcome: result });
+    } finally {
+      mine.orchestrator = undefined;
+    }
+  }
+  if (result && !isStopped(mine)) return { result, ask };
+  await endStoppedRun(mine, dag.runId);
+  return null;
+}
+
+/** A stopped run: interrupted, it stays saved and the panel offers to resume it; cancelled, it is over. */
+async function endStoppedRun(mine: TaskSlot, runId: string): Promise<void> {
+  if (mine.interruption) return endRun(runId, ExecutionState.TASK_PAUSE, mine.interruption);
+  await runStore.clear(runId);
+  endRun(runId, ExecutionState.TASK_CANCEL, t('exec_task_cancel'));
+}
+
+/**
  * A task in Auto or Swarm mode. One call decides whether it splits; anything short of clearly independent parts on
  * different sites runs as the ordinary single agent in the user's tab, and so does a run whose parts did not all finish
  * or could not be confirmed. Returns false when the task should run as a single agent instead.
  */
-function runSplitTask(task: string, runId: string, tabId: number, explicit: boolean): Promise<boolean> {
-  return asSplitRun(signal => splitTask(task, runId, tabId, explicit, signal));
-}
-
-async function splitTask(task: string, runId: string, tabId: number, explicit: boolean, signal: AbortSignal): Promise<boolean> {
+async function splitTask(mine: TaskSlot, task: string, tabId: number, explicit: boolean): Promise<boolean> {
+  // Auto does not spend a model call (4-5 s) on a request that could never be split; Parallel was asked for.
+  if (!explicit && isPlainlyOneTask(task)) return false;
+  const { taskId: runId } = mine;
   const generalSettings = await generalSettingsStore.getSettings();
   let ask: AskFn;
   try {
@@ -469,9 +669,9 @@ async function splitTask(task: string, runId: string, tabId: number, explicit: b
     return false;
   }
   const startUrl = (await chrome.tabs.get(tabId).catch(() => null))?.url || undefined;
-  const dag = await decomposeTask({ runId, task, ask, startUrl, steps: generalSettings.maxSteps, budgetTokens: DEFAULT_RUN_BUDGET_TOKENS, signal });
+  const dag = await decomposeTask({ runId, task, ask, startUrl, steps: generalSettings.maxSteps, budgetTokens: DEFAULT_RUN_BUDGET_TOKENS, signal: mine.controller.signal });
   // Cancelled while deciding: the task is over, and it does not fall back to the single agent either.
-  if (signal.aborted) {
+  if (isStopped(mine)) {
     currentPort?.postMessage(runEvent(runId, ExecutionState.TASK_CANCEL, t('exec_task_cancel')));
     return true;
   }
@@ -479,32 +679,25 @@ async function splitTask(task: string, runId: string, tabId: number, explicit: b
     if (explicit) currentPort?.postMessage({ type: 'swarm_note', runId, note: t('swarm_runsAsOne', [dag.splitRefused ?? '']) });
     return false;
   }
-  const labels = partLabels(dag);
-  const workers = Math.max(1, Math.min(5, generalSettings.maxParallelWorkers ?? 3));
-  const { orchestrator } = await makeOrchestrator(workers, labels);
-  currentPort?.postMessage({ type: 'swarm_plan', runId, parts: dag.nodes.map(node => ({ id: node.id, label: labels[node.id], goal: node.goal })) });
-  await tabOrchestrator.beginTask(runId, task, generalSettings, tabId);
-  askingPart = null;
-  askQueue.length = 0;
-  let outcome: RunOutcome | null = null;
-  if (!signal.aborted) await driveRun(orchestrator, async () => (outcome = await orchestrator.run(dag)));
-  const result = outcome as RunOutcome | null;
-  if (!result || result.status === 'stopped' || signal.aborted) {
-    endRun(runId, ExecutionState.TASK_CANCEL, t('exec_task_cancel'));
-    return true;
-  }
-  if (result.needsSingleAgent) {
-    currentPort?.postMessage({ type: 'swarm_note', runId, note: t('swarm_checkingWithOne') });
+  await checkpointStore.clear(runId);
+  return finishSplit(mine, dag, tabId);
+}
+
+async function finishSplit(mine: TaskSlot, dag: PlanDag, tabId: number, saved?: RunCheckpoint): Promise<boolean> {
+  const run = await runPlan(mine, dag, tabId, saved);
+  if (!run) return true;
+  if (run.result.needsSingleAgent) {
+    currentPort?.postMessage({ type: 'swarm_note', runId: dag.runId, note: t('swarm_checkingWithOne') });
     return false;
   }
-  endRun(runId, ExecutionState.TASK_OK, result.answer);
+  endRun(dag.runId, ExecutionState.TASK_OK, run.result.answer);
+  await runStore.clear(dag.runId);
   return true;
 }
 
 const DEPTHS = new Set<ResearchDepth>(['quick', 'standard', 'deep']);
 const depthOf = (value: unknown): ResearchDepth => (DEPTHS.has(value as ResearchDepth) ? (value as ResearchDepth) : 'standard');
 
-/** Research, first step: the sub-questions, shown to the user to edit before anything is spent on reading. */
 /**
  * A follow-up as a request that stands alone: the user's earlier requests in this chat, then the new message. Only the
  * user's own words: an earlier answer may be wrong, and research must not start from it.
@@ -518,87 +711,91 @@ async function standaloneRequest(sessionId: string | undefined, message: string)
   return earlier.length > 0 ? `${earlier.map(text => `Earlier request: ${text}`).join('\n')}\nNow: ${message}` : message;
 }
 
-function planResearch(task: string, runId: string, depth: ResearchDepth): Promise<string[] | null> {
-  return asSplitRun(async signal => {
-    const ask = await createAsk();
-    const questions = parseResearchPlan(await ask(researchPlanPrompt(task, depth), signal, RESEARCH_PLAN_SHAPE).catch(() => ''), task, depth);
-    if (signal.aborted) return null;
-    currentPort?.postMessage({ type: 'research_plan', runId, task, depth, questions, minutes: RESEARCH_DEPTHS[depth].minutes });
-    return questions;
-  });
+/** Research, first step: the sub-questions, shown to the user to edit before anything is spent on reading. */
+async function planResearch(mine: TaskSlot, task: string, depth: ResearchDepth): Promise<string[] | null> {
+  const ask = await createAsk();
+  const plan = await ask(researchPlanPrompt(task, depth), mine.controller.signal, RESEARCH_PLAN_SHAPE).catch(() => '');
+  if (isStopped(mine)) return null;
+  const questions = parseResearchPlan(plan, task, depth);
+  currentPort?.postMessage({ type: 'research_plan', runId: mine.taskId, task, depth, questions, minutes: RESEARCH_DEPTHS[depth].minutes });
+  return questions;
 }
 
 /**
  * Research, second step: a read-only worker per question, then one writer call over every sourced finding, then each
  * citation checked against the sources the workers read. A report is given only when it rests on sourced findings.
  */
-function runResearch(task: string, runId: string, tabId: number, questions: string[], depth: ResearchDepth): Promise<void> {
-  return asSplitRun(signal => research(task, runId, tabId, questions, depth, signal));
+async function runResearch(mine: TaskSlot, task: string, tabId: number, questions: string[], depth: ResearchDepth): Promise<void> {
+  const dag = researchDag(mine.taskId, task, questions.map(q => String(q).trim()).filter(Boolean).slice(0, RESEARCH_DEPTHS[depth].questions), depth);
+  await checkpointStore.clear(dag.runId);
+  await finishResearch(mine, dag, depth, tabId);
 }
 
-async function research(task: string, runId: string, tabId: number, questions: string[], depth: ResearchDepth, signal: AbortSignal): Promise<void> {
-  const generalSettings = await generalSettingsStore.getSettings();
-  const dag = researchDag(runId, task, questions.map(q => String(q).trim()).filter(Boolean).slice(0, RESEARCH_DEPTHS[depth].questions), depth);
-  const labels = Object.fromEntries(dag.nodes.map((node, i) => [node.id, `Question ${i + 1}`]));
-  const workers = Math.max(1, Math.min(5, generalSettings.maxParallelWorkers ?? 3));
-  const { orchestrator, ask } = await makeOrchestrator(workers, labels, { research: true, sources: RESEARCH_DEPTHS[depth].sources });
+async function finishResearch(mine: TaskSlot, dag: PlanDag, depth: ResearchDepth, tabId: number, saved?: RunCheckpoint): Promise<void> {
+  const { runId, task } = dag;
+  const { signal } = mine.controller;
   currentPort?.postMessage(runEvent(runId, ExecutionState.TASK_START, runId));
-  currentPort?.postMessage({ type: 'swarm_plan', runId, parts: dag.nodes.map(node => ({ id: node.id, label: labels[node.id], goal: node.goal })) });
-  await tabOrchestrator.beginTask(runId, task, generalSettings, tabId);
-  askingPart = null;
-  askQueue.length = 0;
-  let outcome: RunOutcome | null = null;
-  if (!signal.aborted) await driveRun(orchestrator, async () => (outcome = await orchestrator.run(dag)));
-  const result = outcome as RunOutcome | null;
-  if (!result || result.status === 'stopped' || signal.aborted) {
-    endRun(runId, ExecutionState.TASK_CANCEL, t('exec_task_cancel'));
-    return;
-  }
+  const run = await runPlan(mine, dag, tabId, saved);
+  if (!run) return;
+  const { result, ask } = run;
   // A question is unanswered only when its worker found nothing: one that ran out of steps after saving facts was answered.
   const answeredBy = new Set(result.factNodes ?? []);
   const unanswered = dag.nodes.filter(node => result.nodes[node.id]?.status !== 'done' && !answeredBy.has(node.id)).map(node => node.goal);
   const facts = (result.facts ?? []).map(parseFact).filter((fact): fact is SourcedFact => fact !== null);
   const answers = dag.nodes.filter(node => result.nodes[node.id]?.answer).map(node => ({ question: node.goal, answer: result.nodes[node.id].answer ?? '' }));
   if (facts.length === 0) {
-    endRun(runId, ExecutionState.TASK_FAIL, t('research_noSources'));
+    // Every worker failing the same way (a refused key, no credit) is the reason, not a lack of sources.
+    const errors = new Set(dag.nodes.map(node => result.nodes[node.id]?.lastError).filter(Boolean));
+    const failedAlike = errors.size === 1 && dag.nodes.every(node => result.nodes[node.id]?.status === 'failed');
+    endRun(runId, ExecutionState.TASK_FAIL, `${t('research_noSources')}${failedAlike ? ` ${[...errors][0]}` : ''}`);
+    await runStore.clear(runId);
     return;
   }
   const sources = [...new Set(facts.map(fact => fact.url))];
   let report: string;
   try {
-    report = await ask(reportPrompt(task, answers, facts, depth), signal);
+    report = await ask(reportPrompt([task, ...notesForWriter(mine)].join('\n'), answers, facts, depth), signal);
   } catch {
     // The writer call failed: the findings themselves, with their sources, are still the answer.
     report = facts.map(fact => `- ${fact.text} [${sources.indexOf(fact.url) + 1}]`).join('\n');
   }
-  if (signal.aborted) {
-    endRun(runId, ExecutionState.TASK_CANCEL, t('exec_task_cancel'));
-    return;
-  }
+  if (signal.aborted) return endStoppedRun(mine, runId);
   // A report built from some of the questions says which ones it could not answer.
   if (unanswered.length > 0) report = `${report.trim()}\n\n${t('research_unanswered')}\n${unanswered.map(q => `- ${q}`).join('\n')}`;
   const checked = checkCitations(report, sources);
   record({ level: 'info', kind: 'span', component: 'Research', msg: 'report', data: { runId, questions: dag.nodes.length, facts: facts.length, sources: sources.length, cited: checked.cited.length, removedCitations: checked.removed } });
   endRun(runId, ExecutionState.TASK_OK, checked.report);
+  await runStore.clear(runId);
 }
 
 /** A new task as one agent in the user's tab: the ordinary path, and the fallback whenever a split does not happen. */
-async function runSingleTask(message: { task: string; taskId: string; tabId: number; files?: unknown }): Promise<void> {
+/** Chats whose conversation is kept for a follow-up; session storage holds 10 MB, and once full no task can be saved. */
+const TRANSCRIPTS_KEPT = 30;
+const TRANSCRIPTS_KEY = 'webgenie_transcripts';
+
+/** Notes the chat as the latest used and lets go of the conversations of the oldest ones. */
+async function keepTranscript(taskId: string): Promise<void> {
+  const known: string[] = (await chrome.storage.session.get(TRANSCRIPTS_KEY))[TRANSCRIPTS_KEY] ?? [];
+  const recent = [taskId, ...known.filter(id => id !== taskId)];
+  const old = recent.slice(TRANSCRIPTS_KEPT);
+  if (old.length > 0) await chrome.storage.session.remove(old.flatMap(id => [id, `${id}:wm`]));
+  await chrome.storage.session.set({ [TRANSCRIPTS_KEY]: recent.slice(0, TRANSCRIPTS_KEPT) });
+}
+
+async function runSingleTask(mine: TaskSlot, message: { task: string; taskId: string; tabId: number; files?: unknown }): Promise<void> {
+  // A split run saved under this chat is over: this task takes its place.
+  await runStore.clear(message.taskId);
+  await keepTranscript(message.taskId).catch(error => logger.warning('Could not tidy old conversations:', error));
   browserContext.updateCurrentTabId(message.tabId);
+  // A follow-up's executor is new too; it reads the conversation from session storage.
   const executor = await setupExecutor(message.taskId, message.task, browserContext);
   attachFiles(executor, message.files);
-  currentExecutor = executor;
-  subscribeToExecutorEvents(executor);
+  applyNotes(mine, executor);
+  subscribeToExecutorEvents(mine, executor);
   // Begin task in orchestrator (creates tab group, registers tab)
   const taskSettings = await generalSettingsStore.getSettings();
   await tabOrchestrator.beginTask(message.taskId, message.task, taskSettings, message.tabId);
-  await runExecutor(executor, message.tabId, () => executor.execute());
-}
-
-/** Picks a checkpointed run back up: the plan, the blackboard and every finished part come back, the rest runs again. */
-async function resumeOrchestratedRun(runId: string, concurrency?: number): Promise<void> {
-  const { orchestrator } = await makeOrchestrator(concurrency);
-  await driveRun(orchestrator, () => orchestrator.resume(runId));
+  await runExecutor(mine, executor, () => executor.execute());
 }
 
 logger.info('background loaded');
@@ -640,7 +837,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
-  // "Forget site memory" in the options page: everything the agent remembers across tasks, from every global store.
+  // "Forget site memory" in the options page: every route and site playbook; personal memory has its own button.
   if (message?.type === 'forget_site_memory') {
     if (!sender.url?.startsWith(chrome.runtime.getURL(''))) return false;
     clearAllMemory()
@@ -762,8 +959,8 @@ ${rawElementsText}
 
   if (message.type === 'TEST_GET_SESSION_STATS') {
     try {
-      if (currentExecutor) {
-        const ctx = currentExecutor.getContext();
+      if (slot?.executor) {
+        const ctx = slot.executor.getContext();
         const stats = {
           taskId: ctx.taskId,
           nSteps: ctx.nSteps,
@@ -800,200 +997,195 @@ chrome.runtime.onConnect.addListener(port => {
       return;
     }
 
-    currentPort = port;
+    // A second window's panel must not take the events of the task the first one is showing: it left that panel frozen, and
+    // closing it paused the task.
+    if (!currentPort || !slot) currentPort = port;
+    let closed = false;
 
     port.onMessage.addListener(async message => {
       try {
+        claimPanel(port, message);
+        // A password written in the task is scrubbed from every record, the ones made before an agent exists included.
+        if (typeof message.task === 'string') for (const value of credentialsInTask(message.task)) registerSecret(value);
         switch (message.type) {
           case 'heartbeat':
             // Acknowledge heartbeat
             port.postMessage({ type: 'heartbeat_ack' });
             break;
 
-          case 'new_task': {
-            if (!message.task) return port.postMessage({ type: 'error', error: t('bg_cmd_newTask_noTask') });
-            if (!message.tabId) return port.postMessage({ type: 'error', error: t('bg_errors_noTabId') });
+          case 'new_task':
+          case 'follow_up_task':
+          case 'parallel_task': {
+            const followUp = message.type === 'follow_up_task';
+            const mode = message.type === 'parallel_task' ? 'swarm' : message.mode;
+            const { task, tabId } = message;
+            if (!task) return port.postMessage({ type: 'error', error: t(followUp ? 'bg_cmd_followUpTask_noTask' : 'bg_cmd_newTask_noTask') });
+            if (!tabId) return port.postMessage({ type: 'error', error: t('bg_errors_noTabId') });
 
-            if (!(await disclosureAccepted())) return port.postMessage({ type: 'error', error: t('bg_errors_disclosureRequired') });
-            logger.info('new_task', message.tabId, message.task, message.mode ?? 'normal');
-            await stopRunningTask();
-            if (message.mode === 'research') {
-              const depth = depthOf(message.depth);
-              const questions = await planResearch(message.task, message.taskId, depth);
-              // The panel shows the plan and starts it with research_start; a caller without a panel can start at once.
-              if (questions && message.autoStart) await runResearch(message.task, message.taskId, message.tabId, questions, depth);
-              break;
-            }
-            if (message.mode === 'swarm' || message.mode === 'auto') {
-              if (await runSplitTask(message.task, message.taskId, message.tabId, message.mode === 'swarm')) break;
-            }
-            await runSingleTask(message);
+            logger.info(message.type, tabId, task, mode ?? 'normal');
+            const taskId = message.taskId ?? `task_${Date.now()}`;
+            await takeSlot(taskId, tabId, async mine => {
+              if (!(await disclosureAccepted())) throw new Error(t('bg_errors_disclosureRequired'));
+              if (mode === 'research' || mode === 'swarm' || mode === 'auto') {
+                // Research, Auto and Parallel run on a request that stands alone: the conversation's earlier requests and
+                // this message, so "do it as research" researches the earlier subject. A live follow-up in Research mode
+                // went to the single agent, which rewrote its last answer as a "report" in one step with no sources.
+                const request = followUp ? await standaloneRequest(taskId, task) : task;
+                const hasFiles = Array.isArray(message.files) && message.files.length > 0;
+                const note = !hasFiles ? '' : mode === 'research' ? t('research_filesNotUsed') : mode === 'swarm' ? t('swarm_filesRunAsOne') : '';
+                if (note) currentPort?.postMessage({ type: 'swarm_note', runId: taskId, note });
+                if (mode === 'research') {
+                  const depth = depthOf(message.depth);
+                  const questions = await planResearch(mine, request, depth);
+                  // The panel shows the plan and starts it with research_start; a caller without a panel can start at once.
+                  if (questions && message.autoStart) await runResearch(mine, request, tabId, questions, depth);
+                  return;
+                }
+                // The parts never see an attached file, so a task that comes with one stays with the one agent that does.
+                if (!hasFiles && (await splitTask(mine, request, tabId, mode === 'swarm'))) return;
+              }
+              // An earlier split or research run, or a browser restart, leaves no transcript to follow up on: the earlier
+              // requests go with the new one.
+              const known = followUp ? (await chrome.storage.session.get(taskId))[taskId] : true;
+              await runSingleTask(mine, { task: known ? task : await standaloneRequest(taskId, task), taskId, tabId, files: message.files });
+            });
             break;
           }
 
-          case 'follow_up_task': {
-            if (!message.task) return port.postMessage({ type: 'error', error: t('bg_cmd_followUpTask_noTask') });
-            if (!message.tabId) return port.postMessage({ type: 'error', error: t('bg_errors_noTabId') });
-
-            if (!(await disclosureAccepted())) return port.postMessage({ type: 'error', error: t('bg_errors_disclosureRequired') });
-            logger.info('follow_up_task', message.tabId, message.task, message.mode ?? 'normal');
-            await stopRunningTask();
-            // Research, Auto and Parallel run on a request that stands alone: the conversation's earlier requests and
-            // this message, so "do it as research" researches the earlier subject. A live follow-up in Research mode
-            // went to the single agent, which rewrote its last answer as a "report" in one step with no sources.
-            if (message.mode === 'research' || message.mode === 'swarm' || message.mode === 'auto') {
-              const request = await standaloneRequest(message.taskId, message.task);
-              if (message.mode === 'research') {
-                const depth = depthOf(message.depth);
-                const questions = await planResearch(request, message.taskId, depth);
-                if (questions && message.autoStart) await runResearch(request, message.taskId, message.tabId, questions, depth);
-                break;
-              }
-              if (await runSplitTask(request, message.taskId, message.tabId, message.mode === 'swarm')) break;
-            }
-            browserContext.updateCurrentTabId(message.tabId);
-            // A finished task's executor is gone; the new one reads the conversation from session storage.
-            const executor = currentExecutor ?? (await setupExecutor(message.taskId, message.task, browserContext));
-            if (executor === currentExecutor) executor.addFollowUpTask(message.task);
-            attachFiles(executor, message.files);
-            currentExecutor = executor;
-            subscribeToExecutorEvents(executor);
-
-            const followUpSettings = await generalSettingsStore.getSettings();
-            await tabOrchestrator.beginTask(message.taskId ?? (await executor.getCurrentTaskId()), message.task, followUpSettings, message.tabId);
-
-            await runExecutor(executor, message.tabId, () => executor.execute());
+          case 'research_start': {
+            const { task, tabId, questions } = message;
+            if (!task || !tabId || !Array.isArray(questions)) return port.postMessage({ type: 'error', error: t('bg_cmd_newTask_noTask') });
+            await takeSlot(message.taskId ?? `run_${Date.now()}`, tabId, async mine => {
+              if (!(await disclosureAccepted())) throw new Error(t('bg_errors_disclosureRequired'));
+              await runResearch(mine, task, tabId, questions, depthOf(message.depth));
+            });
             break;
           }
 
           case 'steer_task': {
             if (!message.task) return port.postMessage({ type: 'error', error: t('bg_cmd_followUpTask_noTask') });
-            if (swarmWorkers.size > 0) {
-              for (const { executor } of swarmWorkers.values()) executor.steer(message.task);
+            const note: LateAnswer = { response: message.task, secrets: [], files: message.files };
+            if (slot && !isStopped(slot)) {
+              logger.info('steer_task', message.task);
+              // Kept for the parts still to start, and for the single agent a split run may end with.
+              if (!slot.executor) slot.notes.push(note);
+              for (const executor of slot.executor ? [slot.executor] : [...swarmWorkers.values()].map(worker => worker.executor)) {
+                attachFiles(executor, note.files);
+                executor.steer(message.task);
+              }
               break;
             }
-            // Only a task that is running can be steered; otherwise the panel treats the message as a follow-up.
-            if (!currentExecutor || !runningTask) return port.postMessage({ type: 'error', error: 'No task is running to steer.' });
-            logger.info('steer_task', message.task);
-            currentExecutor.steer(message.task);
-            break;
-          }
-
-          case 'parallel_task': {
-            if (!message.task) return port.postMessage({ type: 'error', error: t('bg_cmd_newTask_noTask') });
-            if (!message.tabId) return port.postMessage({ type: 'error', error: t('bg_errors_noTabId') });
-
-            if (!(await disclosureAccepted())) return port.postMessage({ type: 'error', error: t('bg_errors_disclosureRequired') });
-            logger.info('parallel_task', message.tabId, message.task);
-            await stopRunningTask();
-            const runId = message.taskId ?? `run_${Date.now()}`;
-            if (!(await runSplitTask(message.task, runId, message.tabId, true))) await runSingleTask({ ...message, taskId: runId });
-            break;
-          }
-
-          case 'research_start': {
-            if (!message.task || !message.tabId || !Array.isArray(message.questions)) return port.postMessage({ type: 'error', error: t('bg_cmd_newTask_noTask') });
-            if (!(await disclosureAccepted())) return port.postMessage({ type: 'error', error: t('bg_errors_disclosureRequired') });
-            await stopRunningTask();
-            await runResearch(message.task, message.taskId ?? `run_${Date.now()}`, message.tabId, message.questions, depthOf(message.depth));
-            break;
-          }
-
-          case 'resume_parallel_task': {
-            if (!(await disclosureAccepted())) return port.postMessage({ type: 'error', error: t('bg_errors_disclosureRequired') });
-            if (!message.runId || currentOrchestrator) {
+            // The panel still shows a task that an interruption saved: the message continues it. Without one the panel
+            // treats the message as a follow-up.
+            if (!(await continueSavedTask(undefined, message.tabId, note))) {
               return port.postMessage({ type: 'error', error: t('bg_errors_noRunningTask') });
             }
-            await stopRunningTask();
-            await resumeOrchestratedRun(message.runId, message.concurrency);
             break;
           }
 
           case 'cancel_task': {
-            if (splitRun) {
-              splitRun.controller.abort();
-              currentOrchestrator?.stop();
+            if (slot) {
+              stopTask(slot);
               return port.postMessage({ type: 'success' });
             }
-            if (!currentExecutor) return port.postMessage({ type: 'error', error: t('bg_errors_noRunningTask') });
-            await currentExecutor.cancel();
-            break;
-          }
-
-          case 'resume_task': {
-            if (swarmWorkers.size > 0) {
-              for (const { executor } of swarmWorkers.values()) await executor.resume();
-              if (askingPart) swarmWorkers.get(askingPart)?.executor.reemitQuestion();
-              return port.postMessage({ type: 'success' });
-            }
-            if (!currentExecutor) return port.postMessage({ type: 'error', error: t('bg_cmd_resumeTask_noTask') });
-            await currentExecutor.resume();
+            // Stop on a task an interruption saved: nothing runs, and it can still be resumed from its chat.
+            const active = (await chrome.storage.session.get(ACTIVE_TASK_KEY))[ACTIVE_TASK_KEY];
+            if (!active) return port.postMessage({ type: 'error', error: t('bg_errors_noRunningTask') });
+            await chrome.storage.session.remove(ACTIVE_TASK_KEY);
             return port.postMessage({ type: 'success' });
           }
 
-          case 'pause_task': {
-            if (swarmWorkers.size > 0) {
-              for (const { executor } of swarmWorkers.values()) await executor.pause();
+          case 'resume_task': {
+            if (slot && !isStopped(slot)) {
+              slot.paused = false;
+              for (const { executor } of swarmWorkers.values()) await executor.resume();
+              if (askingPart) swarmWorkers.get(askingPart)?.executor.reemitQuestion();
+              await slot?.executor?.resume();
               return port.postMessage({ type: 'success' });
             }
-            if (!currentExecutor) return port.postMessage({ type: 'error', error: t('bg_errors_noRunningTask') });
-            await currentExecutor.pause();
+            // Paused by an interruption (its tab closed, the provider's rate limit): the task has ended and is saved.
+            if (!(await continueSavedTask(undefined, message.tabId))) return port.postMessage({ type: 'error', error: t('bg_cmd_resumeTask_noTask') });
+            break;
+          }
+
+          case 'pause_task': {
+            if (!slot || isStopped(slot)) return port.postMessage({ type: 'error', error: t('bg_errors_noRunningTask') });
+            slot.paused = true;
+            for (const { executor } of swarmWorkers.values()) await executor.pause();
+            await slot?.executor?.pause();
             return port.postMessage({ type: 'success' });
           }
 
           case 'human_response': {
             const secrets = Array.isArray(message.secrets) ? message.secrets : [];
             // A split task's question goes back to the part that asked it; the next part's question is shown after.
-            if (askingPart && swarmWorkers.has(askingPart)) {
-              const worker = swarmWorkers.get(askingPart)!;
-              askingPart = null;
-              attachFiles(worker.executor, message.files);
-              await worker.executor.submitHumanResponse(message.response, secrets);
-              showNextQuestion();
+            const worker = askingPart ? swarmWorkers.get(askingPart)?.executor : undefined;
+            const executor = worker ?? slot?.executor;
+            if (executor && !executor.getContext().stopped) {
+              if (worker) askingPart = null;
+              attachFiles(executor, message.files);
+              await executor.submitHumanResponse(message.response, secrets);
+              if (worker) showNextQuestion();
               return port.postMessage({ type: 'success' });
             }
-            if (currentExecutor && runningTask && !currentExecutor.getContext().stopped) {
-              attachFiles(currentExecutor, message.files);
-              await currentExecutor.submitHumanResponse(message.response, secrets);
-              return port.postMessage({ type: 'success' });
+            // The part that asked has ended, and the run goes on without the answer.
+            if (slot?.orchestrator && !isStopped(slot)) return port.postMessage({ type: 'success' });
+            // The task stopped waiting (the deadline passed, it was interrupted, the worker restarted): resume it.
+            if (!(await continueSavedTask(message.taskId, message.tabId, { response: message.response, secrets, files: message.files }))) {
+              return port.postMessage({ type: 'error', error: t('bg_errors_noRunningTask') });
             }
-            // The task stopped waiting (the deadline passed, it was interrupted, the worker restarted). A run that is
-            // still ending would swallow the answer: let it end, then resume the saved task with it.
-            await runningTask?.catch(() => {});
-            const saved = await loadSavedTask(message.taskId);
-            if (!saved) return port.postMessage({ type: 'error', error: t('bg_errors_noRunningTask') });
-            await resumeSavedTask(saved, message.tabId, { response: message.response, secrets, files: message.files });
             break;
           }
 
           case 'reattach': {
-            if (currentExecutor && runningTask && (await currentExecutor.getCurrentTaskId()) === message.taskId) {
-              currentExecutor.reemitQuestion();
+            const { taskId } = message;
+            if (slot && isStopped(slot)) await slot.done;
+            const saved = await loadSavedTask(taskId);
+            // Read after the wait: a second reattach must find the task the first one is resuming.
+            const owner = slot;
+            if (owner && owner.taskId === taskId) {
+              if (currentPort === port) showRun(port, owner);
+              else port.postMessage({ type: 'task_elsewhere', taskId });
+            } else if (saved?.workerDied && !owner) {
+              // Nothing stopped it but the end of the service worker: carry on from the checkpoint. One left running by
+              // an earlier browser session is offered instead; opening an old chat must not start an agent.
+              await takeSlot(saved.taskId, message.tabId, mine => saved.resume(mine, message.tabId));
+            } else if (saved) {
+              port.postMessage({ type: 'task_resumable', taskId: saved.taskId, task: saved.task, status: saved.status, question: saved.question });
+            } else {
+              port.postMessage({ type: 'reattach_none', taskId });
+            }
+            // Its own task goes on in another chat: said now, not at that task's next step.
+            if (owner && owner.taskId !== taskId && currentPort === port) showRun(port, owner);
+            break;
+          }
+
+          case 'resume_parallel_task':
+          case 'resume_saved_task': {
+            if (!(await disclosureAccepted())) return port.postMessage({ type: 'error', error: t('bg_errors_disclosureRequired') });
+            const taskId = message.taskId ?? message.runId;
+            const saved = await loadSavedTask(taskId);
+            if (!saved) return port.postMessage({ type: 'reattach_none', taskId });
+            // Already being resumed (a second click): stopping it to start it again would lose the checkpoint.
+            if (slot && slot.taskId === saved.taskId && !isStopped(slot)) {
+              showRun(port, slot);
               break;
             }
-            const saved = await loadSavedTask(message.taskId);
-            if (saved?.status === 'running') {
-              // Still marked running: the worker stopped mid-task. Carry on from the checkpoint.
-              await resumeSavedTask(saved, message.tabId);
-            } else if (saved) {
-              port.postMessage({ type: 'task_resumable', taskId: saved.taskId, task: saved.task, status: saved.status, question: saved.pendingQuestion?.question });
-            } else {
-              port.postMessage({ type: 'reattach_none', taskId: message.taskId });
-            }
+            await takeSlot(saved.taskId, message.tabId, mine => saved.resume(mine, message.tabId));
             break;
           }
 
-          case 'resume_saved_task': {
-            const saved = await loadSavedTask(message.taskId);
-            if (!saved) return port.postMessage({ type: 'reattach_none', taskId: message.taskId });
-            await stopRunningTask();
-            await resumeSavedTask(saved, message.tabId);
+          case 'leave_chat':
+            // New chat was pressed: nothing that happens in the old one is this panel's any more.
+            panelChats.delete(port);
             break;
-          }
 
           case 'discard_saved_task': {
-            if (message.taskId) await checkpointStore.clear(message.taskId);
-            await chrome.storage.session.remove(ACTIVE_TASK_KEY);
+            if (message.taskId) {
+              await checkpointStore.clear(message.taskId);
+              await runStore.clear(message.taskId);
+            }
+            if (!slot) await chrome.storage.session.remove(ACTIVE_TASK_KEY);
             return port.postMessage({ type: 'success' });
           }
 
@@ -1001,7 +1193,7 @@ chrome.runtime.onConnect.addListener(port => {
             if (!message.tabId) return port.postMessage({ type: 'error', error: t('bg_errors_noTabId') });
             const page = await browserContext.switchTab(message.tabId);
             const screenshot = await page.takeScreenshot();
-            logger.info('screenshot', message.tabId, screenshot);
+            await detachWhenIdle();
             return port.postMessage({ type: 'success', screenshot });
           }
 
@@ -1018,12 +1210,15 @@ chrome.runtime.onConnect.addListener(port => {
             } catch (error) {
               logger.error('Failed to get state:', error);
               return port.postMessage({ type: 'error', error: t('bg_cmd_state_failed') });
+            } finally {
+              await detachWhenIdle();
             }
           }
 
           case 'nohighlight': {
             const page = await browserContext.getCurrentPage();
             await page.removeHighlight();
+            await detachWhenIdle();
             return port.postMessage({ type: 'success', msg: t('bg_cmd_nohighlight_ok') });
           }
 
@@ -1069,13 +1264,11 @@ chrome.runtime.onConnect.addListener(port => {
             logger.info('replay', message.tabId, message.taskId, message.historySessionId);
 
             try {
-              await stopRunningTask();
-              await browserContext.switchTab(message.tabId);
-              const executor = await setupExecutor(message.taskId, message.task, browserContext);
-              currentExecutor = executor;
-              subscribeToExecutorEvents(executor);
-              await runExecutor(executor, message.tabId, async () => {
-                await executor.replayHistory(message.historySessionId);
+              await takeSlot(message.taskId, message.tabId, async mine => {
+                await browserContext.switchTab(message.tabId);
+                const executor = await setupExecutor(message.taskId, message.task, browserContext);
+                subscribeToExecutorEvents(mine, executor);
+                await runExecutor(mine, executor, () => executor.replayHistory(message.historySessionId));
               });
             } catch (error) {
               logger.error('Replay failed:', error);
@@ -1092,28 +1285,37 @@ chrome.runtime.onConnect.addListener(port => {
         }
       } catch (error) {
         console.error('Error handling port message:', error);
-        port.postMessage({
-          type: 'error',
-          error: error instanceof Error ? scrubForDisplay(error.message) : t('errors_unknown'),
-        });
+        // The panel may have reconnected since it sent the command, or be gone: a closed port throws.
+        try {
+          (closed ? (currentPort ?? port) : port).postMessage({
+            type: 'error',
+            error: error instanceof Error ? scrubForDisplay(error.message) : t('errors_unknown'),
+          });
+        } catch {
+          // Nobody is listening.
+        }
       }
     });
 
     port.onDisconnect.addListener(() => {
-      console.log('Side panel disconnected');
-      // Only the latest connection is the panel's; an older one closing says nothing about the panel.
+      closed = true;
+      panelChats.delete(port);
+      // Only the panel that shows the task decides about it.
       if (currentPort !== port) return;
       currentPort = null;
-      // A split or research run has no panel to report to or ask through: it stops (its finished parts are checkpointed).
-      if (splitRun) void stopSplitRun();
-      // Closing the side panel stops the task, but saved: reopening the panel offers to resume it.
-      if (currentExecutor) {
-        const tabId = currentExecutor.getCurrentTabId();
-        if (tabId) {
-          clearHighlightOverlays(tabId, browserAdapter).catch(err => logger.error('Failed to clear overlays on disconnect', err));
-        }
-        void currentExecutor.interrupt(t('bg_interrupt_panelClosed'));
+      if (!slot) return;
+      const heir = [...panelChats].find(([, chat]) => chat === slot?.taskId)?.[0];
+      if (heir) {
+        currentPort = heir;
+        showRun(heir, slot);
+        return;
       }
+      const tabId = slot.executor?.getCurrentTabId();
+      if (tabId) {
+        clearHighlightOverlays(tabId, browserAdapter).catch(err => logger.error('Failed to clear overlays on disconnect', err));
+      }
+      // Closing the side panel stops the task, a split run included, but saved: reopening the panel offers to resume it.
+      stopTask(slot, t('bg_interrupt_panelClosed'));
     });
   } else if (port.name === 'enterprise-keep-alive') {
     logger.info('Enterprise Keep-Alive Port connected.');
@@ -1128,20 +1330,21 @@ chrome.runtime.onConnect.addListener(port => {
   }
 });
 
-// Context Menu integration
-// A worker that died with a task running leaves the keep-alive document open, and it has no lifetime of its own.
-// Startup is the one moment we know no task of ours is in flight.
+// A worker that died with a task running leaves the keep-alive document open, with no lifetime of its own. No task of
+// this worker is in flight while it loads.
+void keepAliveManager.sweepOrphan();
+
 chrome.runtime.onStartup.addListener(() => {
-  void keepAliveManager.sweepOrphan();
+  void storageProvider.prune();
 });
 
+// Context Menu integration
 chrome.runtime.onInstalled.addListener(() => {
-  void keepAliveManager.sweepOrphan();
   logger.info('onInstalled fired, creating context menus...');
   chrome.contextMenus.removeAll(() => {
     chrome.contextMenus.create({
       id: 'webgenie-summarize',
-      title: 'Ask WebGenie to summarize this page',
+      title: t('menu_summarize'),
       contexts: ['page', 'all']
     }, () => {
       if (chrome.runtime.lastError) logger.error('ContextMenu summarize error:', chrome.runtime.lastError);
@@ -1150,7 +1353,7 @@ chrome.runtime.onInstalled.addListener(() => {
     
     chrome.contextMenus.create({
       id: 'webgenie-explain',
-      title: 'Ask WebGenie to explain "%s"',
+      title: t('menu_explain'),
       contexts: ['selection']
     }, () => {
       if (chrome.runtime.lastError) logger.error('ContextMenu explain error:', chrome.runtime.lastError);
@@ -1176,10 +1379,11 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
     logger.error('ContextMenus: failed to open side panel:', err);
   });
 
+  // A selection is the page's words, not the user's: it is put in the box for them to read and send, never sent for them.
   chrome.storage.session
-    .set({ [PENDING_OMNIBOX_KEY]: prompt })
+    .set({ [PENDING_OMNIBOX_KEY]: { [info.menuItemId === 'webgenie-explain' ? 'draft' : 'prompt']: prompt, windowId: tab.windowId } })
     .then(() => {
-      logger.info('ContextMenus: saved pending prompt to session storage:', prompt);
+      logger.info('ContextMenus: saved pending prompt to session storage');
     })
     .catch(err => {
       logger.error('ContextMenus: failed to save prompt:', err);
@@ -1188,7 +1392,7 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
 
 // Omnibox integration: typing `genie` + space sends prompt to side panel.
 chrome.omnibox.setDefaultSuggestion({
-  description: 'WebGenie — run: %s',
+  description: t('omnibox_run'),
 });
 
 chrome.omnibox.onInputChanged.addListener((text, suggest) => {
@@ -1196,7 +1400,8 @@ chrome.omnibox.onInputChanged.addListener((text, suggest) => {
   suggest([
     {
       content: text,
-      description: `Ask WebGenie to: ${text.trim()}`,
+      // The description is markup: an ampersand or a bracket in the request made Chrome drop the suggestion.
+      description: t('omnibox_ask', [text.trim().replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`)]),
     },
   ]);
 });
@@ -1223,7 +1428,7 @@ chrome.omnibox.onInputEntered.addListener(text => {
   }
 
   chrome.storage.session
-    .set({ [PENDING_OMNIBOX_KEY]: prompt })
+    .set({ [PENDING_OMNIBOX_KEY]: { prompt, windowId: lastFocusedWindowId } })
     .then(() => {
       logger.info('Omnibox: saved pending prompt to session storage:', prompt);
     })
@@ -1245,6 +1450,21 @@ interface ExecutorTuning {
   research?: boolean;
   /** How many independent sites its findings must come from. */
   researchSources?: number;
+}
+
+/** The model that takes over from `main` when it is down: the user's backup, or else the next one at the same service. */
+function backupFor(
+  main: ModelConfig,
+  agentModels: Partial<Record<AgentNameEnum, ModelConfig>>,
+  providers: Record<string, ProviderConfig>,
+  generalSettings: GeneralSettingsConfig,
+): BackupModel | undefined {
+  const chosen = agentModels[AgentNameEnum.Fallback];
+  const usable = chosen && providers[chosen.provider] && !(chosen.provider === main.provider && chosen.modelName === main.modelName) ? chosen : null;
+  const backup = usable ?? standInModel(main, providers[main.provider]);
+  if (!backup) return undefined;
+  const provider = providers[backup.provider];
+  return { chatLLM: createChatModel(provider, backup, generalSettings), toolMode: getLlmCapabilities(provider.type ?? backup.provider, backup.modelName), sameService: !usable };
 }
 
 async function setupExecutor(taskId: string, task: string, browserContext: BrowserContext, tune?: ExecutorTuning) {
@@ -1279,15 +1499,17 @@ async function setupExecutor(taskId: string, task: string, browserContext: Brows
   const navigatorLLM = createChatModel(navigatorProviderConfig, navigatorModel, generalSettings);
 
   let plannerLLM: BaseChatModel | null = null;
+  let plannerDeepLLM: BaseChatModel | undefined;
   const plannerModel = agentModels[AgentNameEnum.Planner];
   if (plannerModel) {
     // Log the provider config being used for the planner
     const plannerProviderConfig = providers[plannerModel.provider];
-    plannerLLM = createChatModel(plannerProviderConfig, plannerModel, generalSettings);
+    // Planning decides what the task needs and when it is done, so it thinks more than the clicking does unless told otherwise.
+    plannerLLM = createChatModel(plannerProviderConfig, { ...plannerModel, reasoningEffort: plannerModel.reasoningEffort ?? 'medium' }, generalSettings);
+    if (plannerModel.reasoningEffort !== 'high' && getLlmCapabilities(plannerProviderConfig.type ?? plannerModel.provider, plannerModel.modelName).reasoning !== 'none') {
+      plannerDeepLLM = createChatModel(plannerProviderConfig, { ...plannerModel, reasoningEffort: 'high' }, generalSettings);
+    }
   }
-
-  const fallbackModel = agentModels[AgentNameEnum.Fallback];
-  const fallbackLLM = fallbackModel && providers[fallbackModel.provider] ? createChatModel(providers[fallbackModel.provider], fallbackModel, generalSettings) : undefined;
 
 
   // Apply firewall settings to browser context
@@ -1320,10 +1542,11 @@ async function setupExecutor(taskId: string, task: string, browserContext: Brows
   const roleLLM = !roleModel ? null : roleModel === navigatorModel ? navigatorLLM : (plannerLLM ?? navigatorLLM);
   const executor = new Executor(task, taskId, browserContext, roleLLM ?? navigatorLLM, {
     plannerLLM: roleLLM ?? plannerLLM ?? navigatorLLM,
+    plannerDeepLLM: !roleLLM || roleLLM === plannerLLM ? plannerDeepLLM : undefined,
     navigatorToolMode: toolModeOf(roleModel ?? navigatorModel),
     plannerToolMode: toolModeOf(roleModel ?? plannerModel ?? navigatorModel),
-    fallbackLLM,
-    fallbackToolMode: fallbackLLM ? toolModeOf(fallbackModel) : undefined,
+    navigatorBackup: backupFor(roleModel ?? navigatorModel, agentModels, providers, generalSettings),
+    plannerBackup: backupFor(roleModel ?? plannerModel ?? navigatorModel, agentModels, providers, generalSettings),
     agentOptions: {
       // Exhaustive gets the Long allowance unless the user set a longer one.
       maxSteps: tune?.maxSteps ?? (generalSettings.thoroughness === 'exhaustive' ? Math.max(100, generalSettings.maxSteps) : generalSettings.maxSteps),
@@ -1354,26 +1577,15 @@ async function setupExecutor(taskId: string, task: string, browserContext: Brows
   return executor;
 }
 
-// Update subscribeToExecutorEvents to use port
-async function subscribeToExecutorEvents(executor: Executor) {
-  // Clear previous event listeners to prevent multiple subscriptions
-  executor.clearExecutionEvents();
-
-  // Subscribe to new events
+/** Sends an executor's events to the panel and the tab orchestrator. */
+function subscribeToExecutorEvents(mine: TaskSlot, executor: Executor): void {
   executor.subscribeExecutionEvents(async event => {
+    // The start of a run clears an earlier stop, so one that landed just before it is repeated at its first event.
+    if (isStopped(mine) && !executor.getContext().stopped) {
+      void (mine.interruption ? executor.interrupt(mine.interruption) : executor.cancel());
+    }
     try {
-      if (currentPort) {
-        // Map the AgentEvent instance to a plain object to ensure safe serialization over Chrome Port in Manifest V3
-        const plainEvent = {
-          actor: event.actor,
-          state: event.state,
-          data: event.data,
-          timestamp: event.timestamp,
-          type: event.type,
-          screenshot: event.screenshot,
-        };
-        currentPort.postMessage(plainEvent);
-      }
+      currentPort?.postMessage(plainEvent(event));
 
       // Sync the current active tab with the orchestrator
       const agentTabId = executor.getCurrentTabId();
@@ -1383,7 +1595,7 @@ async function subscribeToExecutorEvents(executor: Executor) {
 
       // Delegate all AGENT_STATUS broadcasting to the ActivityEngine
       // (replaces the old direct chrome.tabs.query + sendMessage loop)
-      await tabOrchestrator.onAgentEvent(event);
+      await tabOrchestrator.onAgentEvent(event, executor.getContext().stopped);
     } catch (error) {
       logger.error('Failed to send message to side panel:', error);
     }

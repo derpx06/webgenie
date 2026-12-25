@@ -3,7 +3,9 @@
   "compilerOptions": {
     "baseUrl": ".",
     "paths": {
-      "@src/*": ["src/*"]
+      "@src/*": ["src/*"],
+      "unpdf": ["./node_modules/unpdf/dist/index.d.mts"],
+      "unpdf/pdfjs": ["./node_modules/unpdf/dist/pdfjs.d.mts"]
     }
   },
   "include": ["src", "utils", "vite.config.mts", "../node_modules/@types"]

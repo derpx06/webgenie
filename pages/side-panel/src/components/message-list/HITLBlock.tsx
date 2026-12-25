@@ -17,50 +17,64 @@ interface HITLBlockProps {
   onOptionSelect?: (text: string, displayText?: string, secrets?: string[]) => void;
   /** The user has already replied (or a newer question replaced this one): shown read-only. */
   answered?: boolean;
+  /** What the user replied, when known: marks the option they picked. */
+  answer?: string;
+  /** The agent is waiting for this answer now. Otherwise the controls are off: a click would start a task called "Yes". */
+  open?: boolean;
 }
+
+interface Question {
+  question: string;
+  options?: string[];
+  fields?: FormField[];
+  type?: string;
+  /** Set by the background only for low-risk confirmations, per site: never for orders, payments or accounts. */
+  rememberKey?: string;
+  /** A tool needs an optional Chrome permission: the first option requests it from this click. */
+  permissions?: string[];
+}
+
+/** A question is JSON; one from a part of a split task comes as "<part>: {json}". Anything else is the question itself. */
+const parseQuestion = (content: string): Question => {
+  const [, part = '', json = content] = content.match(/^([^{]*?): (\{[\s\S]*\})$/) ?? [];
+  try {
+    const data = JSON.parse(json) as Question;
+    if (data?.question) return { ...data, question: part ? `${part}: ${data.question}` : data.question };
+  } catch {
+    // Not JSON.
+  }
+  return { question: content };
+};
 
 /**
  * A question or a confirmation the agent cannot answer for itself. It is drawn in the
  * "waiting" tone — the only place in the panel that colour appears — so it cannot be
  * read as ordinary progress, and the controls that answer it are the first thing in it.
  */
-export const HITLBlock: React.FC<HITLBlockProps> = ({ messages, onOptionSelect, answered = false }) => {
+export const HITLBlock: React.FC<HITLBlockProps> = ({ messages, onOptionSelect, answered = false, answer, open = false }) => {
   const lastMsg = messages[messages.length - 1];
-  let question = lastMsg.content;
-  let options: string[] = [];
-  let fields: FormField[] = [];
-  let type = 'question';
-  // Set by the background only for low-risk confirmations, per site: never for orders, payments or accounts.
-  let rememberKey = '';
-  // A tool needs an optional Chrome permission: the first option requests it from this click.
-  let permissions: string[] = [];
-
-  try {
-    const data = JSON.parse(lastMsg.content);
-    if (data.question) {
-      question = data.question;
-      options = data.options || [];
-      fields = data.fields || [];
-      type = data.type || 'question';
-      rememberKey = data.rememberKey || '';
-      permissions = Array.isArray(data.permissions) ? data.permissions : [];
-    }
-  } catch {
-    // Not valid JSON: the whole content is the question.
-  }
+  const asked = parseQuestion(lastMsg.content);
+  const { question } = asked;
+  // A model may write null for what it leaves out.
+  const options = asked.options ?? [];
+  const fields = asked.fields ?? [];
+  const type = asked.type ?? 'question';
+  const rememberKey = asked.rememberKey ?? '';
+  const permissions = asked.permissions ?? [];
 
   const [dontAskAgain, setDontAskAgain] = useState(false);
   const [formData, setFormData] = useState<Record<string, string>>({});
   const containerRef = useRef<HTMLDivElement>(null);
   const isConfirmation = type === 'confirmation';
 
-  // A newly active question takes focus (first field, else first option) so it can be answered from the keyboard.
+  // A newly active question takes focus so it can be answered from the keyboard, unless something is being typed. A
+  // confirmation or a permission focuses its card, one Tab before "Yes": an Enter meant for something else must not agree to it.
   useEffect(() => {
-    if (answered) return;
-    containerRef.current
-      ?.querySelector<HTMLElement>('input:not([type="checkbox"]), select, button')
-      ?.focus({ preventScroll: true });
-  }, [answered, lastMsg.timestamp]);
+    const active = document.activeElement;
+    if (!open || ((active instanceof HTMLTextAreaElement || active instanceof HTMLInputElement) && active.value.trim())) return;
+    const card = containerRef.current;
+    (type !== 'question' ? card : card?.querySelector<HTMLElement>('input:not([type="checkbox"]), select, button'))?.focus({ preventScroll: true });
+  }, [open, type, lastMsg.timestamp]);
 
   const handleSelect = async (opt: string) => {
     // Allow: Chrome's own prompt confirms; the agent is told whether access was granted, and retries the tool if so.
@@ -79,20 +93,22 @@ export const HITLBlock: React.FC<HITLBlockProps> = ({ messages, onOptionSelect, 
 
   const handleFormSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const entries = Object.entries(formData).map(([id, val]) => ({ field: fields.find(f => f.id === id), id, val }));
-    const line = (label: string, value: string) => `${label}: ${value}`;
-    const response = entries.map(({ field, id, val }) => line(field?.label || id, val)).join('\n');
+    // Every field, the ones left empty included: an answer that skips an optional one says so, and is still an answer.
+    const entries = fields.map(field => ({ field, id: field.id, val: formData[field.id] ?? '' }));
+    const line = (label: string, value: string) => `${label}: ${value.trim() ? value : t('chat_hitl_leftBlank')}`;
+    const response = entries.map(({ field, id, val }) => line(field.label || id, val)).join('\n');
     // Password answers go to the agent but are shown as dots and kept out of traces.
     const shown = entries
-      .map(({ field, id, val }) => line(field?.label || id, field?.type === 'password' ? '•'.repeat(val.length) : val))
+      .map(({ field, id, val }) => line(field.label || id, field.type === 'password' ? '•'.repeat(val.length) : val))
       .join('\n');
-    const secrets = entries.filter(({ field, val }) => field?.type === 'password' && val).map(({ val }) => val);
+    const secrets = entries.filter(({ field, val }) => field.type === 'password' && val).map(({ val }) => val);
     onOptionSelect?.(response, shown, secrets);
   };
 
   return (
     <div
       ref={containerRef}
+      tabIndex={-1}
       className={`wg-callout wg-tone-wait ${answered ? 'wg-answered' : ''}`}
       role={answered ? undefined : 'group'}
       aria-label={isConfirmation ? t('chat_hitl_confirmation_title') : t('chat_hitl_question_title')}>
@@ -112,7 +128,7 @@ export const HITLBlock: React.FC<HITLBlockProps> = ({ messages, onOptionSelect, 
       </p>
 
       {/* A disabled fieldset turns every field, option and checkbox inside it read-only. */}
-      <fieldset disabled={answered} className="min-w-0 border-0 p-0">
+      <fieldset disabled={!open} className="min-w-0 border-0 p-0">
         {fields.length > 0 && (
           <form onSubmit={handleFormSubmit} className="flex flex-col gap-3">
             {fields.map(field => (
@@ -156,20 +172,24 @@ export const HITLBlock: React.FC<HITLBlockProps> = ({ messages, onOptionSelect, 
 
         {options.length > 0 && (
           <div className="flex flex-col gap-2">
-            {options.map((opt, i) => (
+            {options.map((opt, i) => {
+              // Open, the first option is the agent's suggested answer and carries the primary weight; answered, the one picked.
+              const marked = answered ? opt === answer : i === 0;
+              return (
               <button
                 key={i}
                 type="button"
-                // The first option is the agent's suggested answer, so it carries the primary weight.
-                className={`wg-opt ${i === 0 ? 'wg-opt-suggested' : ''}`}
+                aria-pressed={answered ? marked : undefined}
+                className={`wg-opt ${marked ? 'wg-opt-suggested' : ''}`}
                 onClick={() => void handleSelect(opt)}>
                 <span className="min-w-0 flex-1">{opt}</span>
               </button>
-            ))}
+              );
+            })}
           </div>
         )}
 
-        {isConfirmation && !answered && <p className="wg-callout-note mt-3">{t('chat_hitl_confirmation_subtitle')}</p>}
+        {isConfirmation && open && <p className="wg-callout-note mt-3">{t('chat_hitl_confirmation_subtitle')}</p>}
 
         {isConfirmation && rememberKey && (
           <label className="mt-3 flex cursor-pointer items-center gap-2" style={{ fontSize: 'var(--wg-fs-base)', color: 'var(--wg-text-2)', accentColor: 'var(--wg-primary)' }}>

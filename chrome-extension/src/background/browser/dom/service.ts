@@ -157,28 +157,50 @@ export async function clearHighlightOverlays(
   }
 }
 
+/**
+ * Moves the page, when `move` says so, and answers [scroll position, visible height, whole height]. Many app-like sites hold
+ * the window still and scroll one large panel instead: there "scroll down" did nothing, and the page read as fully shown
+ * with thousands of lines below. That panel is the page then. Runs in the page and must stay self-contained.
+ */
+export function scrollPage(move?: { pages?: number; percent?: number }): [number, number, number] {
+  const root = document.documentElement;
+  const height = window.visualViewport?.height || window.innerHeight;
+  let panel: HTMLElement | null = null;
+  if (root.scrollHeight <= height + 40) {
+    const size = (el: HTMLElement | null) => (el ? el.clientWidth * el.clientHeight : 0);
+    for (const x of [0.5, 0.25, 0.75]) {
+      const at: [number, number] = [window.innerWidth * x, window.innerHeight / 2];
+      let el = document.elementFromPoint(...at);
+      for (let inner = el?.shadowRoot?.elementFromPoint(...at); inner && inner !== el; inner = inner.shadowRoot?.elementFromPoint(...at)) el = inner;
+      for (; el; el = el.assignedSlot ?? el.parentElement ?? ((el.getRootNode() as ShadowRoot).host as Element | undefined) ?? null) {
+        if (!(el instanceof HTMLElement) || el === root || size(el) <= size(panel)) continue;
+        // A menu beside the content is not the page.
+        if (el.clientHeight < height / 2 || el.clientWidth < window.innerWidth / 3 || el.scrollHeight <= el.clientHeight + 40) continue;
+        if (/auto|scroll/.test(getComputedStyle(el).overflowY)) panel = el;
+      }
+    }
+  }
+  const target = panel ?? window;
+  const visible = panel ? panel.clientHeight : height;
+  // documentElement, not body: body can be shorter than the page (positioned or floated content).
+  const whole = () => (panel ?? root).scrollHeight;
+  if (move?.pages) target.scrollBy({ top: move.pages * visible, behavior: 'instant' });
+  if (move?.percent !== undefined) target.scrollTo({ top: (whole() - visible) * (move.percent / 100), behavior: 'instant' });
+  return [panel ? panel.scrollTop : window.scrollY, visible, whole()];
+}
+
 export async function getScrollInfo(
   tabId: number,
   browserAdapter: IBrowserAdapter = defaultAdapter
 ): Promise<[number, number, number]> {
   const results = await browserAdapter.executeScript({
     target: { tabId: tabId },
-    func: () => {
-      const scrollY = window.scrollY;
-      const visualViewportHeight = window.visualViewport?.height || window.innerHeight;
-      // documentElement, not body: body can be shorter than the page (positioned or floated content).
-      const scrollHeight = document.documentElement.scrollHeight;
-      return {
-        scrollY: scrollY,
-        visualViewportHeight: visualViewportHeight,
-        scrollHeight: scrollHeight,
-      };
-    },
+    func: scrollPage,
   });
 
   const result = results[0]?.result;
   if (!result) {
     throw new Error('Failed to get scroll information');
   }
-  return [result.scrollY, result.visualViewportHeight, result.scrollHeight];
+  return result;
 }

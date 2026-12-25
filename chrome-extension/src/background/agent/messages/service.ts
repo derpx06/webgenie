@@ -10,6 +10,8 @@ import {
   wrapAttachments,
   UNTRUSTED_CONTENT_TAG_END,
   UNTRUSTED_CONTENT_TAG_START,
+  USER_REQUEST_TAG_END,
+  USER_REQUEST_TAG_START,
 } from '@src/background/agent/messages/utils';
 import { analyticsSettingsStore, chatHistoryStore } from '@extension/storage';
 import type { ActionResult } from '../types';
@@ -154,6 +156,17 @@ export default class MessageManager {
   /** The user's latest task, as given. */
   public latestTask(): string {
     return this.history.messages.filter(m => m.metadata.message_type === 'task').at(-1)?.metadata.task ?? '';
+  }
+
+  /** What the user said after the current task: corrections sent while it ran and answers to its questions, oldest first. */
+  public saidSinceTask(): string[] {
+    const messages = this.history.messages;
+    const latest = messages.map(m => m.metadata.message_type).lastIndexOf('task');
+    return messages
+      .slice(latest + 1)
+      .filter(m => m.metadata.message_type === 'human_answer')
+      .map(m => String(m.message?.content ?? '').split(USER_REQUEST_TAG_END)[0].replace(USER_REQUEST_TAG_START, '').trim())
+      .filter(Boolean);
   }
 
   /** Adds a user task, unless it is already the latest task (e.g. the executor resumed after a restart). */

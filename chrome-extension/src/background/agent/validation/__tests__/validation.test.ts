@@ -11,6 +11,9 @@ import {
   questionApprovesCommit,
   targetMismatch,
   challengeOnPage,
+  blockedPage,
+  isHandoffQuestion,
+  samePaddedNumber,
   changesUserValue,
   isChallengeElement,
   isChallengeQuestion,
@@ -562,7 +565,7 @@ describe('committing actions', () => {
     for (const label of ['Place order', 'Submit order', 'Buy now', 'Pay $40.00', 'Complete purchase', 'Confirm order', 'Subscribe', 'Delete account']) {
       expect(click(button(label))?.label).toBe(label);
     }
-    for (const label of ['Add to cart', 'Checkout', 'Send feedback', 'Submit', 'Delete', 'Log in', 'Order history', 'Payment methods', 'Buy', 'Purchase history', 'Subscribe to our newsletter']) {
+    for (const label of ['Add to cart', 'Checkout', 'Send feedback', 'Submit', 'Log in', 'Order history', 'Payment methods', 'Buy', 'Purchase history', 'Subscribe to our newsletter']) {
       expect(click(button(label), {}, noForm)).toBeNull();
     }
   });
@@ -598,7 +601,9 @@ describe('committing actions', () => {
   it('gates commit wording whatever the markup says, and softens rather than skips for a link', () => {
     const link = element(1, { tagName: 'a', attributes: { href: 'https://order.shop.test/' } });
     link.getAllTextTillNextClickableElement = () => 'Order Now';
-    const gatedLink = click(link, { commits: 'none' }, noForm);
+    // "Order now" alone on a plain link leads to a menu: asked only when the model says it orders.
+    expect(click(link, { commits: 'none' }, noForm)).toBeNull();
+    const gatedLink = click(link, { commits: 'order' }, noForm);
     expect(gatedLink?.label).toBe('Order Now');
     expect(gatedLink?.opens).toBe(true);
     expect(gatedLink?.what).toBe('a link');
@@ -760,6 +765,12 @@ describe('committing actions', () => {
     });
     it('lets the right pick through', () => {
       expect(targetMismatch('Star "Payment reminder"', star, map)).toBeNull();
+    });
+    it('takes a nameless label beside the named radio for that radio', () => {
+      const label = element(0, { tagName: 'label', attributes: { near: 'below Arriving' } });
+      const radio = element(1, { tagName: 'input', attributes: { type: 'radio', 'aria-label': 'Arriving' } });
+      expect(targetMismatch('Arriving', label, new Map([[0, label], [1, radio]]))).toBeNull();
+      expect(targetMismatch('Leaving', label, new Map([[0, label], [1, row(1, 'Leaving')]]))).toContain('[1]');
     });
     it('lets a paraphrase through when nothing on the page matches it', () => {
       expect(targetMismatch('the submit button', archive, map)).toBeNull();
@@ -1036,6 +1047,7 @@ describe('verification challenges', () => {
     const framed = element(3, { attributes: { 'aria-label': 'Check' } });
     framed.frame = { url: () => 'https://www.google.com/recaptcha/api2/anchor?k=1' } as unknown as DOMElementNode['frame'];
     expect(isChallengeElement(framed)).toBe(true);
+    expect(isChallengeElement(element(5, { attributes: { 'aria-label': 'Enter the characters seen in the image below: Answer' } }))).toBe(true);
     expect(isChallengeElement(element(4, { attributes: { 'aria-label': 'Search' } }))).toBe(false);
     expect(isChallengeElement(undefined)).toBe(false);
   });
@@ -1178,3 +1190,126 @@ describe('sending a message by key or by a post/reply button', () => {
   });
 });
 
+
+describe('deleting the user\'s data', () => {
+  const noForm: FormCommitInfo = { inForm: false, isSubmitter: false, paymentFields: false, submitLabels: [] };
+  const button = (label: string, attributes: Record<string, string> = {}) => element(1, { attributes: { 'aria-label': label, ...attributes } });
+  const click = (label: string, url = 'https://mail.test/inbox', form = noForm, args: Record<string, unknown> = { commits: 'none' }) =>
+    commitTarget('click_element', { index: 1, ...args }, url, button(label), form);
+
+  it('is confirmed whatever the model\'s flag says', () => {
+    for (const label of ['Delete', 'Delete all', 'Delete permanently', 'Permanently delete', 'Yes, delete', 'Delete repository',
+      'Delete 3 messages', 'Delete post', 'Delete search history', 'Empty trash', 'Erase all content', 'Remove file', 'Remove all photos', 'Clear chat history']) {
+      const target = click(label);
+      expect(target?.label, label).toBe(label);
+      expect(target?.handover, label).toBeUndefined();
+    }
+  });
+
+  it('is not asked about for a removal that is easy to undo', () => {
+    for (const label of ['Remove', 'Remove filter', 'Delete filter: Red', 'Clear all filters', 'Delete search term', 'Delete recent searches',
+      'Delete selection', 'Remove item from cart', 'Delete from basket', 'Deleted items', 'Deletion policy', 'Clear search']) {
+      expect(click(label), label).toBeNull();
+    }
+    expect(click('Delete Blue Mug, 300 ml', 'https://shop.test/gp/cart/view.html')).toBeNull();
+    expect(click('Delete account data', 'https://shop.test/cart')).not.toBeNull();
+    expect(commitTarget('click_element', { index: 1, commits: 'none' }, 'https://a.test/', button('Delete my files', { type: 'checkbox' }), noForm)).toBeNull();
+  });
+
+  it('is not skipped because the request names it', () => {
+    expect(click('Empty trash', 'https://mail.test/', noForm, { commits: 'data_change' })?.declared).toBeUndefined();
+  });
+
+  it('gates Enter only when the form\'s own button deletes, and leaves the other buttons of a list\'s form alone', () => {
+    const field = element(1, { tagName: 'input' });
+    const form = (submitLabels: string[]): FormCommitInfo => ({ inForm: true, isSubmitter: false, paymentFields: false, submitLabels });
+    const enter = (labels: string[]) => commitTarget('send_keys', { keys: 'Enter' }, 'https://a.test/list', field, form(labels));
+    expect(enter(['Delete'])?.label).toBe('Enter, which submits "Delete"');
+    expect(enter(['Save', 'Delete'])).toBeNull();
+    const save = commitTarget('click_element', { index: 1 }, 'https://a.test/list', button('Save'), { ...form(['Save', 'Delete']), isSubmitter: true });
+    expect(save).toBeNull();
+  });
+
+  it('asks, rather than hands back, on a checkout page for a delete that submits nothing', () => {
+    const target = click('Delete address', 'https://shop.test/checkout', { ...noForm, paymentContext: true });
+    expect(target).not.toBeNull();
+    expect(target?.handover).toBeUndefined();
+    // What was already handed back on such a page still is.
+    expect(click('Delete account', 'https://shop.test/checkout', { ...noForm, paymentContext: true })?.handover).toBe(true);
+  });
+});
+
+describe('an "Order now" link', () => {
+  const noForm: FormCommitInfo = { inForm: false, isSubmitter: false, paymentFields: false, submitLabels: [] };
+  const link = (label: string, href: string) => element(1, { tagName: 'a', attributes: { href, 'aria-label': label } });
+  const click = (node: DOMElementNode, form = noForm) => commitTarget('click_element', { index: 1, commits: 'none' }, 'https://food.test/', node, form);
+
+  it('only opens a page', () => {
+    expect(click(link('Order Now', '/menu'))).toBeNull();
+  });
+
+  it('is still gated when it may commit', () => {
+    expect(click(link('Order Now', '#'))).not.toBeNull();
+    expect(click(link('Order Now', '/order/place'))).not.toBeNull();
+    expect(click(link('Buy now', '/item'))).not.toBeNull();
+    expect(click(link('Order Now', '/menu'), { ...noForm, paymentContext: true })?.handover).toBe(true);
+  });
+});
+
+describe('a target written the way the element list writes it', () => {
+  it('ignores the tag before the quoted name', () => {
+    const chosen = element(1, { attributes: { 'aria-label': 'Red Wine Red' } });
+    const blog = element(2, { tagName: 'a', attributes: { 'aria-label': 'A guide to red wine' } });
+    const map = new Map([[1, chosen], [2, blog]]);
+    expect(targetMismatch('a "Red Wine Red"', chosen, map)).toBeNull();
+    expect(targetMismatch('a "A guide to red wine"', chosen, map)).toContain('[2]');
+  });
+});
+
+describe('challenge and block pages', () => {
+  const page = (text: string, title = '') => {
+    const base = state({ title });
+    base.elementTree.children.push(new DOMTextNode(text, true, base.elementTree));
+    return base;
+  };
+
+  it('does not take a footer\'s "I\'m not a robot" box on a full page for a challenge', () => {
+    expect(challengeOnPage(page(`${'European indices and their latest prices. '.repeat(100)} I'm not a robot`))).toBeNull();
+    expect(challengeOnPage(page("Before you continue: I'm not a robot"))).toBe("I'm not a robot");
+    expect(challengeOnPage(page('Check the box to continue. I am human Continue shopping'))).toBe('I am human');
+  });
+
+  it('knows a picture to copy text from', () => {
+    for (const text of ['Enter the characters seen in the image below:', 'Type the characters you see in the picture', 'Enter the code shown in the image']) expect(challengeOnPage(page(text))).not.toBeNull();
+    expect(challengeOnPage(page('Enter the code in your email'))).toBeNull();
+  });
+
+  it('knows the Cloudflare and Akamai wordings', () => {
+    expect(challengeOnPage(page('Performing security verification'))).not.toBeNull();
+    expect(challengeOnPage(page('Verifying you are human. This may take a few seconds.'))).not.toBeNull();
+    expect(challengeOnPage(page('Please wait while we verify your browser'))).not.toBeNull();
+    expect(challengeOnPage(page('example.com', 'Just a moment...'))).not.toBeNull();
+    expect(blockedPage(page("You don't have permission to view this webpage."))).not.toBeNull();
+    expect(blockedPage(page('Sorry, you have been blocked'))).not.toBeNull();
+  });
+});
+
+describe('a hand-off question', () => {
+  it('is told from a question about an action', () => {
+    expect(isHandoffQuestion('Please solve the CAPTCHA, then I will submit the form.')).toBe(true);
+    expect(isHandoffQuestion('Please log in to your account, then tell me to proceed.')).toBe(true);
+    expect(isHandoffQuestion('Should I send this email?')).toBe(false);
+    expect(isHandoffQuestion('Should I send the sign-in link to Ana?')).toBe(false);
+  });
+});
+
+describe('a number shown with other zero padding', () => {
+  it('is the number typed', () => {
+    expect(samePaddedNumber('3', '03')).toBe(true);
+    expect(samePaddedNumber('03', '3')).toBe(true);
+    expect(samePaddedNumber('3', '3.00')).toBe(true);
+    for (const [typed, shown] of [['3', '30'], ['10', '1'], ['02134', '2134'], ['12345678901234567', '12345678901234568'], ['3', ''], ['a3', '03']]) {
+      expect(samePaddedNumber(typed, shown), `${typed} ${shown}`).toBe(false);
+    }
+  });
+});

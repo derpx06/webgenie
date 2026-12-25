@@ -141,7 +141,7 @@ const manifest = withOperaSidebar(
       {
         // `<all_urls>` alongside the two schemes was redundant, and it pulled in file:// and ftp:// as well.
         matches: ['http://*/*', 'https://*/*'],
-        all_frames: true,
+        // The top frame only: the overlay is drawn there, and a page full of ads has dozens of frames.
         js: ['content/index.iife.js'],
       },
     ],

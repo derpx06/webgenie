@@ -12,13 +12,13 @@ import type { CDPSession } from 'puppeteer-core/lib/esm/puppeteer/api/CDPSession
 import type { Frame } from 'puppeteer-core/lib/esm/puppeteer/api/Frame.js';
 import type { Page as PuppeteerPage } from 'puppeteer-core/lib/esm/puppeteer/api/Page.js';
 import type { CoordinateSet } from '../dom/history/view';
-import { DOMElementNode, DOMTextNode, type DOMState } from '../dom/views';
+import { isCell, DOMElementNode, DOMTextNode, type DOMBaseNode, type DOMState } from '../dom/views';
 import { createLogger } from '@src/background/log';
 
 const logger = createLogger('AXTreeExtractor');
 
 const FRAME_TIMEOUT_MS = 3000;
-/** A second, longer try for a main document too large to read in FRAME_TIMEOUT_MS. */
+/** How long a main document too large to read in FRAME_TIMEOUT_MS is given. */
 const LARGE_PAGE_TIMEOUT_MS = 12000;
 
 interface AXValue {
@@ -202,12 +202,19 @@ const SNAPSHOT_ATTRIBUTES = new Set([
   'type',
   'name',
   'placeholder',
+  // A date box that cannot be typed into keeps its calendar (agents/navigator.ts).
+  'readonly',
   'draggable',
+  // Says a field holds a card number or a one-time code, whose value is not sent to the model.
+  'autocomplete',
   // Totals of a virtualized grid or list, which the accessibility tree does not carry.
   'aria-rowcount',
   'aria-rowindex',
   'aria-setsize',
   'aria-posinset',
+  // Which tab, page or chip is the chosen one; the accessibility tree carries neither.
+  'aria-current',
+  'data-state',
 ]);
 
 const RATING_WORDS: Record<string, number> = { zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5 };
@@ -231,8 +238,8 @@ export function ratingFromClass(className: string): string | null {
 }
 
 /** Computed styles asked of every layout node, in this order. */
-const SNAPSHOT_STYLES = ['border-top-left-radius', 'overflow-x', 'overflow-y', 'pointer-events', 'visibility', 'position', 'cursor'] as const;
-const STYLE = { radius: 0, overflowX: 1, overflowY: 2, pointerEvents: 3, visibility: 4, position: 5, cursor: 6 };
+const SNAPSHOT_STYLES = ['border-top-left-radius', 'overflow-x', 'overflow-y', 'pointer-events', 'visibility', 'position', 'cursor', 'background-color', 'color', 'font-weight'] as const;
+const STYLE = { radius: 0, overflowX: 1, overflowY: 2, pointerEvents: 3, visibility: 4, position: 5, cursor: 6, background: 7, color: 8, weight: 9 };
 
 /**
  * Cursors a page gives what the user is meant to use. It is the one signal a framework cannot delegate away: React
@@ -340,6 +347,8 @@ export function documentLayout(doc: SnapshotDocument, strings: string[], scale =
     });
   });
   labelHiddenChoices(doc, strings, nodes);
+  labelIcons(doc, strings, nodes);
+  markHighlighted(doc, strings, nodes);
   return { scrollX: (doc.scrollOffsetX ?? 0) / scale, scrollY: (doc.scrollOffsetY ?? 0) / scale, nodes, layers };
 }
 
@@ -574,7 +583,123 @@ function labelHiddenChoices(doc: SnapshotDocument, strings: string[], nodes: Map
   });
 }
 
+/** What an icon can say about a control, in the words pages use for it in class names, test ids and sprite links. */
+const ICON_WORDS = /(?:^|[^a-z])(search|magnif[a-z]*|close|dismiss|menu|hamburger|cart|basket|bag|account|profile|filters?|sort|play|pause|mute|fullscreen|next|prev(?:ious)?|back|forward|arrow-?(?:left|right|up|down)|chevron-?(?:left|right|up|down)|caret-?(?:left|right|up|down)|delete|trash|remove|edit|pencil|share|heart|wishlist|favou?rites?|bookmark|settings|gear|calendar|download|upload|print|copy|plus|minus|refresh|undo|redo|zoom-?(?:in|out)|info|help|home|bell|location|expand|collapse|ellipsis|kebab)(?![a-z])/i;
+const ICON_ATTRIBUTES = new Set(['class', 'id', 'data-icon', 'data-testid', 'data-test', 'href', 'xlink:href', 'src']);
+/** How far above its icon a control usually sits: button > span > svg > use. */
+const ICON_DEPTH = 4;
+
+/**
+ * Notes on a control what its icon is called in the page's own markup. A button that is only an icon and has no accessible
+ * name read as `<button />`: 52 of 122 live runs met some, and 2 of 1096 actions used one.
+ */
+function labelIcons(doc: SnapshotDocument, strings: string[], nodes: Map<number, NodeLayout>): void {
+  const backendNodeId = doc.nodes.backendNodeId ?? [];
+  const parents = doc.nodes.parentIndex ?? [];
+  const words = new Map<number, string | null>();
+  const wordIn = (value: number): string | null => {
+    let word = words.get(value);
+    if (word === undefined) {
+      // A picture's address names it at its end; class names and ids are short.
+      const text = (strings[value] ?? '').slice(-200).replace(/([a-z])([A-Z])/g, '$1-$2');
+      word = ICON_WORDS.exec(text)?.[1].toLowerCase() ?? null;
+      words.set(value, word);
+    }
+    return word;
+  };
+  (doc.nodes.attributes ?? []).forEach((pairs, i) => {
+    for (let j = 0; j + 1 < pairs.length; j += 2) {
+      const name = strings[pairs[j]];
+      if (!ICON_ATTRIBUTES.has(name)) continue;
+      // A link's own address is shown already.
+      if (name === 'href' && !(strings[pairs[j + 1]] ?? '').includes('#')) continue;
+      const word = wordIn(pairs[j + 1]);
+      if (!word) continue;
+      for (let node: number | undefined = i, up = 0; node !== undefined && node >= 0 && up < ICON_DEPTH; node = parents[node], up++) {
+        const box = nodes.get(backendNodeId[node]);
+        if (box && !box.attributes.icon) box.attributes.icon = word;
+      }
+      return;
+    }
+  });
+}
+
 /** Names a layer on top of an element by what it is, falling back to the first named thing it holds. */
+/** How different two colours must look to count: a hovered item is tinted a little, a chosen one is drawn apart. */
+const DISTINCT_COLOR = 90;
+const WHITE = [255, 255, 255];
+/** A computed colour as RGB, or null for one that is mostly see-through. */
+function solidColor(value: string | undefined): number[] | null {
+  const parts = /^rgba?\(([^)]+)\)$/.exec(value ?? '')?.[1].split(/[\s,/]+/).map(Number);
+  return parts && parts.length >= 3 && (parts[3] ?? 1) >= 0.5 ? parts.slice(0, 3) : null;
+}
+const colorGap = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+
+/**
+ * Marks the one of three or more sibling controls that the page draws apart from the rest (filled, bold, another text
+ * colour). Many sites show the chosen tab, chip or day by its style alone: 12 of 24 live sites did, and a chip already
+ * chosen was pressed again, which switched its filter off.
+ */
+function markHighlighted(doc: SnapshotDocument, strings: string[], nodes: Map<number, NodeLayout>): void {
+  const names = doc.nodes.nodeName ?? [];
+  const types = doc.nodes.nodeType ?? [];
+  const ids = doc.nodes.backendNodeId ?? [];
+  const parents = doc.nodes.parentIndex ?? [];
+  const firstBox = new Map<number, number>();
+  doc.layout.nodeIndex.forEach((node, i) => {
+    if (!firstBox.has(node)) firstBox.set(node, i);
+  });
+  const style = (node: number, which: number) => strings[doc.layout.styles?.[firstBox.get(node) ?? -1]?.[which] ?? -1];
+  // Bottom up: how many controls each element holds, how much text, and the first text in it.
+  const controls: number[] = [];
+  const length: number[] = [];
+  const firstText: number[] = [];
+  const children = new Map<number, number[]>();
+  for (let node = names.length - 1; node >= 0; node--) {
+    const parent = parents[node] ?? -1;
+    if (types[node] === 3) {
+      const text = (strings[doc.nodes.nodeValue?.[node] ?? -1] ?? '').trim();
+      if (!text || parent < 0 || !firstBox.has(node)) continue;
+      length[parent] = (length[parent] ?? 0) + text.length;
+      firstText[parent] = parent;
+      continue;
+    }
+    const layout = nodes.get(ids[node]);
+    if (types[node] !== 1 || !layout) continue;
+    if (layout.clickable || /^(a|button|summary)$/.test(layout.tagName)) controls[node] = 1;
+    if (parent < 0) continue;
+    controls[parent] = (controls[parent] ?? 0) + (controls[node] ?? 0);
+    length[parent] = (length[parent] ?? 0) + (length[node] ?? 0);
+    if (firstText[node] !== undefined) firstText[parent] = firstText[node];
+    if (controls[node] === 1 && layout.tagName !== 'th' && layout.attributes.type !== 'submit' && length[node] > 0 && length[node] <= 40 && layout.attributes.disabled !== 'true') children.set(parent, [...(children.get(parent) ?? []), node]);
+  }
+  for (const siblings of children.values()) {
+    for (const name of new Set(siblings.map(node => names[node]))) {
+      const items = siblings.filter(node => names[node] === name).map(node => {
+        let background: number[] | null = null;
+        const path: number[] = [];
+        for (let at = firstText[node]; at >= 0; at = parents[at] ?? -1) {
+          path.push(at);
+          background ??= solidColor(style(at, STYLE.background));
+          if (at === node) break;
+        }
+        return { path, background: background ?? WHITE, color: solidColor(style(firstText[node], STYLE.color)) ?? WHITE, weight: Number(style(firstText[node], STYLE.weight)) || 400 };
+      });
+      if (items.length < 3) continue;
+      const apart = (a: (typeof items)[number], b: (typeof items)[number]) =>
+        colorGap(a.background, b.background) > DISTINCT_COLOR || colorGap(a.color, b.color) > DISTINCT_COLOR || Math.abs(a.weight - b.weight) >= 200;
+      // Compared with one of the common kind, so a menu of hundreds costs one pass.
+      const common = items.find((item, i) => !apart(item, items[(i + 1) % items.length]));
+      const odd = common ? items.filter(item => apart(item, common)) : [];
+      if (odd.length !== 1) continue;
+      for (const at of odd[0].path) {
+        const layout = nodes.get(ids[at]);
+        if (layout) layout.attributes.highlighted = 'true';
+      }
+    }
+  }
+}
+
 function describeLayer(layer: AXNode | undefined, nodesById: Map<string, AXNode>): string {
   const queue = layer ? [layer] : [];
   let unnamed = '';
@@ -677,8 +802,8 @@ function linkAddress(href: string, frameUrl?: string): string {
 const MAX_LISTED_OPTIONS = 10;
 
 /** The options under a native select's accessibility node, in order. */
-function selectOptions(select: AXNode, nodesById: Map<string, AXNode>): Array<{ name: string; selected: boolean }> {
-  const options: Array<{ name: string; selected: boolean }> = [];
+function selectOptions(select: AXNode, nodesById: Map<string, AXNode>): Array<{ name: string; selected: boolean; disabled: boolean }> {
+  const options: Array<{ name: string; selected: boolean; disabled: boolean }> = [];
   const seen = new Set<string>();
   const walk = (node: AXNode) => {
     for (const id of node.childIds ?? []) {
@@ -687,7 +812,7 @@ function selectOptions(select: AXNode, nodesById: Map<string, AXNode>): Array<{ 
       seen.add(id);
       const role = String(child.role?.value ?? '');
       if (role === 'option' || role === 'MenuListOption') {
-        options.push({ name: String(child.name?.value ?? '').trim(), selected: propertyMap(child).selected === true });
+        options.push({ name: String(child.name?.value ?? '').trim(), selected: propertyMap(child).selected === true, disabled: propertyMap(child).disabled === true });
       } else {
         walk(child);
       }
@@ -708,13 +833,32 @@ export function isSkipLink(name: string, href: string, frameUrl?: string): boole
   }
 }
 
+/** A field whose value the model has no use for and must not be sent: card details and one-time codes. */
+export const SECRET_AUTOCOMPLETE = /\b(cc-number|cc-csc|cc-exp(-month|-year)?|one-time-code)\b/i;
+/** A password hint counts only on a field that names itself one: sites put "new-password" anywhere to stop autofill. */
+export const PASSWORD_AUTOCOMPLETE = /\b(current|new)-password\b/i;
+export const SECRET_LABEL = /\b(cvv|cvc|card[\s_-]?(number|no)|cc[\s_-]?num(ber)?|one[\s_-]?time[\s_-]?(code|password|passcode)|otp|(card )?security code)\b/i;
+const FIELD_ROLES = new Set(['textbox', 'searchbox', 'combobox', 'spinbutton']);
+/** A field's name as words: "creditCardNumber" and "card_cvc" hide the word breaks the patterns look for. */
+export const spokenName = (name: string): string => name.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/_/g, ' ');
+// A list to choose from (an expiry month) types nothing secret, and without its options it cannot be used.
+const holdsSecret = (role: string, name: string, attributes: Record<string, string> = {}, tagName?: string): boolean => {
+  if (!FIELD_ROLES.has(role) || tagName === 'select') return false;
+  const autocomplete = attributes.autocomplete ?? '';
+  const names = spokenName(`${name} ${attributes.name ?? ''}`);
+  return SECRET_AUTOCOMPLETE.test(autocomplete) || SECRET_LABEL.test(names) || (PASSWORD_AUTOCOMPLETE.test(autocomplete) && /pass/i.test(names));
+};
+
 function nodeAttributes(role: string, name: string, node: AXNode, props: Record<string, unknown>, layout?: NodeLayout, frameUrl?: string) {
   const attributes: Record<string, string> = { ...layout?.attributes };
   if (role) attributes.role = role;
   if (name) attributes['aria-label'] = name;
   const description = String(node.description?.value ?? '').trim();
   if (description) attributes['aria-description'] = description;
-  if (node.value?.value !== undefined && node.value.value !== null) attributes.value = String(node.value.value);
+  if (node.value?.value !== undefined && node.value.value !== null) {
+    const value = String(node.value.value);
+    attributes.value = value && holdsSecret(role, name, layout?.attributes, layout?.tagName) ? `[hidden, ${value.length} characters]` : value;
+  }
   for (const [property, value] of Object.entries(props)) {
     if (INTERNAL_PROPERTIES.has(property) || value === undefined || value === null || value === '') continue;
     // Relations (labelledby, controls, ...) point at other nodes; they are not values.
@@ -727,6 +871,65 @@ function nodeAttributes(role: string, name: string, node: AXNode, props: Record<
     attributes[`aria-${property.toLowerCase()}`] = String(value);
   }
   return attributes;
+}
+
+const NAMING = ['aria-label', 'title', 'placeholder', 'value', 'alt', 'name', 'icon', 'aria-description', 'href', 'options'];
+
+/**
+ * Names a tick box that has none after the text beside it: `[79] <input type="checkbox"> 33 (16)`, where the page never tied the
+ * two together. Without it a click on "33" was refused as the wrong element, live, and the rest of a range could not be told.
+ */
+function nameTickBoxes(selectorMap: Map<number, DOMElementNode>): void {
+  const isControl = (node: DOMBaseNode) => node instanceof DOMElementNode && node.highlightIndex !== null;
+  const holdsControl = (node: DOMBaseNode): boolean => isControl(node) || (node instanceof DOMElementNode && node.children.some(holdsControl));
+  const textOf = (node: DOMBaseNode): string => (node instanceof DOMTextNode ? node.text : node instanceof DOMElementNode ? node.children.map(textOf).join(' ') : '');
+  for (const node of selectorMap.values()) {
+    const { type, role } = node.attributes;
+    if (!/^(checkbox|radio)$/.test(type ?? '') && !/^(checkbox|radio|switch)$/.test(role ?? '')) continue;
+    if (node.getAllTextTillNextClickableElement(3).trim() || ['aria-label', 'title', 'aria-description'].some(key => node.attributes[key]?.trim())) continue;
+    // What follows it up to the next control; when nothing does, what stands before it in a wrapper of its own.
+    let at = node;
+    let text = '';
+    for (let level = 0; level < 3 && !text && at.parent; level++) {
+      const siblings = at.parent.children;
+      const i = siblings.indexOf(at);
+      const next = siblings.slice(i + 1);
+      const stop = next.findIndex(holdsControl);
+      text = (stop < 0 ? next : next.slice(0, stop)).map(textOf).join(' ').replace(/\s+/g, ' ').trim();
+      if (!text && stop < 0 && !siblings.slice(0, i).some(holdsControl)) text = siblings.slice(0, i).map(textOf).join(' ').replace(/\s+/g, ' ').trim();
+      if (stop >= 0) break;
+      at = at.parent;
+    }
+    if (text && text.length <= 60) node.attributes['aria-label'] = text;
+  }
+}
+
+/**
+ * Says where a control with no name of any kind is: `near="right of All"`. An arrow beside a row of ranges or a plus beside a
+ * counter is known by its place alone, and half of 24 live sites had some; listed as `<button />` they were passed over.
+ */
+function placeUnnamed(selectorMap: Map<number, DOMElementNode>): void {
+  const nameOf = (node: DOMElementNode) => (node.attributes['aria-label'] || node.getAllTextTillNextClickableElement(3)).replace(/\s+/g, ' ').trim();
+  const shown = [...selectorMap.values()].filter(node => node.isInViewport && node.viewportCoordinates && !node.scrollOnly);
+  const named = shown.map(node => ({ box: node.viewportCoordinates!, name: nameOf(node) })).filter(({ name }) => name && name.length <= 60);
+  for (const node of shown) {
+    if (nameOf(node) || NAMING.some(key => node.attributes[key]?.trim())) continue;
+    const { center, width, height } = node.viewportCoordinates!;
+    let best: { distance: number; text: string } | undefined;
+    for (const { box, name } of named) {
+      const x = center.x - box.center.x;
+      const y = center.y - box.center.y;
+      const gapX = Math.abs(x) - (width + box.width) / 2;
+      const gapY = Math.abs(y) - (height + box.height) / 2;
+      // Beside or above it, not across a corner, and near enough to belong together.
+      if ((gapX > 0 && gapY > 0) || Math.max(gapX, gapY) > 120) continue;
+      const side = gapX >= gapY ? (x > 0 ? 'right of' : 'left of') : y > 0 ? 'below' : 'above';
+      // What is on the same line belongs together more than what is above or below it.
+      const distance = Math.max(gapX, gapY) + (gapX >= gapY ? 0 : 40);
+      if (!best || distance < best.distance) best = { distance, text: `${side} ${name.slice(0, 24)}` };
+    }
+    if (best) node.attributes.near = best.text;
+  }
 }
 
 /**
@@ -775,6 +978,9 @@ export function buildDomState(frames: FrameTree[], viewport: { width: number; he
     const markCovered = (element: DOMElementNode): void => {
       if (!tree.layout || element.backendNodeId === undefined || !element.isInViewport) return;
       const layer = coveringLayer(tree.layout, element.backendNodeId);
+      // A radio or checkbox laid over its own label or tile is the control itself: a click there chooses it.
+      const over = layer === undefined ? undefined : tree.layout.nodes.get(layer);
+      if (over?.tagName === 'input' && /^(checkbox|radio)$/.test(over.attributes.type ?? '')) return;
       if (layer !== undefined) element.attributes.covered = describeLayer(byBackendId.get(layer), nodesById);
     };
 
@@ -902,6 +1108,7 @@ export function buildDomState(frames: FrameTree[], viewport: { width: number; he
       }
       // Nothing of the element is on the page: it sits in a panel that is closed or scrolled past, and the step that
       // works is opening that panel, not a click the page would refuse for having no visible area.
+      if (['aria-selected', 'aria-checked', 'aria-pressed', 'checked', 'aria-current'].some(state => (element.attributes[state] ?? 'false') !== 'false')) delete element.attributes.highlighted;
       if (layout?.clipped && (interactive || scrollOnly)) element.attributes.hidden = 'clipped';
       if (scroller && layout?.scroll) {
         element.attributes.scroll = scrollNote(layout.scroll);
@@ -926,14 +1133,16 @@ export function buildDomState(frames: FrameTree[], viewport: { width: number; he
         interactive && (layout?.tagName === 'select' || (node.childIds ?? []).some(id => nodesById.get(id)?.role?.value === 'MenuListPopup'));
       if (nativeSelect) {
         const options = selectOptions(node, nodesById);
-        const selected = options.find(option => option.selected)?.name;
+        // Every one of them: a list that takes several showed only the first as chosen.
+        const selected = options.filter(option => option.selected).map(option => option.name).join(' | ');
         if (!element.attributes.value && selected) element.attributes.value = selected;
-        element.attributes.options = options.length > MAX_LISTED_OPTIONS ? String(options.length) : options.map(option => option.name).join(' | ');
+        element.attributes.options = options.length > MAX_LISTED_OPTIONS ? String(options.length) : options.map(option => `${option.name}${option.disabled ? ' (disabled)' : ''}`).join(' | ');
         return false;
       }
 
       const indexedBefore = selectorMap.size;
-      let hasText = visitChildren(element, insideControl || interactive);
+      // A field's typed value is also a text child of it.
+      let hasText = holdsSecret(role, name, layout?.attributes, layout?.tagName) ? false : visitChildren(element, insideControl || interactive);
       // Stars drawn only with CSS say their rating as text, where the page shows them.
       // The stars themselves are icon-font glyphs (private-use characters, no letters or digits), so the test is whether
       // the element's text says anything, not whether it has text: live it was five glyphs and no rating.
@@ -962,7 +1171,9 @@ export function buildDomState(frames: FrameTree[], viewport: { width: number; he
       }
       // A named image, region or heading without text children shows its name as text; for interactive
       // nodes the name stays an attribute.
-      if (!interactive && name && !hasText && !UNNAMED_ROLES.has(role)) {
+      // A table cell is named after what it holds: one that holds only a control would say the control's label twice.
+      const saidByControl = (isCell(element) || role === 'row') && selectorMap.size > indexedBefore;
+      if (!interactive && name && !hasText && !UNNAMED_ROLES.has(role) && !saidByControl) {
         element.children.unshift(new DOMTextNode(name, true, element));
         return true;
       }
@@ -989,6 +1200,8 @@ export function buildDomState(frames: FrameTree[], viewport: { width: number; he
   for (const frame of frames) {
     if (!attached.has(frame.key)) visitFrame(frame, elementTree, { x: 0, y: 0 });
   }
+  nameTickBoxes(selectorMap);
+  placeUnnamed(selectorMap);
   return { elementTree, selectorMap };
 }
 
@@ -1030,11 +1243,29 @@ async function readPointerListeners(frame: Frame, timeoutMs: number): Promise<Se
   }
 }
 
+/**
+ * A read of the main document, asked for a second time when the first has not answered in FRAME_TIMEOUT_MS: either may
+ * be the one that returns. The first can be lost with a document that was replaced meanwhile, but on a very large page it is
+ * only slow, and dropping it made the page answer twice before the agent saw anything.
+ */
+async function readTwice<T>(read: () => Promise<T | null>): Promise<T | null> {
+  const first = read();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const early = await Promise.race([first, new Promise<null>(resolve => (timer = setTimeout(() => resolve(null), FRAME_TIMEOUT_MS)))]);
+  clearTimeout(timer);
+  if (early) return early;
+  logger.warning(`Main document not read yet; asking again, up to ${LARGE_PAGE_TIMEOUT_MS}ms`);
+  const answered = (attempt: Promise<T | null>) => attempt.then(result => result ?? Promise.reject(new Error('not read')));
+  return Promise.any([answered(first), answered(read())]).catch(() => null);
+}
+
 async function readFrame(frame: Frame, timeoutMs = FRAME_TIMEOUT_MS): Promise<FrameTree | null> {
   const { client, _id: key } = internals(frame);
   const parent = frame.parentFrame();
   try {
-    const [tree, hostBackendNodeId, pointerListeners] = await Promise.all([
+    // A frame with no address yet has no document to ask for listeners; its tree answers, a script in it never does.
+    const listeners = frame.url() ? readPointerListeners(frame, timeoutMs) : Promise.resolve(new Set<number>());
+    const [tree, hostBackendNodeId] = await Promise.all([
       withTimeout(client.send('Accessibility.getFullAXTree', { frameId: key }), timeoutMs),
       parent
         ? withTimeout(internals(parent).client.send('DOM.getFrameOwner', { frameId: key }), timeoutMs).then(
@@ -1042,8 +1273,9 @@ async function readFrame(frame: Frame, timeoutMs = FRAME_TIMEOUT_MS): Promise<Fr
           () => undefined,
         )
         : undefined,
-      readPointerListeners(frame, timeoutMs),
     ]);
+    // The listeners only add to the tree: once it is here they are not given a large page's whole time.
+    const pointerListeners = await withTimeout(listeners, FRAME_TIMEOUT_MS).catch(() => new Set<number>());
     return {
       key,
       parentKey: parent ? internals(parent)._id : undefined,
@@ -1088,23 +1320,23 @@ export async function getAXTreeState(page: PuppeteerPage): Promise<DOMState> {
   // Device pixels per CSS pixel (display scaling, zoom): layout snapshots report device pixels.
   const ratio = metrics ? metrics.visualViewport.clientWidth / metrics.cssVisualViewport.clientWidth : 1;
   const scale = Number.isFinite(ratio) && ratio > 0 ? ratio : 1;
-  const [trees, layouts] = await Promise.all([
-    Promise.all(frames.map(frame => readFrame(frame))),
-    readLayouts([...new Set(frames.map(frame => internals(frame).client))], scale),
-  ]);
+  const main = page.mainFrame();
+  const mainKey = internals(main)._id;
+  const otherSessions = [...new Set(frames.map(frame => internals(frame).client))].filter(client => client !== mainClient);
   // A very large document can take longer than one frame's budget (a live read timed out on every step and the model,
-  // told the page was empty, kept leaving it). Give the main document one longer try before giving up on it.
-  const mainIndex = frames.indexOf(page.mainFrame());
-  if (mainIndex >= 0 && !trees[mainIndex]) {
-    logger.warning(`Main document not read in ${FRAME_TIMEOUT_MS}ms; retrying with ${LARGE_PAGE_TIMEOUT_MS}ms`);
-    const mainKey = internals(page.mainFrame())._id;
-    const [tree, retried] = await Promise.all([
-      readFrame(page.mainFrame(), LARGE_PAGE_TIMEOUT_MS),
-      layouts.has(mainKey) ? new Map<string, DocumentLayout>() : readLayouts([mainClient], scale, LARGE_PAGE_TIMEOUT_MS),
-    ]);
-    trees[mainIndex] = tree;
-    for (const [key, layout] of retried) layouts.set(key, layout);
-  }
+  // told the page was empty, kept leaving it), so the main document is given longer.
+  const mainLayouts = readTwice(async () => {
+    const read = await readLayouts([mainClient], scale, LARGE_PAGE_TIMEOUT_MS);
+    return read.has(mainKey) ? read : null;
+  });
+  const [trees, layouts] = await Promise.all([
+    Promise.all(frames.map(frame => (frame === main ? readTwice(() => readFrame(main, LARGE_PAGE_TIMEOUT_MS)) : readFrame(frame)))),
+    readLayouts(otherSessions, scale),
+  ]);
+  // A tree without its layout is still worth reading, so a slow layout does not hold it for the whole of that time.
+  const painted = await withTimeout(mainLayouts, FRAME_TIMEOUT_MS).catch(() => null);
+  for (const [key, layout] of painted ?? []) layouts.set(key, layout);
+  const mainIndex = frames.indexOf(main);
   const available = trees.filter((tree): tree is FrameTree => tree !== null);
   for (const tree of available) tree.layout = layouts.get(tree.key);
   const state = buildDomState(available, viewport);

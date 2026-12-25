@@ -149,10 +149,13 @@ export function textOf(messages: BaseMessage | BaseMessage[]): string {
 // ── Browser ──────────────────────────────────────────────────────────────────
 
 export interface ElementSpec {
+  /** The DOM node this element is, when a test moves it: by default its position. */
+  node?: number;
   /** Defaults to button. */
   tag?: string;
   text?: string;
   attributes?: Record<string, string>;
+  offscreen?: boolean;
 }
 
 /** A page read. Element i gets index i and backendNodeId 100 + i, so the same position is the same element across pages. */
@@ -185,7 +188,7 @@ export interface BrowserAction {
     | 'close_tab'
     | 'switch_tab'
     | 'upload'
-    | 'scroll_to_text';
+    | 'scroll_to_text' | 'scroll_to_visual' | 'scroll_to_element';
   index?: number;
   /** The element's text, as the model saw it. */
   label?: string;
@@ -237,9 +240,9 @@ function buildDom(spec: PageSpec): Pick<BrowserState, 'elementTree' | 'selectorM
       isVisible: true,
       isInteractive: true,
       isTopElement: true,
-      isInViewport: true,
+      isInViewport: !element.offscreen,
       highlightIndex: index,
-      backendNodeId: 100 + index,
+      backendNodeId: element.node ?? 100 + index,
       parent: body,
       // A measured box per element, so a screenshot narrowed to one has something to frame: 200x30 stacked 40 apart.
       viewportCoordinates: boxAt(index),
@@ -314,10 +317,22 @@ export class FakeBrowserContext {
     readPageMarkdown: async () => this.current.content ?? [...(this.current.text ?? []), ...(this.current.offscreenText ?? [])].join('\n\n'),
     nextPageHref: async () => '',
     /** Scrolling does not change the page served. */
+    noEffect: () => 'Nothing on the page changed.',
+    viewportBoxOf: async () => ({ x: 0, y: 0, w: 10, h: 10 }),
     scrollToText: async (text: string) => {
       this.actions.push({ type: 'scroll_to_text', text });
       const content = this.current.content ?? [...(this.current.text ?? []), ...(this.current.offscreenText ?? [])].join('\n');
       return content.toLowerCase().includes(text.toLowerCase());
+    },
+    /** No layout here, so no place that shows more than another. */
+    isHidden: async () => true,
+    scrollToMost: async (): Promise<string[]> => [],
+    scrollToElement: async (node: DOMElementNode) => {
+      this.actions.push({ type: 'scroll_to_element', index: node.highlightIndex ?? undefined });
+    },
+    scrollToVisual: async (words: string[]) => {
+      this.actions.push({ type: 'scroll_to_visual', text: words.join(' ') });
+      return true;
     },
     scrollByPages: async () => {},
     scrollToPercent: async () => {},
@@ -327,6 +342,7 @@ export class FakeBrowserContext {
     goForward: async () => this.act({ type: 'go_forward' }),
     removeHighlight: async () => {},
     invalidateCache: () => {},
+    evaluateExpression: async () => 'value',
     setScreenshotOptions: (options: ScreenshotOptions | null) => {
       this.screenshotOptions = options;
     },
@@ -356,6 +372,7 @@ export class FakeBrowserContext {
   getCurrentPage = async () => this.page as unknown as Page;
   getCachedState = async (useVision = false) => ({ ...this.read(), screenshot: useVision ? 'c2NyZWVuc2hvdA==' : null });
   getState = async () => this.read();
+  sinceRead = async () => 'changed' as const;
   /** The current tab reports the page being served; the others keep whatever they were opened on. */
   /** What the real context reports in every page read: the current tab as served, the others as opened. */
   private tabInfos(): TabInfo[] {

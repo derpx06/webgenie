@@ -31,6 +31,7 @@ class TraceDB extends Dexie {
 }
 
 const MAX_RECORDS = 50_000;
+const PRUNE_EVERY = 5_000;
 const FLUSH_MS = 500;
 const FLUSH_BATCH = 200;
 const MAX_STRING = 8_000;
@@ -38,14 +39,15 @@ const MAX_STRING = 8_000;
 const SESSION_MAX_STRING = 200_000;
 const stringCap = (kind: TraceKind | undefined) => (kind === 'session' ? SESSION_MAX_STRING : MAX_STRING);
 const SECRET_KEY = /^(api[-_]?key|apikey|access[-_]?token|refresh[-_]?token|id[-_]?token|token|authorization|secret|client[-_]?secret|password|credentials?|bedrock[-_]?secret[-_]?key)$/i;
-const SECRET_VALUE = /\bya29\.[\w-]+|\bsk-[\w-]{16,}|\bAIza[\w-]{30,}|Bearer\s+[\w.-]+/g;
+const SECRET_VALUE = /\bya29\.[\w-]+|\bsk-[\w-]{16,}|\bAIza[\w-]{30,}|\bAQ\.[\w-]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY-----[^-]*|Bearer\s+[\w.-]+/g;
 
 let db: TraceDB | null = null;
 let enabled = import.meta.env.DEV;
 let context: { taskId?: string; step?: number } = {};
 let buffer: TraceRecord[] = [];
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
-let writesSincePrune = 0;
+/** Counted per service worker, which seldom lives for this many writes: starting full makes each one prune once. */
+let writesSincePrune = PRUNE_EVERY;
 /** Values the agent typed into password fields; scrubbed from every record. */
 const secrets = new Set<string>();
 
@@ -153,7 +155,7 @@ async function flush(): Promise<void> {
     db ??= new TraceDB();
     await db.records.bulkAdd(batch);
     writesSincePrune += batch.length;
-    if (writesSincePrune >= 5_000) {
+    if (writesSincePrune >= PRUNE_EVERY) {
       writesSincePrune = 0;
       const excess = (await db.records.count()) - MAX_RECORDS;
       if (excess > 0) await db.records.bulkDelete(await db.records.orderBy('seq').limit(excess).primaryKeys());

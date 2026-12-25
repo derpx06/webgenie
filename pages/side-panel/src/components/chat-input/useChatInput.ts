@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
+import { useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react';
 import type { Tab } from './TabMentionsDropdown';
 
 interface Mention {
@@ -19,35 +19,60 @@ interface AttachedFile extends UploadFile {
   content: string;
 }
 
+/** Puts text in the box from outside: a suggestion, a transcript, a draft from a page. `append` keeps what is typed already. */
+export type SetInputText = (text: string, append?: boolean) => void;
+
+const MAX_FILE_BYTES = 10 * 1024 * 1024;
+
+// The composer mounts again when the first message moves it, or the history opens and closes; what was typed stays.
+let kept: { text: string; files: AttachedFile[]; mentions: Mention[] } = { text: '', files: [], mentions: [] };
+
+/** An open tab's text. A frozen or crashed tab may never answer, and the message must still go out. */
+const readTab = async (tabId: number): Promise<string> => {
+  const reply = await Promise.race([
+    chrome.runtime.sendMessage({ type: 'get_tab_content', tabId }).catch(() => null),
+    new Promise<null>(resolve => setTimeout(resolve, 5000, null)),
+  ]);
+  return (reply as { content?: string } | null)?.content || '[Could not retrieve tab content]';
+};
+
 export const useChatInput = (
   onSendMessage: (text: string, displayText?: string, secrets?: string[], files?: UploadFile[]) => void,
-  setContent?: (setter: (text: string) => void) => void,
-  disabled?: boolean
+  setContent?: (setter: SetInputText | null) => void,
+  /** Nothing can be sent right now. */
+  disabled?: boolean,
 ) => {
-  const [text, setText] = useState('');
-  const [attachedFiles, setAttachedFiles] = useState<AttachedFile[]>([]);
-  const [mentions, setMentions] = useState<Mention[]>([]);
+  const [text, setText] = useState(kept.text);
+  const [attachedFiles, setAttachedFiles] = useState<AttachedFile[]>(kept.files);
+  const [mentions, setMentions] = useState<Mention[]>(kept.mentions);
+  const [tooBig, setTooBig] = useState<string[]>([]);
+  useEffect(() => {
+    kept = { text, files: attachedFiles, mentions };
+  }, [text, attachedFiles, mentions]);
   const [showMentions, setShowMentions] = useState(false);
   const [mentionQuery, setMentionQuery] = useState('');
   const [cursorPos, setCursorPos] = useState(0);
 
-  const isSendButtonDisabled = useMemo(
-    () => disabled || (text.trim() === '' && attachedFiles.length === 0),
-    [disabled, text, attachedFiles],
-  );
+  const isEmpty = text.trim() === '' && attachedFiles.length === 0;
+  const isSendButtonDisabled = disabled || isEmpty;
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const adjustTextareaHeight = useCallback(() => {
+  // The box grows with its text, however the text got there.
+  useLayoutEffect(() => {
     const textarea = textareaRef.current;
-    if (textarea) {
-      textarea.style.height = 'auto';
-      const maxHeight = 120;
-      const newHeight = Math.min(textarea.scrollHeight, maxHeight);
-      textarea.style.height = `${newHeight}px`;
-      textarea.style.overflowY = textarea.scrollHeight > maxHeight ? 'auto' : 'hidden';
-    }
+    if (!textarea) return;
+    const maxHeight = 120;
+    textarea.style.height = 'auto';
+    const { scrollHeight } = textarea;
+    textarea.style.height = `${Math.min(scrollHeight, maxHeight)}px`;
+    textarea.style.overflowY = scrollHeight > maxHeight ? 'auto' : 'hidden';
+  }, [text]);
+
+  // Ready to type when it appears, unless something else (a question, a button) already has the keyboard.
+  useEffect(() => {
+    if (document.activeElement === document.body) textareaRef.current?.focus({ preventScroll: true });
   }, []);
 
   const handleTextChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
@@ -69,8 +94,6 @@ export const useChatInput = (
     } else {
       setShowMentions(false);
     }
-
-    requestAnimationFrame(adjustTextareaHeight);
   };
 
   const handleMentionSelect = useCallback((tab: Tab) => {
@@ -117,19 +140,30 @@ export const useChatInput = (
   }, [text]);
 
   useEffect(() => {
-    if (setContent) setContent(setText);
+    setContent?.((next, append) => {
+      setText(prev => (append && prev.trim() ? `${prev.trimEnd()} ${next}` : next));
+      requestAnimationFrame(() => {
+        const textarea = textareaRef.current;
+        textarea?.focus();
+        textarea?.setSelectionRange(textarea.value.length, textarea.value.length);
+      });
+    });
+    return () => setContent?.(null);
   }, [setContent]);
-
-  useEffect(() => {
-    adjustTextareaHeight();
-  }, [adjustTextareaHeight]);
 
   const handleSubmit = useCallback(
     async (e?: React.FormEvent) => {
       if (e) e.preventDefault();
       const trimmedText = text.trim();
 
-      if (trimmedText || attachedFiles.length > 0) {
+      if (!isSendButtonDisabled) {
+        // Cleared before the tabs are read, so a second Enter meanwhile does not send it all again.
+        setText('');
+        setAttachedFiles([]);
+        setMentions([]);
+        setTooBig([]);
+        setShowMentions(false);
+
         let messageContent = trimmedText;
         let displayContent = trimmedText;
 
@@ -141,16 +175,7 @@ export const useChatInput = (
 
         const activeMentions = mentions.filter(m => text.includes(`@${m.title}`));
         if (activeMentions.length > 0) {
-          const enrichedMentions = await Promise.all(
-            activeMentions.map(
-              m =>
-                new Promise<Mention & { content: string }>(resolve => {
-                  chrome.runtime.sendMessage({ type: 'get_tab_content', tabId: m.id }, response => {
-                    resolve({ ...m, content: response?.content || '[Could not retrieve tab content]' });
-                  });
-                }),
-            ),
-          );
+          const enrichedMentions = await Promise.all(activeMentions.map(async m => ({ ...m, content: await readTab(m.id) })));
           attachments.push(
             ...enrichedMentions.map(
               m =>
@@ -174,14 +199,9 @@ export const useChatInput = (
         }
 
         onSendMessage(messageContent, displayContent, undefined, attachedFiles.map(({ name, type, data }) => ({ name, type, data })));
-        setText('');
-        setAttachedFiles([]);
-        setMentions([]);
-        setShowMentions(false);
-        if (textareaRef.current) textareaRef.current.style.height = 'auto';
       }
     },
-    [text, attachedFiles, mentions, onSendMessage],
+    [text, attachedFiles, mentions, onSendMessage, isSendButtonDisabled],
   );
 
   const handleKeyDown = useCallback(
@@ -198,10 +218,11 @@ export const useChatInput = (
     const files = e.target.files;
     if (!files) return;
 
+    setTooBig(Array.from(files).filter(file => file.size > MAX_FILE_BYTES).map(file => file.name));
     const newFiles: AttachedFile[] = [];
     for (let i = 0; i < files.length; i++) {
       const file = files[i];
-      if (file.size > 10 * 1024 * 1024) continue;
+      if (file.size > MAX_FILE_BYTES) continue;
       try {
         const bytes = new Uint8Array(await file.arrayBuffer());
         let binary = '';
@@ -221,29 +242,16 @@ export const useChatInput = (
     }
     setAttachedFiles(prev => [...prev, ...newFiles]);
     if (fileInputRef.current) fileInputRef.current.value = '';
+    textareaRef.current?.focus();
   }, []);
 
   const handleRemoveFile = (index: number) => setAttachedFiles(prev => prev.filter((_, i) => i !== index));
 
-  const handleRemoveMention = (index: number) => {
-    const mention = mentions[index];
-    setMentions(prev => prev.filter((_, i) => i !== index));
-    // Also remove the @Title from the text if it exists
-    setText(prev => prev.replace(`@${mention.title}`, ''));
-  };
-
-  const handleSwitchTab = (tabId: number) => {
-    chrome.tabs.update(tabId, { active: true }, (tab) => {
-      if (tab?.windowId) {
-        chrome.windows.update(tab.windowId, { focused: true });
-      }
-    });
-  };
-
   return {
     text,
-    setText,
     attachedFiles,
+    tooBig,
+    isEmpty,
     showMentions,
     setShowMentions,
     mentionQuery,
@@ -257,8 +265,5 @@ export const useChatInput = (
     startMention,
     handleFileChange,
     handleRemoveFile,
-    mentions,
-    handleRemoveMention,
-    handleSwitchTab,
   };
 };

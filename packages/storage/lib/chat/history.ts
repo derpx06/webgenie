@@ -22,11 +22,10 @@ const chatSessionsMetaStorage = createStorage<ChatSessionMetadata[]>(CHAT_SESSIO
 const getSessionMessagesKey = (sessionId: string) => `chat_messages_${sessionId}`;
 
 // Helper function to create storage for a specific session's messages
+// No liveUpdate on the two per-session storages: they are made anew for each call and nobody subscribes, so each one
+// left a change listener behind that was never removed.
 const getSessionMessagesStorage = (sessionId: string) => {
-  return createStorage<ChatMessage[]>(getSessionMessagesKey(sessionId), [], {
-    storageEnum: StorageEnum.Local,
-    liveUpdate: true,
-  });
+  return createStorage<ChatMessage[]>(getSessionMessagesKey(sessionId), [], { storageEnum: StorageEnum.Local });
 };
 
 // Helper function to get storage key for a specific session's agent state history
@@ -41,11 +40,13 @@ const getSessionAgentStepHistoryStorage = (sessionId: string) => {
       history: '',
       timestamp: 0,
     },
-    {
-      storageEnum: StorageEnum.Local,
-      liveUpdate: true,
-    },
+    { storageEnum: StorageEnum.Local },
   );
+};
+
+// Everything kept for a session besides its line in the list: its messages and the agent's recorded steps.
+const removeSessionData = async (sessionIds: string[]): Promise<void> => {
+  await chrome.storage.local.remove(sessionIds.flatMap(id => [getSessionMessagesKey(id), getSessionAgentStepHistoryKey(id)]));
 };
 
 // Helper function to get current timestamp in milliseconds
@@ -69,11 +70,8 @@ export function createChatHistoryStorage(): ChatHistoryStorage {
 
     clearAllSessions: async (): Promise<void> => {
       const sessionsMeta = await chatSessionsMetaStorage.get();
-      for (const sessionMeta of sessionsMeta) {
-        const messagesStorage = getSessionMessagesStorage(sessionMeta.id);
-        await messagesStorage.set([]);
-      }
       await chatSessionsMetaStorage.set([]);
+      await removeSessionData(sessionsMeta.map(session => session.id));
     },
 
     // Get session metadata without messages (for UI listing)
@@ -157,9 +155,7 @@ export function createChatHistoryStorage(): ChatHistoryStorage {
       // Remove session from metadata
       await chatSessionsMetaStorage.set(prevSessions => prevSessions.filter(session => session.id !== sessionId));
 
-      // Remove the session's messages
-      const messagesStorage = getSessionMessagesStorage(sessionId);
-      await messagesStorage.set([]);
+      await removeSessionData([sessionId]);
     },
 
     addMessage: async (sessionId: string, message: Message): Promise<ChatMessage> => {

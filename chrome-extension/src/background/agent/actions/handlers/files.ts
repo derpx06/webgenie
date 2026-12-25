@@ -12,6 +12,8 @@ import { matchRanges, passagesFor } from './content';
 const MAX_FILE_BYTES = 25 * 1024 * 1024;
 const MAX_CACHED_FILES = 5;
 const DEFAULT_WAIT_SECONDS = 30;
+/** A click that produces a file starts the download well within this; one that has not by then opened a page instead. */
+const START_WAIT_SECONDS = 10;
 const MIN_WAIT_SECONDS = 5;
 const MAX_WAIT_SECONDS = 120;
 const FIND_CONTEXT = 30;
@@ -75,7 +77,10 @@ export class FilesHandler extends BaseHandler {
     }
 
     const seconds = Math.min(MAX_WAIT_SECONDS, Math.max(MIN_WAIT_SECONDS, input.seconds ?? DEFAULT_WAIT_SECONDS));
-    const deadline = Date.now() + seconds * 1000;
+    const started = Date.now();
+    const deadline = started + seconds * 1000;
+    // A wait the model asked for is kept whole: a report a server builds first can take that long to start.
+    const startDeadline = input.seconds === undefined ? started + START_WAIT_SECONDS * 1000 : deadline;
     for (;;) {
       const items = await browser.searchDownloads({ limit: 50, orderBy: ['-startTime'] });
       const fresh = items.find(item => !before.has(item.id));
@@ -93,10 +98,10 @@ export class FilesHandler extends BaseHandler {
         this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_OK, `Downloaded ${name}`);
         return new ActionResult({ extractedContent: msg, includeInMemory: true, ...(held ? { error: msg } : {}) });
       }
-      if (Date.now() >= deadline) {
+      if (Date.now() >= (fresh ? deadline : startDeadline)) {
         const msg = fresh
           ? `${baseName(fresh.filename) || 'The file'} is still downloading after ${seconds} s. Wait and check the downloads in the state, or call download again with more seconds.`
-          : `No file was downloaded within ${seconds} s. The element may open a page instead of producing a file: check the page state, and read that page.`;
+          : `No file was downloaded within ${Math.round((startDeadline - started) / 1000)} s. The element may open a page instead of producing a file: check the page state, and read that page. If the site says it is still preparing the file, call download again with seconds.`;
         this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_FAIL, msg);
         return new ActionResult({ error: msg, includeInMemory: true });
       }
@@ -108,7 +113,9 @@ export class FilesHandler extends BaseHandler {
     const path = input.path.trim();
     this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_START, `Reading ${baseName(path) || path}`);
     let name = baseName(path) || 'file';
-    let bytes = this.cache.get(name);
+    // Two addresses often end in the same name (2023/report.pdf, 2024/report.pdf, …/download).
+    const key = /^https?:\/\//i.test(path) ? path : name;
+    let bytes = this.cache.get(key);
 
     if (!bytes) {
       let source = '';
@@ -152,14 +159,14 @@ export class FilesHandler extends BaseHandler {
       const binary = atob(reply.base64);
       bytes = new Uint8Array(binary.length);
       for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-      this.cache.set(name, bytes);
+      this.cache.set(key, bytes);
       // Only the newest few files are worth keeping in the worker's memory.
-      for (const key of [...this.cache.keys()].slice(0, Math.max(0, this.cache.size - MAX_CACHED_FILES))) this.cache.delete(key);
+      for (const old of [...this.cache.keys()].slice(0, Math.max(0, this.cache.size - MAX_CACHED_FILES))) this.cache.delete(old);
     }
 
-    let parsed: ReturnType<typeof parseFile>;
+    let parsed: Awaited<ReturnType<typeof parseFile>>;
     try {
-      parsed = parseFile(name, bytes);
+      parsed = await parseFile(name, bytes, input.find ? Infinity : undefined);
     } catch (error) {
       return this.fail(`${name} could not be read: ${error instanceof Error ? error.message : String(error)}. It may not be the format its name says.`);
     }

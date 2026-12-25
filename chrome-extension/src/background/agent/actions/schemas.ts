@@ -51,7 +51,7 @@ export const doneActionSchema: ActionSchema = {
   name: 'done',
   irreversible: 'never',
   description:
-    'Propose the finished answer, alone in the response; the planner checks it against the page. Also when the task cannot be completed.',
+    'Propose the finished answer; the planner checks it against the page. Only assert, task_notes, save_findings or remember may come before it in the response. Also when the task cannot be completed.',
   schema: z.object({
     text: z
       .string()
@@ -223,7 +223,7 @@ export const taskNotesActionSchema: ActionSchema = {
   name: 'task_notes',
   irreversible: 'never',
   description:
-    "Your working memory, shown every step: the task's parts as a checklist (add them first on a multi-part task, complete each once answered) and notes on what you tried and what is next. The answer goes in save_findings.",
+    "Your working memory, shown every step: a checklist (only when several separate things are asked for; add once, complete each once answered) and notes on what you tried. Send it with your next action, never alone. The answer goes in save_findings.",
   schema: z.object({
     action: z
       .enum(['add_parts', 'complete_parts', 'reorder_parts', 'note', 'replace_notes', 'clear_notes'])
@@ -313,6 +313,18 @@ export const selectDropdownOptionActionSchema: ActionSchema = {
   }),
 };
 
+export const applyFilterActionSchema: ActionSchema = {
+  name: 'apply_filter',
+  irreversible: 'never',
+  description:
+    'Set one filter or sort of a list in a single step: opens the panel at index and the section in it, picks the choice, presses that panel\'s Apply, and says what the page then shows.',
+  schema: z.object({
+    index: elementIndex,
+    filter: z.string().optional().describe('the section, e.g. Job type; when it is inside a "Filter" panel, give that button as index'),
+    choice: z.string().describe('the choice to set, as the site words it, e.g. Permanent'),
+  }),
+};
+
 export const waitForActionSchema: ActionSchema = {
   name: 'wait_for',
   irreversible: 'never',
@@ -322,7 +334,7 @@ export const waitForActionSchema: ActionSchema = {
     condition: z
       .enum(['text', 'text_gone', 'element_gone', 'network_idle'])
       .optional()
-      .describe('text appears / text is gone / the element at index is gone / loading finished, which is the default'),
+      .describe('defaults to network_idle'),
     text: z.string().optional().describe('the text, for text and text_gone; matched as whole words, case-insensitive'),
     index: z.number().int().optional().describe('the element, for element_gone'),
     seconds: z.number().int().optional().describe('longest wait, 1-30; defaults to 10'),
@@ -433,11 +445,13 @@ export const fetchJsonActionSchema: ActionSchema = {
 export const downloadActionSchema: ActionSchema = {
   name: 'download',
   irreversible: 'maybe',
+  commitDeciding: true,
   description:
-    'Click a link or button that produces a file and wait for the browser to save it. read_file then reads it. For a file, not for a link that opens a page.',
+    'Click a link or button that produces a file and wait until it is saved, for read_file. Not for a link that opens a page.',
   schema: z.object({
     index: elementIndex,
-    seconds: z.number().int().optional().describe('longest wait for the file, 5-120; defaults to 30'),
+    seconds: z.number().int().optional().describe('longest wait, 5-120; default 30'),
+    commits: commitsField,
   }),
 };
 
@@ -634,6 +648,7 @@ export const ALL_ACTION_SCHEMAS: ActionSchema[] = [
   scrollActionSchema,
   sendKeysActionSchema,
   selectDropdownOptionActionSchema,
+  applyFilterActionSchema,
   waitForActionSchema,
   askHumanActionSchema,
   readPageActionSchema,

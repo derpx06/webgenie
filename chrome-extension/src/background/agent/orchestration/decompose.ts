@@ -87,6 +87,31 @@ export function refuseSplit(plan: RawPlan): string | null {
   return null;
 }
 
+/** What a one-clause request may be written with: Latin letters, digits and marks that do not set items apart. */
+const ONE_CLAUSE = new RegExp('^[\\p{Script=Latin}0-9 !"#$%\'()\\-.=?@_’“”€£]+$', 'u');
+/** Words that join, enumerate or compare, in English, Spanish, Portuguese, French and German. */
+const JOINING =
+  /\b(and|or|vs|versus|compar\w*|each|both|every|all|plus|also|then|than|between|across|several|multiple|different|two|three|four|five|sites|websites|stores|shops|y|e|o|u|ou|et|ni|cada|ambos|ambas|todos|todas|entre|varios|varias|chaque|tous|toutes|plusieurs|puis|und|oder|jede[mnrs]?|alle[mnrs]?|beide[mnrs]?|vergleich\w*|zwischen|mehrere[nr]?|dann)\b/i;
+const HOST = /[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}/gi;
+
+/**
+ * Whether a request is so plainly one line of work that asking for a split cannot help: `refuseSplit` only takes two or
+ * more parts on different sites, and a short single clause that names at most one site has no two parts. Anything
+ * doubtful is not, and is asked about.
+ */
+export function isPlainlyOneTask(task: string): boolean {
+  const text = task.trim();
+  return (
+    text.length > 0 &&
+    text.length <= 80 &&
+    ONE_CLAUSE.test(text) &&
+    // A second sentence is a second clause.
+    !/[.?!]\s/.test(text) &&
+    !JOINING.test(text) &&
+    (text.match(HOST) ?? []).length <= 1
+  );
+}
+
 /** "books.toscrape.com" or a full address as a page to open, or undefined when the part has no site of its own. */
 function siteUrl(site: unknown): string | undefined {
   if (typeof site !== 'string' || !site.trim()) return undefined;

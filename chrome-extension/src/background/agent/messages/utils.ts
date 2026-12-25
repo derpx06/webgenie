@@ -1,5 +1,5 @@
 import { jsonrepair } from 'jsonrepair';
-import { type BaseMessage, AIMessage, HumanMessage, SystemMessage, ToolMessage } from '@langchain/core/messages';
+import { type BaseMessage, type MessageContent, AIMessage, HumanMessage, SystemMessage, ToolMessage } from '@langchain/core/messages';
 
 import { guardrails } from '@src/background/services/guardrails';
 import { ResponseParseError } from '../agents/errors';
@@ -13,11 +13,11 @@ export const UNTRUSTED_CONTENT_TAG_END = '</nano_untrusted_content>';
 /**
  * Tag for user request
  */
-const USER_REQUEST_TAG_START = '<nano_user_request>';
-const USER_REQUEST_TAG_END = '</nano_user_request>';
+export const USER_REQUEST_TAG_START = '<nano_user_request>';
+export const USER_REQUEST_TAG_END = '</nano_user_request>';
 
-const ATTACHED_FILES_TAG_START = '<nano_attached_files>';
-const ATTACHED_FILES_TAG_END = '</nano_attached_files>';
+export const ATTACHED_FILES_TAG_START = '<nano_attached_files>';
+export const ATTACHED_FILES_TAG_END = '</nano_attached_files>';
 
 /**
  * Remove think tags from model output
@@ -191,50 +191,20 @@ export function mergeSuccessiveMessages(
   classToMerge: typeof HumanMessage | typeof AIMessage,
 ): BaseMessage[] {
   const mergedMessages: BaseMessage[] = [];
-  let streak = 0;
-
-  type TextContentItem = {
-    type: 'text';
-    text: string;
-  };
-
-  function isTextContentItem(item: unknown): item is TextContentItem {
-    return Boolean(
-      item &&
-        typeof item === 'object' &&
-        'type' in item &&
-        (item as { type?: unknown }).type === 'text' &&
-        'text' in item &&
-        typeof (item as { text?: unknown }).text === 'string',
-    );
-  }
-
+  const parts = (content: MessageContent) => (typeof content === 'string' ? [{ type: 'text' as const, text: content }] : content);
   for (const message of messages) {
-    if (message instanceof classToMerge) {
-      streak += 1;
-      if (streak > 1) {
-        const lastMessage = mergedMessages[mergedMessages.length - 1];
-        if (Array.isArray(message.content)) {
-          // Handle array content case
-          if (typeof lastMessage.content === 'string') {
-            const textContent = message.content.find(isTextContentItem);
-            if (textContent && 'text' in textContent) {
-              lastMessage.content += textContent.text;
-            }
-          }
-        } else {
-          // Handle string content case
-          if (typeof lastMessage.content === 'string' && typeof message.content === 'string') {
-            lastMessage.content += message.content;
-          }
-        }
-      } else {
-        mergedMessages.push(message);
-      }
-    } else {
+    const last = mergedMessages.at(-1);
+    if (!(message instanceof classToMerge) || !(last instanceof classToMerge)) {
       mergedMessages.push(message);
-      streak = 0;
+      continue;
     }
+    // A new message each time: these are the ones the history holds, and written into, the page's text became part of the
+    // user's own request there, for every later call and for the checks that read the user's words.
+    const content =
+      typeof last.content === 'string' && typeof message.content === 'string'
+        ? `${last.content}\n\n${message.content}`
+        : ([...parts(last.content), ...parts(message.content)] as MessageContent);
+    mergedMessages[mergedMessages.length - 1] = new classToMerge({ content });
   }
 
   return mergedMessages;

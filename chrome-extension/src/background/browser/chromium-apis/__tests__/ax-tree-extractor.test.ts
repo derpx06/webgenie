@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { buildDomState, coveringLayer, documentLayout, getAXTreeState, isSkipLink, parseRadius, type AXNode, type FrameTree } from '../ax-tree-extractor';
+import { buildDomState, coveringLayer, documentLayout, getAXTreeState, isSkipLink, parseRadius, SECRET_LABEL, spokenName, type AXNode, type FrameTree } from '../ax-tree-extractor';
 import { pruneAXTree } from '../../dom/ax-tree-pruner';
 import type { DOMElementNode } from '../../dom/views';
 
@@ -281,6 +281,15 @@ describe('native selects', () => {
     expect(state.selectorMap.get(1)?.attributes['aria-label']).toBe('Continue');
   });
 
+  it('says which options cannot be chosen, and every one that is', () => {
+    const nodes = selectTree(4, 0);
+    nodes.find(node => node.nodeId === 'o2')!.properties = [{ name: 'selected', value: { value: true } }];
+    nodes.find(node => node.nodeId === 'o3')!.properties = [{ name: 'disabled', value: { value: true } }];
+    const { attributes } = pruneAXTree(buildDomState([{ key: 'main', nodes, layout }], null)).selectorMap.get(0)!;
+    expect(attributes.value).toBe('Country 0 | Country 2');
+    expect(attributes.options).toBe('Country 0 | Country 1 | Country 2 | Country 3 (disabled)');
+  });
+
   it('keeps ARIA listbox options as their own elements', () => {
     const nodes: AXNode[] = [
       { nodeId: '1', role: { value: 'RootWebArea' }, childIds: ['l'] },
@@ -394,6 +403,86 @@ describe('cursor as a clickability signal', () => {
     ];
     const state = pruneAXTree(buildDomState([{ key: 'main', nodes, layout: documentLayout(doc as never, strings) }], { width: 1000, height: 800 }));
     expect(state.elementTree.clickableElementsToString()).toContain('disabled="true"');
+  });
+});
+
+describe('a control with no name of any kind', () => {
+  it('a tick box takes the text beside it, never the next one\'s', () => {
+    const box = (nodeId: string, id: number): AXNode => ({ nodeId, role: { value: 'checkbox' }, name: { value: '' }, backendDOMNodeId: id });
+    const text = (nodeId: string, value: string): AXNode => ({ nodeId, role: { value: 'StaticText' }, name: { value } });
+    const nodes: AXNode[] = [
+      { nodeId: '1', role: { value: 'RootWebArea' }, childIds: ['2', '3', '4', '5', '6', '7'] },
+      text('2', 'Width (Inches):'), box('3', 30), text('4', '33 (16)'), box('5', 50), text('6', '36 (310)'), box('7', 70),
+    ];
+    const layout = layoutOf([[30, { tagName: 'input', x: 0 }], [50, { tagName: 'input', x: 0, y: 40 }], [70, { tagName: 'input', x: 0, y: 80 }]]);
+    const names = [...buildDomState([{ key: 'main', nodes, layout }], { width: 1000, height: 800 }).selectorMap.values()].map(node => node.attributes['aria-label'] ?? '');
+    expect(names).toEqual(['33 (16)', '36 (310)', '']);
+  });
+
+  it('says what it stands beside, and a named one says nothing', () => {
+    const button = (nodeId: string, id: number, name = ''): AXNode => ({ nodeId, role: { value: 'button' }, name: { value: name }, backendDOMNodeId: id });
+    const nodes: AXNode[] = [{ nodeId: '1', role: { value: 'RootWebArea' }, childIds: ['2', '3', '4'] }, button('2', 20, '1Y'), button('3', 30, 'All'), button('4', 40)];
+    const layout = layoutOf([[20, { tagName: 'button', x: 0 }], [30, { tagName: 'button', x: 60 }], [40, { tagName: 'button', x: 120 }]]);
+    const shown = pruneAXTree(buildDomState([{ key: 'main', nodes, layout }], { width: 1000, height: 800 })).elementTree.clickableElementsToString();
+    expect(shown).toContain('<button near="right of All" />');
+    expect(shown.match(/near=/g)).toHaveLength(1);
+  });
+});
+
+describe('the chosen one of a row of controls', () => {
+  // div > button*4, each with its text; `odd` is drawn on black, `faint` on a slightly tinted white.
+  const row = (backgrounds: string[]) => {
+    const strings = ['BUTTON', 'DIV', '#text', '400', 'rgb(0, 0, 0)', 'pointer', ...backgrounds, ...backgrounds.map((_, i) => `Day ${i}`)];
+    const n = backgrounds.length;
+    const at = (text: string) => strings.indexOf(text);
+    const style = (background: string) => [-1, -1, -1, -1, -1, -1, at('pointer'), at(background), at('rgb(0, 0, 0)'), at('400')];
+    return documentLayout({
+      frameId: -1,
+      nodes: {
+        nodeName: [1, ...backgrounds.flatMap(() => [0, 2])],
+        nodeType: [1, ...backgrounds.flatMap(() => [1, 3])],
+        backendNodeId: [100, ...backgrounds.flatMap((_, i) => [i, 50 + i])],
+        nodeValue: [-1, ...backgrounds.flatMap((_, i) => [-1, at(`Day ${i}`)])],
+        parentIndex: [-1, ...backgrounds.flatMap((_, i) => [0, 1 + i * 2])],
+        attributes: Array.from({ length: 1 + n * 2 }, () => []),
+      },
+      layout: {
+        nodeIndex: Array.from({ length: 1 + n * 2 }, (_, i) => i),
+        bounds: Array.from({ length: 1 + n * 2 }, () => [0, 0, 50, 20]),
+        styles: [style('rgb(255, 255, 255)'), ...backgrounds.flatMap(background => [style(background), style(background)])],
+      },
+    }, strings).nodes;
+  };
+  const marked = (backgrounds: string[]) => backgrounds.flatMap((_, i) => (row(backgrounds).get(i)?.attributes.highlighted ? [i] : []));
+  const white = 'rgb(255, 255, 255)';
+
+  it('is marked when it alone is drawn apart, and nothing is when none or two are', () => {
+    expect(marked([white, white, 'rgb(20, 20, 20)', white])).toEqual([2]);
+    expect(marked([white, white, 'rgb(245, 245, 250)', white])).toEqual([]);
+    expect(marked([white, 'rgb(20, 20, 20)', 'rgb(20, 20, 20)', white])).toEqual([]);
+    expect(marked([white, 'rgb(20, 20, 20)'])).toEqual([]);
+  });
+});
+
+describe('controls that are only an icon', () => {
+  // button > svg.icon-Search, a labelled button with the same icon, and a button whose class says nothing.
+  const strings = ['BUTTON', 'svg', 'class', 'IconSearch', 'research-panel', 'BODY'];
+  const doc = {
+    frameId: 0,
+    nodes: { nodeName: [5, 0, 1, 0, 1, 0], backendNodeId: [10, 11, 12, 13, 14, 15], parentIndex: [-1, 0, 1, 0, 3, 0], attributes: [[], [], [2, 3], [], [2, 3], [2, 4]] },
+    layout: { nodeIndex: [0, 1, 2, 3, 4, 5], bounds: [[0, 0, 800, 600], [10, 10, 40, 40], [15, 15, 20, 20], [60, 10, 90, 40], [65, 15, 20, 20], [200, 10, 40, 40]] },
+  };
+  it('are named by the picture, and only when nothing else names them', () => {
+    const nodes: AXNode[] = [
+      { nodeId: '1', role: { value: 'RootWebArea' }, childIds: ['2', '3', '4'], backendDOMNodeId: 10 },
+      { nodeId: '2', role: { value: 'button' }, backendDOMNodeId: 11 },
+      { nodeId: '3', role: { value: 'button' }, name: { value: 'Find a shop' }, backendDOMNodeId: 13 },
+      { nodeId: '4', role: { value: 'button' }, backendDOMNodeId: 15 },
+    ];
+    const text = pruneAXTree(buildDomState([{ key: 'main', nodes, layout: documentLayout(doc as never, strings) }], { width: 800, height: 600 })).elementTree.clickableElementsToString();
+    expect(text).toContain('<button icon="search" />');
+    expect(text.match(/icon=/g)).toHaveLength(1);
+    expect(text).toContain('Find a shop');
   });
 });
 
@@ -630,6 +719,28 @@ describe('getAXTreeState on a slow page', () => {
     expect(state.unreadable).toBeUndefined();
   });
 
+  it('takes the first answer when it is only late, instead of dropping it for the second', async () => {
+    vi.useFakeTimers();
+    const { page } = pageWith([() => new Promise(resolve => setTimeout(() => resolve({ nodes }), 4000))]);
+    let state: Awaited<ReturnType<typeof getAXTreeState>> | undefined;
+    void getAXTreeState(page).then(read => (state = read));
+    await vi.advanceTimersByTimeAsync(4100);
+    expect(state).toBeDefined();
+    expect(state?.unreadable).toBeUndefined();
+  });
+
+  it('does not ask a frame with no address for its listeners, which would hold the read', async () => {
+    const { page, send } = pageWith([() => Promise.resolve({ nodes }), () => Promise.resolve({ nodes: [] })]);
+    const main = page.mainFrame();
+    const evaluateHandle = vi.fn(() => new Promise(() => undefined));
+    const lazy = { client: { send }, _id: 'lazy', detached: false, url: () => '', parentFrame: () => main, evaluateHandle };
+    Object.assign(page, { frames: () => [main, lazy] });
+    const startedAt = Date.now();
+    await getAXTreeState(page);
+    expect(Date.now() - startedAt).toBeLessThan(500);
+    expect(evaluateHandle).not.toHaveBeenCalled();
+  });
+
   it('marks the page unreadable, not empty, when both tries time out', async () => {
     vi.useFakeTimers();
     const { page } = pageWith([]);
@@ -692,5 +803,77 @@ describe('stars drawn with CSS', () => {
     const rendered = pruneAXTree(buildDomState([{ key: 'main', nodes, layout: layout([[30, { 'data-rating': '1 of 5' }]]) }], null)).elementTree.clickableElementsToString();
     expect(rendered).toContain('Rating: 1 of 5');
     expect(rendered).toContain('£23.88');
+  });
+});
+
+describe('secret field values', () => {
+  const field = (id: number, name: string, value: string): AXNode => ({
+    nodeId: String(id), role: { value: 'textbox' }, name: { value: name }, value: { value }, backendDOMNodeId: id, childIds: [`${id}t`],
+  });
+  it('knows a card field by its name in any style, and leaves ordinary fields and expiry lists readable', () => {
+    const nodes: AXNode[] = [
+      { nodeId: '1', role: { value: 'RootWebArea' }, childIds: ['2', '3', '4', '5'] },
+      field(2, 'Number', '4111111111111111'),
+      field(3, 'Country', 'India'),
+      field(4, 'Street address', '12 Lake Road'),
+      { ...field(5, 'Expiry month', '02'), role: { value: 'combobox' } },
+    ];
+    const layout = layoutOf([
+      [2, { attributes: { name: 'creditCardNumber' } }],
+      [3, { attributes: { autocomplete: 'new-password' } }],
+      [4, { attributes: { autocomplete: 'new-password', name: 'street' } }],
+      [5, { tagName: 'select', attributes: { autocomplete: 'cc-exp-month' } }],
+    ]);
+    const shown = pruneAXTree(buildDomState([{ key: 'main', nodes, layout }], { width: 1000, height: 800 })).elementTree.clickableElementsToString();
+    expect(shown).not.toContain('4111');
+    expect(shown).toContain('India');
+    expect(shown).toContain('12 Lake Road');
+    expect(shown).toContain('value="02"');
+    for (const name of ['credit_card_number', 'card_cvc', 'billing_cvv']) expect(SECRET_LABEL.test(spokenName(name))).toBe(true);
+  });
+
+  it('does not send card numbers or one-time codes to the model', () => {
+    const nodes: AXNode[] = [
+      { nodeId: '1', role: { value: 'RootWebArea' }, childIds: ['2', '3', '4'] },
+      field(2, 'Card number', '4111111111111111'),
+      text('2t', '4111111111111111'),
+      field(3, 'Enter the code', '839201'),
+      text('3t', '839201'),
+      field(4, 'City', 'Pune'),
+      text('4t', 'Pune'),
+    ];
+    const layout = layoutOf([[2, {}], [3, { attributes: { autocomplete: 'one-time-code' } }], [4, {}]]);
+    const shown = pruneAXTree(buildDomState([{ key: 'main', nodes, layout }], { width: 1000, height: 800 })).elementTree.clickableElementsToString();
+    expect(shown).not.toContain('4111');
+    expect(shown).not.toContain('839201');
+    expect(shown).toContain('[hidden, 16 characters]');
+    expect(shown).toContain('Pune');
+  });
+});
+
+describe('tables', () => {
+  let next = 0;
+  const nodes: AXNode[] = [];
+  const add = (role: string, name: string, children: string[] = [], backend?: number): string => {
+    const nodeId = `n${next++}`;
+    nodes.push({ nodeId, role: { value: role }, name: { value: name }, childIds: children, ...(backend ? { backendDOMNodeId: backend } : {}) });
+    return nodeId;
+  };
+  const cell = (words: string, role = 'cell') => add(role, words, words ? [add('StaticText', words)] : []);
+
+  it('writes a row on one line, keeps its empty cells, and leaves a control its own line', () => {
+    const rows = [
+      add('row', '', ['Mug', 'Price', 'Old price', ''].map(words => cell(words, 'columnheader'))),
+      add('row', '', [cell('Blue'), cell('12'), cell('15'), add('cell', 'Buy', [add('button', 'Buy', [], 7)])]),
+      add('row', '', [cell('Red'), cell(''), cell('9'), cell('')]),
+    ];
+    const table = add('table', '', rows);
+    nodes.unshift({ nodeId: 'root', role: { value: 'RootWebArea' }, childIds: [table] });
+    const state = pruneAXTree(buildDomState([{ key: 'main', nodes, layout: { scrollX: 0, scrollY: 0, nodes: new Map() } }], null));
+    const lines = state.elementTree.clickableElementsToString().split('\n').map(line => line.trim());
+    expect(lines).toContain('| Mug | Price | Old price |');
+    expect(lines).toContain('| Blue | 12 | 15');
+    expect(lines).toContain('| Red |  | 9 |');
+    expect(lines.filter(line => /Buy/.test(line))).toHaveLength(1);
   });
 });

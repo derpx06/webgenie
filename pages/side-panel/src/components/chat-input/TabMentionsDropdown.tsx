@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { t } from '@extension/i18n';
 import { IconGlobe } from '../icons';
 
@@ -39,27 +39,37 @@ export const TabMentionsDropdown = ({ searchQuery, onSelect, onClose }: TabMenti
 
   useEffect(() => setSelectedIndex(0), [searchQuery]);
 
+  const listRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    listRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
+  }, [selectedIndex]);
+
+  // Captured on the window, before the message box sees the key: its Enter sends the message, half-typed "@tab" and all.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.isComposing || filtered.length === 0) return;
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault();
         const step = e.key === 'ArrowDown' ? 1 : -1;
-        setSelectedIndex(i => (i + step + filtered.length) % Math.max(1, filtered.length));
+        setSelectedIndex(i => (i + step + filtered.length) % filtered.length);
       } else if (e.key === 'Enter' && filtered[selectedIndex]) {
         e.preventDefault();
         onSelect(filtered[selectedIndex]);
       } else if (e.key === 'Escape') {
         onClose();
-      }
+      } else return;
+      e.stopPropagation();
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
   }, [filtered, selectedIndex, onSelect, onClose]);
 
   if (filtered.length === 0) return null;
 
   return (
-    <div className="wg-menu absolute inset-x-0 bottom-full z-50 mb-2 max-h-72 overflow-y-auto" style={{ background: 'var(--wg-surface)', backdropFilter: 'none' }} role="listbox" aria-label={t('chat_input_includeTab')}>
+    // Pressing the mouse here must not take focus from the box, which closes the list.
+    // eslint-disable-next-line jsx-a11y/interactive-supports-focus
+    <div ref={listRef} onMouseDown={e => e.preventDefault()} className="wg-menu absolute inset-x-0 bottom-full z-50 mb-2 max-h-72 overflow-y-auto" style={{ background: 'var(--wg-surface)', backdropFilter: 'none' }} role="listbox" aria-label={t('chat_input_includeTab')}>
       <p className="wg-menu-label">{t('chat_input_includeTab')}</p>
       {filtered.map((tab, index) => (
         <button

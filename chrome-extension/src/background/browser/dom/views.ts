@@ -25,6 +25,8 @@ export const DEFAULT_INCLUDE_ATTRIBUTES = [
   'aria-selected',
   'aria-pressed',
   'aria-current',
+  // The one of its siblings the page draws apart from the rest, usually the chosen one.
+  'highlighted',
   'aria-haspopup',
   'aria-disabled',
   'aria-required',
@@ -116,6 +118,22 @@ export class DOMTextNode extends DOMBaseNode {
     return this.parent.isTopElement;
   }
 }
+
+const CELL_ROLES = new Set(['cell', 'gridcell', 'columnheader', 'rowheader']);
+
+export const isCell = (node: DOMBaseNode): node is DOMElementNode => node instanceof DOMElementNode && CELL_ROLES.has(node.attributes.role);
+
+/** The cells of a table row; none for anything else. */
+export const tableCells = (node: DOMElementNode): DOMElementNode[] => (node.attributes.role === 'row' ? node.children.filter(isCell) : []);
+
+const cellText = (cell: DOMElementNode): string => cell.getAllTextTillNextClickableElement().replace(/\s+/g, ' ').trim();
+
+const holdsControl = (node: DOMBaseNode): boolean => node instanceof DOMElementNode && (node.highlightIndex !== null || node.children.some(holdsControl));
+
+const insideControl = (node: DOMElementNode): boolean => {
+  for (let parent = node.parent; parent; parent = parent.parent) if (parent.highlightIndex !== null && !parent.scrollOnly) return true;
+  return false;
+};
 
 export class DOMElementNode extends DOMBaseNode {
   /** Short label for logs and error messages, e.g. `[3]<select>`. */
@@ -275,6 +293,11 @@ export class DOMElementNode extends DOMBaseNode {
       if (node instanceof DOMTextNode) {
         textParts.push(node.text);
       } else if (node instanceof DOMElementNode) {
+        const cells = maxDepth === -1 ? tableCells(node) : [];
+        if (cells.length > 1) {
+          textParts.push(cells.map(cellText).join(' | '));
+          return;
+        }
         for (const child of node.children) {
           collectText(child, currentDepth + 1);
         }
@@ -298,6 +321,7 @@ export class DOMElementNode extends DOMBaseNode {
     const SEMANTIC_LAYOUT_TAGS = ['nav', 'header', 'main', 'footer', 'aside', 'section', 'ul', 'ol', 'table', 'form', 'article', 'dialog', 'menu'];
     const SEMANTIC_ROLES = ['navigation', 'banner', 'main', 'contentinfo', 'complementary', 'list', 'table', 'form', 'dialog'];
 
+    const described = new Set<string>();
     const processNode = (node: DOMBaseNode, depth: number): void => {
       let nextDepth = depth;
       const depthStr = '\t'.repeat(depth);
@@ -311,7 +335,27 @@ export class DOMElementNode extends DOMBaseNode {
         }
 
         const isClickable = node.highlightIndex !== null;
-        
+
+        // A table row is one line, its cells apart and the empty ones kept: written one below the other, a row with no
+        // price showed its old price as the price. A cell that holds a control keeps the control's own line.
+        if (!isClickable && tableCells(node).length > 1 && !insideControl(node)) {
+          let cells: string[] = [];
+          const flush = () => {
+            if (cells.some(Boolean)) formattedText.push(`${depthStr}| ${cells.join(' | ')}`);
+            cells = [];
+          };
+          for (const child of node.children) {
+            if (isCell(child) && !holdsControl(child)) {
+              cells.push(cellText(child));
+              continue;
+            }
+            flush();
+            processNode(child, depth);
+          }
+          flush();
+          return;
+        }
+
         let isSemanticLayout = false;
         if (!isClickable) {
           const tagLower = (node.tagName ?? '').toLowerCase();
@@ -398,6 +442,19 @@ export class DOMElementNode extends DOMBaseNode {
               delete attributesToInclude['aria-disabled'];
               attributesToInclude['disabled'] = 'true';
             }
+
+            // Usage hints a library puts on every item ("Press space bar to start a drag…") say it all the first time.
+            const description = attributesToInclude['aria-description'] ?? '';
+            if (description.length > 40) {
+              if (described.has(description)) delete attributesToInclude['aria-description'];
+              described.add(description);
+            }
+
+            // Nothing names this control but its picture.
+            if (node.attributes.icon && ownText === '' && !['aria-label', 'title', 'placeholder', 'value', 'alt', 'name'].some(key => node.attributes[key]?.trim())) {
+              attributesToInclude.icon = node.attributes.icon;
+            }
+            if (node.attributes.near) attributesToInclude.near = node.attributes.near;
 
              if (Object.keys(attributesToInclude).length > 0) {
                attributesHtmlStr = Object.entries(attributesToInclude)
@@ -690,6 +747,8 @@ export interface DOMState {
   selectorMap: Map<number, DOMElementNode>;
   /** The main document could not be read in time: an unknown page, not an empty one. */
   unreadable?: boolean;
+  /** Unreadable, and the page's script answers nothing at all: waiting longer will not help. */
+  frozen?: boolean;
 }
 
 /** What an element is called, for matching it across reads: the same frame, tag, role and accessible name. */
@@ -719,4 +778,31 @@ export function resolveByIdentity(chosen: DOMElementNode, selectorMap: Map<numbe
     else sameName = index;
   }
   return ambiguous ? null : sameName;
+}
+
+const FILTER_WORDS = /\b(filters?|sort(ed)?( by)?|refine|order by)\b/i;
+const MAX_FILTER_CONTROLS = 60;
+
+/**
+ * The controls that narrow or order a list, so a long element list that is cut to a window around the viewport can
+ * keep them: what is named for filtering or sorting (or sits in a region that is) first, then tick boxes, radios,
+ * switches, sliders and selects.
+ * ponytail: English names only; the native and ARIA control kinds are found in any language.
+ */
+export function filterControlIndexes(selectorMap: Map<number, DOMElementNode>): number[] {
+  const named: number[] = [];
+  const choices: number[] = [];
+  for (const [index, node] of selectorMap) {
+    const { role = '', type = '', 'aria-label': ariaLabel } = node.attributes;
+    const label = ariaLabel || node.getAllTextTillNextClickableElement(2);
+    let inRegion = false;
+    for (let parent = node.parent; parent && !inRegion; parent = parent.parent) {
+      inRegion = FILTER_WORDS.test(parent.attributes['aria-label'] ?? '');
+    }
+    if (inRegion || (label.length <= 40 && FILTER_WORDS.test(label))) named.push(index);
+    else if (/^(checkbox|radio|switch|slider)$/.test(role) || /^(checkbox|radio|range)$/.test(type) || node.tagName === 'select') {
+      choices.push(index);
+    }
+  }
+  return [...named, ...choices].slice(0, MAX_FILTER_CONTROLS);
 }

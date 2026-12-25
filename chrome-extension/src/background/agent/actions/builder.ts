@@ -18,6 +18,7 @@ import {
   assertActionSchema,
   calculateActionSchema,
   selectDropdownOptionActionSchema,
+  applyFilterActionSchema,
   waitForActionSchema,
   scrollActionSchema,
   askHumanActionSchema,
@@ -274,6 +275,7 @@ export class ActionBuilder {
         selectDropdownOptionActionSchema,
         true,
       ),
+      new Action((input) => this.interactionHandler.handleApplyFilter(input), applyFilterActionSchema, true),
     ];
   }
 

@@ -2,7 +2,7 @@ import { createLogger } from '../../../log';
 import type { DOMElementNode } from '../../../browser/dom/views';
 import type { RouteStep, SavedRoute } from './types';
 import { untrustedInline } from '../../messages/utils';
-import { MEMORY_KEY_PREFIX } from './clear';
+import { inOrder, MEMORY_KEY_PREFIX } from './clear';
 
 const logger = createLogger('RouteMemory');
 
@@ -113,10 +113,12 @@ export const RouteMemory = {
     const key = routeKey(startUrl);
     if (!key || steps.length === 0) return;
     try {
-      const routes = (await load()).filter(route => route.key !== key);
-      routes.push({ key, steps: steps.slice(0, MAX_STEPS), savedAt: Date.now() });
-      await chrome.storage.local.set({ [ROUTES_KEY]: routes.slice(-MAX_ROUTES) });
-      await chrome.storage.local.remove(LEGACY_KEYS);
+      await inOrder(async () => {
+        const routes = (await load()).filter(route => route.key !== key);
+        routes.push({ key, steps: steps.slice(0, MAX_STEPS), savedAt: Date.now() });
+        await chrome.storage.local.set({ [ROUTES_KEY]: routes.slice(-MAX_ROUTES) });
+        await chrome.storage.local.remove(LEGACY_KEYS);
+      });
     } catch (error) {
       logger.error('Saving the route failed:', error);
     }

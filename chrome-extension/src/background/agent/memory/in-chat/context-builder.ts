@@ -1,8 +1,9 @@
-import { AIMessage, HumanMessage, SystemMessage, ToolMessage, type BaseMessage } from '@langchain/core/messages';
+import { AIMessage, HumanMessage, ToolMessage, type BaseMessage, type SystemMessage } from '@langchain/core/messages';
+import { pageLines } from '../../validation/observation';
 import type { AgentContext } from '../../types';
 import type { TranscriptEntry } from '../../messages/service';
-import { defangTags } from '../../messages/utils';
-import { unmatchedRequirements } from '../../validation/done-evidence';
+import { defangTags, splitUserTextAndAttachments } from '../../messages/utils';
+import { linksLikeTask, conditionCues, unmatchedRequirements } from '../../validation/done-evidence';
 import { renderTodos } from '../../types';
 
 /**
@@ -13,7 +14,9 @@ import { renderTodos } from '../../types';
 const MIN_RECENT_TURNS = 3;
 const TURN_BLOCK = 8;
 const EARLIER_STEPS_CHARS = 1500;
-const PLANNER_STEPS_CHARS = 4000;
+const PLANNER_STEPS_CHARS = 16_000;
+/** The planner's oldest steps leave this many at a time, so the start of its list stays the same bytes between drops. */
+const PLANNER_STEPS_BLOCK = 10;
 const STEP_TEXT_CHARS = 200;
 const FINDINGS_CHARS = 1500;
 /** Room for older findings shown as their claim only, past the budget for whole findings. */
@@ -63,8 +66,12 @@ function readTranscript(entries: TranscriptEntry[]): TranscriptItem[] {
   return items.filter(item => item.kind === 'user' || isComplete(item));
 }
 
-/** One line per tool turn (actions, results, memory); the newest lines are kept within the budget. */
-export function renderTurnsAsText(turns: Array<{ ai: AIMessage; results: ToolMessage[] }>, maxChars: number): string {
+/**
+ * One line per tool turn (actions, results, memory); the newest lines are kept within the budget. With `block`, the
+ * oldest leave that many at a time: one more dropped line on every call changed the start of the list, and nothing
+ * after it could be cached (live, 8% of a planner's text was shared with the call before).
+ */
+export function renderTurnsAsText(turns: Array<{ ai: AIMessage; results: ToolMessage[] }>, maxChars: number, block = 1): string {
   const lines = turns.map(({ ai, results }) => {
     const resultById = new Map(
       results.map(result => [result.tool_call_id, typeof result.content === 'string' ? result.content : JSON.stringify(result.content)]),
@@ -79,23 +86,24 @@ export function renderTurnsAsText(turns: Array<{ ai: AIMessage; results: ToolMes
     return `- ${actions.join('; ')}${memory ? ` (memory: ${oneLine(memory, STEP_TEXT_CHARS)})` : ''}`;
   });
 
-  const kept: string[] = [];
+  let from = lines.length;
   let used = 0;
-  for (let i = lines.length - 1; i >= 0; i--) {
-    if (used + lines[i].length + 1 > maxChars) {
-      kept.unshift(`- ...${i + 1} earlier steps omitted`);
-      break;
-    }
-    kept.unshift(lines[i]);
-    used += lines[i].length + 1;
-  }
-  return kept.join('\n');
+  while (from > 0 && used + lines[from - 1].length + 1 <= maxChars) used += lines[--from].length + 1;
+  const whole = Math.ceil(from / block) * block;
+  if (whole < lines.length) from = whole;
+  return [...(from > 0 ? [`- ...${from} earlier steps omitted`] : []), ...lines.slice(from)].join('\n');
 }
 
 /** YYYY-MM-DD HH:mm in the browser's time zone. */
 export function localDateTime(date: Date): string {
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+/** The weekday and the months around, spelled out: on 25 December a small model took "next month" for February. */
+export function relativeDates(date: Date): string {
+  const month = (offset: number) => new Date(date.getFullYear(), date.getMonth() + offset, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+  return `a ${date.toLocaleDateString('en-US', { weekday: 'long' })}; last month was ${month(-1)}, next month is ${month(1)}`;
 }
 
 function withHeader(state: HumanMessage, header: string): HumanMessage {
@@ -113,7 +121,7 @@ export class ContextBuilder {
    */
   private static runStamp(context: AgentContext): string {
     if (context.runStamp?.url !== context.taskStartUrl) {
-      const today = `[TODAY]\n${localDateTime(new Date())}. Dates before it are in the past, whatever your own knowledge suggests.`;
+      const today = `[TODAY]\n${localDateTime(new Date())}, ${relativeDates(new Date())}. Dates before it are in the past, whatever your own knowledge suggests.`;
       const startedOn = context.taskStartUrl ? `\n\n[TASK STARTED ON]\n${context.taskStartUrl}` : '';
       context.runStamp = { url: context.taskStartUrl, text: `${today}${startedOn}` };
     }
@@ -152,11 +160,20 @@ export class ContextBuilder {
       ].join('\n')
       : '';
     if (contractBlock) sections.push(contractBlock);
+    // The schema says to omit it, and 96 of 96 later plans on 30 live tasks wrote it out again for nothing.
+    if (actor === 'planner' && context.brief) sections.push('[BRIEF]\nalready kept from the first plan: leave the brief argument out');
     addList(
       'REQUIREMENTS',
-      (context.requirements ?? []).map(item => `- ${item.status}: ${item.requirement}${item.evidence ? ` (${item.evidence})` : ''}`),
-      800,
+      (context.requirements ?? []).map(item => `- ${item.status}: ${item.requirement}${item.evidence ? ` (${oneLine(item.evidence, 120)})` : ''}`),
+      // Room for a full list: the planner has to repeat all of it, and one it cannot see is one it drops.
+      3200,
     );
+    if (actor === 'planner' && context.nSteps > 0 && (context.requirements ?? []).length === 0) {
+      const cues = conditionCues(splitUserTextAndAttachments(context.messageManager?.latestTask?.() ?? '').userText);
+      if (cues.length > 0) {
+        sections.push(`[REQUIREMENTS]\nnone listed, but the request says ${cues.map(cue => `"${cue}"`).join(', ')}: list each condition of the request in requirements, with its status`);
+      }
+    }
 
     // The navigator has each action's result as a tool message; the validation summary would repeat it.
     const progressLines = actor === 'planner' ? (context.validatedProgress ?? []).slice(-12).map(record => `- ${record.status}: ${record.summary}`) : [];
@@ -164,6 +181,25 @@ export class ContextBuilder {
       ? `[VALIDATED PROGRESS]\n${this.formatLinesWithBudget(progressLines, 1000)}`
       : '';
     if (validatedBlock) sections.push(validatedBlock);
+
+    // What the navigator put to the page and the page confirmed. As one step among many it was passed over: live, "the second
+    // stop is X" was confirmed with its quote and the plan right after it answered with the second item of another list.
+    if (actor === 'planner') {
+      const confirmed = (context.assertions ?? []).filter(item => item.passed).slice(-4);
+      addList(
+        'QUOTES FOUND ON THE PAGE (the answer must agree with these, but a quote being there does not prove its claim: check it is the figure, row, list or option the task means)',
+        confirmed.map(item => `- ${oneLine(item.claim, 240)} — "${oneLine(item.evidence, 160)}"`),
+        1600,
+      );
+    }
+
+    const alike = linksLikeTask(context);
+    if (alike.length > 0) sections.push(`[WORDED LIKE THE TASK]\n${defangTags(alike.join('; '))}: consider it before a narrower or broader link.`);
+
+    // Told "this control most likely did nothing" about a click whose effect came a second later, a live run gave up on it.
+    if (context.quietClick && context.promptState && pageLines(context.promptState) !== context.quietClick) {
+      sections.push('[CORRECTION]\nThe page did change after your last click, later than its result says: read it below before deciding that the click failed.');
+    }
 
     // What this page cannot do: pending requirements no filter, sort or facet here matches, read off the page itself
     // rather than guessed at. The route that led here keeps the same note, so it is still there after the page is left.
@@ -260,17 +296,16 @@ export class ContextBuilder {
     const sections = this.stateSections(context, actor);
     const olderTurns = turns.filter(turn => !recentTurns.has(turn));
     if (olderTurns.length > 0) {
-      sections.push(
-        actor === 'planner'
-          ? `[Steps so far, oldest first]\n${renderTurnsAsText(olderTurns, PLANNER_STEPS_CHARS)}`
-          : `[Earlier steps]\n${renderTurnsAsText(olderTurns, EARLIER_STEPS_CHARS)}`,
-      );
+      // The planner's list only grows at its end, so it goes first: with the prompt and the task it is the part a provider
+      // can cache. Behind the plan and the requirements, which change every call, 157 of 160 live planner calls cached nothing.
+      if (actor === 'planner') sections.unshift(`[Steps so far, oldest first]\n${renderTurnsAsText(olderTurns, PLANNER_STEPS_CHARS, PLANNER_STEPS_BLOCK)}`);
+      else sections.push(`[Earlier steps]\n${renderTurnsAsText(olderTurns, EARLIER_STEPS_CHARS)}`);
     }
     // Plans, progress, findings and step summaries are model-written and may quote page text.
     const header = defangTags(sections.join('\n\n'));
 
-    // The per-task stamp rides with the system prompt so the prefix stays byte-identical from one call to the next.
-    const prefix = new SystemMessage(`${String(systemMessage.content)}\n\n${this.runStamp(context)}`);
-    return [prefix, ...transcript, withHeader(currentStateMessage, header)];
+    // The per-task stamp follows the system prompt in a message of its own: the prompt and the tools are then the same bytes
+    // for every task, so a task can reuse what the one before it cached (live, the first two calls of a task reused nothing).
+    return [systemMessage, new HumanMessage(this.runStamp(context)), ...transcript, withHeader(currentStateMessage, header)];
   }
 }

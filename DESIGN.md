@@ -1,36 +1,38 @@
 ---
 name: WebGenie (website)
-description: The marketing site's visual world. A night sky where the product is the light source; the same world at dusk in the light scheme.
+description: The marketing site's visual world. A aubergine night lit by the lamp, orchid rising from the product and rose at the edges; the same world as lilac mist in the light scheme.
 colors:
-  night-ground: "#0b0a12"
-  night-ground-2: "#100e1a"
-  night-surface: "#14121f"
-  night-surface-2: "#1a1727"
-  night-line: "rgba(232, 226, 255, 0.08)"
-  night-line-strong: "rgba(232, 226, 255, 0.15)"
-  night-ink: "#f4f2fb"
-  night-ink-2: "#bdb8d0"
-  night-ink-3: "#8f8aa6"
-  ember: "#f4b860"
-  genie-violet: "#a58bff"
-  night-link: "#c4b2ff"
-  night-danger: "#ff7a66"
-  moon-pill: "#f7f5ff"
-  dusk-ground: "#f6f4fb"
-  dusk-ground-2: "#eeebf7"
+  night-ground: "#140a1c"
+  night-ground-2: "#1a0f24"
+  night-surface: "#1d1128"
+  night-surface-2: "#251634"
+  night-line: "rgba(244, 222, 255, 0.085)"
+  night-line-strong: "rgba(244, 222, 255, 0.16)"
+  night-ink: "#f7effb"
+  night-ink-2: "#cdbcd8"
+  night-ink-3: "#a08cae"
+  orchid: "#dca8ff"
+  genie-rose: "#ff7fb8"
+  night-link: "#e6bfff"
+  night-danger: "#ff8370"
+  orchid-pill: "#d9a6ff"
+  pill-ink: "#1e0a2c"
+  dusk-ground: "#f8f3fa"
+  dusk-ground-2: "#f1e9f5"
   dusk-surface: "#ffffff"
-  dusk-surface-2: "#f9f8fd"
-  dusk-line: "rgba(32, 22, 72, 0.1)"
-  dusk-line-strong: "rgba(32, 22, 72, 0.18)"
-  dusk-ink: "#15121f"
-  dusk-ink-2: "#464159"
-  dusk-ink-3: "#625d78"
-  dusk-ember: "#a85f0c"
-  dusk-violet: "#5b3fd0"
-  dusk-danger: "#c0392b"
-  dusk-pill-hover: "#2b2640"
-  glow-violet: "rgba(124, 92, 255, 0.34)"
-  glow-ember: "rgba(244, 160, 72, 0.26)"
+  dusk-surface-2: "#fbf7fc"
+  dusk-line: "rgba(60, 18, 78, 0.1)"
+  dusk-line-strong: "rgba(60, 18, 78, 0.19)"
+  dusk-ink: "#1e0f29"
+  dusk-ink-2: "#4c3a58"
+  dusk-ink-3: "#6a5876"
+  dusk-orchid: "#8a2bc2"
+  dusk-rose: "#b8326f"
+  dusk-danger: "#c43d2b"
+  dusk-pill: "#c18af0"
+  dusk-pill-hover: "#cf9ff7"
+  glow-rose: "rgba(255, 92, 168, 0.22)"
+  glow-orchid: "rgba(176, 92, 255, 0.32)"
 typography:
   display:
     fontFamily: "Geist, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
@@ -89,20 +91,20 @@ spacing:
   wrap: "1200px"
 components:
   button-primary:
-    backgroundColor: "{colors.moon-pill}"
+    backgroundColor: "{colors.orchid-pill}"
     textColor: "{colors.night-ground}"
     rounded: "{rounded.pill}"
     padding: "0 20px"
     height: "44px"
   button-primary-lg:
-    backgroundColor: "{colors.moon-pill}"
+    backgroundColor: "{colors.orchid-pill}"
     textColor: "{colors.night-ground}"
     rounded: "{rounded.pill}"
     padding: "0 26px"
     height: "54px"
   button-primary-dusk:
-    backgroundColor: "{colors.dusk-ink}"
-    textColor: "{colors.dusk-surface}"
+    backgroundColor: "{colors.dusk-pill}"
+    textColor: "{colors.pill-ink}"
     rounded: "{rounded.pill}"
     padding: "0 20px"
     height: "44px"
@@ -127,7 +129,7 @@ components:
     rounded: "{rounded.pill}"
     padding: "6px 14px"
   pick-chip-on:
-    textColor: "{colors.ember}"
+    textColor: "{colors.orchid}"
     rounded: "{rounded.pill}"
     padding: "6px 14px"
   nav-link:
@@ -144,25 +146,25 @@ Scope: the marketing site in `website/` (home, guide, privacy, changelog). The e
 
 **Creative North Star: "The Lamp at Night"**
 
-A night-time extension site where the product is the light source. The ground is a deep indigo night; two soft lights, genie violet and ember amber, pool behind the hero and the closing section as blurred aurora fields, and the real recorded run of the extension sits in the glow as the brightest framed object on the page. Everything else stays quiet: one typeface, hairline borders, surfaces lifted from the ground one step at a time.
+A night-time extension site where the product is the light source. The ground is a deep aubergine night; two lights pool behind the hero and the closing section as blurred fields, orchid rising from beneath the product like lamplight and rose at the upper edges, and the real recorded run of the extension sits in the glow as the brightest framed object on the page. Everything else stays quiet: one typeface, hairline borders, surfaces lifted from the ground one step at a time.
 
-The light scheme is the same world at dusk, not a different design: pale lavender ground, ink text, the same two lights at lower strength, the stars switched off. Density is low and the rhythm is generous (140px between sections), so each section reads as one idea with one piece of real evidence (footage, a panel screenshot, a real prompt).
+The light scheme is the same world at dusk, not a different design: pale lilac mist ground, ink text, the same two lights at lower strength, the rose motes switched off. Density is low and the rhythm is generous (140px between sections), so each section reads as one idea with one piece of real evidence (footage, a panel screenshot, a real prompt).
 
 **Key Characteristics:**
-- Night indigo ground with two lights only: genie violet and ember amber.
+- Aubergine ground with two lights only: orchid and rose.
 - Geist for everything, display set heavy-medium (560) with tight negative tracking.
-- One amber accent phrase per headline at most, set as solid colour.
-- White (night) or ink (dusk) pill as the single primary action.
+- One orchid accent phrase per headline at most, set as solid colour.
+- A orchid pill with dark ink text as the single primary action, in both schemes.
 - Hairline-bordered cards with large radii; depth from tonal lift and long soft shadows.
 - Real product imagery as the proof; light and dark screenshots swap with the scheme.
 
 ## Colors
 
-A night palette of indigo neutrals lit by exactly two warm-and-cool lights.
+A night palette of aubergine neutrals lit by exactly two lights, orchid and warm rose.
 
 ### Primary
-- **Ember** (night `ember`, dusk `dusk-ember`): the accent voice. The emphasised phrase in the hero headline (via `em`), step numbers, the selected mode chip, the in-progress spinner, the typing caret on prompt chips, the open-state of disclosure markers. Darkened in the dusk scheme to keep text contrast.
-- **Genie Violet** (night `genie-violet`, dusk `dusk-violet`): the second light, taken from the lamp logo. Focus rings, text selection, the start of the browser-to-provider wire. Links use the lighter `night-link` in the dark scheme.
+- **Orchid** (night `orchid`, dusk `dusk-orchid`): the accent voice. The emphasised phrase in the hero headline (via `em`), step numbers, the selected mode chip, the in-progress spinner, the typing caret on prompt chips, the open-state of disclosure markers. Darkened in the dusk scheme to keep text contrast.
+- **Genie Rose** (night `genie-rose`, dusk `dusk-rose`): the warm second light. Focus rings, text selection, the start of the browser-to-provider wire. Links use the lighter `night-link` in the dark scheme.
 
 ### Neutral
 - **Night Ground** (`night-ground`, dusk `dusk-ground`): page background.
@@ -174,12 +176,12 @@ A night palette of indigo neutrals lit by exactly two warm-and-cool lights.
 - **Danger** (`night-danger`, dusk `dusk-danger`): only the "never does" marks in Where it stops and the strike-through on the nonexistent WebGenie server.
 
 ### Lights (atmosphere)
-- **Glow Violet / Glow Ember** (`glow-violet`, `glow-ember`; dusk values `rgba(124, 92, 255, 0.28)` and `rgba(242, 160, 70, 0.3)`): used only inside blurred radial gradients (the sky behind hero and close, the halo behind the run frame, the lamp's drop shadow). Never as a fill on a component.
+- **Glow Rose / Glow Orchid** (`glow-rose`, `glow-orchid`; dusk values `rgba(240, 90, 160, 0.2)` and `rgba(170, 90, 240, 0.26)`): used only inside blurred radial gradients (the sky behind hero and close, the halo behind the run frame, the lamp's drop shadow). Never as a fill on a component.
 
 ### Named Rules
-**The Two Lights Rule.** The only chromatic colours are violet and amber (plus danger for refusals and a small success green inside the Normal-mode trail). A third hue is a new world, not an addition.
+**The Two Lights Rule.** The only chromatic colours are rose and orchid (plus danger for refusals and a small success green inside the Normal-mode trail). A third hue is a new world, not an addition.
 
-**The Solid Accent Rule.** The amber phrase is solid colour, never gradient text. Gradients belong to light (blurred fields, the two-stop wire), not to type.
+**The Solid Accent Rule.** The orchid phrase is solid colour, never gradient text. Gradients belong to light (blurred fields, the two-stop wire), not to type.
 
 ## Typography
 
@@ -232,13 +234,13 @@ Large, soft corners that grow with the container: 16px on screenshot crops, 18px
 
 ### Buttons
 - **Shape:** full pill (999px).
-- **Primary:** the brightest object on the page. Near-white pill with night text in the dark scheme, ink pill with white text in the light scheme; 44px (38px small in the header, 54px large in hero and close). May carry a small inset note pill ("free").
+- **Primary:** the brightest object on the page. Orchid pill (`orchid-pill`, dusk `dusk-pill`) with `pill-ink` text at weight 600 in both schemes; 44px (38px small in the header, 54px large in hero and close). May carry a small inset note pill ("free").
 - **Ghost:** transparent-ish fill (surface at 40%), strong hairline, ink text; border darkens on hover.
-- **Hover / Focus:** 1px lift on hover, 0.98 press on active (only with motion allowed); 2px violet focus ring at 3px offset.
+- **Hover / Focus:** 1px lift on hover, 0.98 press on active (only with motion allowed); 2px rose focus ring at 3px offset.
 
 ### Chips
-- **Prompt chip (ask):** surface card, 18px radius, a small lamp icon well on the left, and a blinking amber caret on one chip per row, as if typed in the panel's text box.
-- **Mode chip (pick):** outlined pill in ink-3; the selected one drops the border and takes an amber 18% fill with amber text.
+- **Prompt chip (ask):** surface card, 18px radius, a small lamp icon well on the left, and a blinking orchid caret on one chip per row, as if typed in the panel's text box.
+- **Mode chip (pick):** outlined pill in ink-3; the selected one drops the border and takes a orchid 18% fill with orchid text.
 - **Provider chip:** outlined surface pill in ink-2.
 
 ### Cards / Containers
@@ -249,26 +251,26 @@ Large, soft corners that grow with the container: 16px on screenshot crops, 18px
 - **Internal Padding:** 34px tiles, 40 / 36px ledger columns, 28 / 30px route nodes; 28 / 24px under 640px.
 
 ### Navigation
-Fixed header, transparent over the hero sky; once scrolled it becomes a rounded glass bar (glass ground at 72 to 78%, blur 16px). Three-column grid: brand left, centred pill links in ink-2 (hover and current page get a 7% ink wash), GitHub icon link and a small primary pill right. Below 1040px the links hide. The footer ends with the name set huge at 14% ink, masked to fade into the ground.
+Fixed header, transparent over the hero sky; once scrolled it becomes a rounded glass bar (glass ground at 72 to 78%, blur 16px). Three-column grid: brand left, centred pill links in ink-2 (hover and current page get a 7% ink wash), GitHub icon link and a small primary pill right. Below 1040px the links hide. The footer ends with the name set huge at 16% rose, masked to fade into the ground.
 
 ### Run Frame (signature)
-The recorded run sits in a browser-like frame: 22px radius, strong hairline, Lift shadow, a 40px title bar with three neutral dots and the site address in a ground-coloured pill. An ember-and-violet halo blurs behind it. Where scroll-driven animation is supported and motion is allowed, it rises from a 16-degree tilt at 0.92 scale to flat as it enters view.
+The recorded run sits in a browser-like frame: 22px radius, strong hairline, Lift shadow, a 40px title bar with three neutral dots and the site address in a ground-coloured pill. An orchid-and-rose halo blurs behind it. Where scroll-driven animation is supported and motion is allowed, it rises from a 16-degree tilt at 0.92 scale to flat as it enters view.
 
 ### Prompt Drift (signature)
 Two rows of real prompt chips drift horizontally in opposite directions (70s and 80s loops), edge-masked, paused on hover. With reduced motion they become a static, wrapped, centred set.
 
 ### Ledger (Where it stops)
-One lifted panel split into three hairline-divided columns: never (danger cross marks), asks first (amber question marks), yours (plain copy). Marks are 22px circles with a 15 to 16% tinted fill.
+One lifted panel split into three hairline-divided columns: never (danger cross marks), asks first (orchid question marks), yours (plain copy). Marks are 22px circles with a 15 to 16% tinted fill.
 
 ### Disclosures
-FAQ and the close's source list use native `details`; the marker is a drawn plus that rotates 45 degrees into an amber cross when open, and the body height animates where supported.
+FAQ and the close's source list use native `details`; the marker is a drawn plus that rotates 45 degrees into a orchid cross when open, and the body height animates where supported.
 
 ## Do's and Don'ts
 
 ### Do:
-- **Do** keep the night ground and two lights; express the light scheme as the same world at dusk, switched by `prefers-color-scheme`.
+- **Do** keep the night ground and two lights; express the light scheme as the same world in lilac mist, switched by `prefers-color-scheme`.
 - **Do** make the primary pill the brightest object in any viewport, and use one primary per action row.
-- **Do** set one accent phrase per headline in solid ember via `em`, at most.
+- **Do** set one accent phrase per headline in solid orchid via `em`, at most.
 - **Do** use real product footage and real panel screenshots, as light and dark pairs.
 - **Do** gate every movement (button lift, run rise, drift, caret, spinner, disclosure height) behind `prefers-reduced-motion: no-preference`, with a static fallback.
 - **Do** keep the site self-contained: self-hosted Geist, local assets, inline SVG icons.

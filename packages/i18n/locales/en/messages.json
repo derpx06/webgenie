@@ -11,13 +11,13 @@
     "message": "Something went wrong. Please try again."
   },
   "errors_conn_serviceWorker": {
-    "message": "Failed to connect to service worker"
+    "message": "Couldn't reach WebGenie. Close this panel and open it again."
   },
   "errors_conn_lost": {
     "message": "I lost touch with WebGenie. Reopen this panel to reconnect."
   },
   "errors_cmd_unknown": {
-    "message": "Unsupported command: $COMMAND$.\n\nAvailable commands: /state, /nohighlight, /replay <historySessionId>",
+    "message": "Unsupported command: $COMMAND$.\n\nAvailable commands: /state, /nohighlight",
     "placeholders": {
       "command": {
         "content": "$1",
@@ -120,6 +120,12 @@
   },
   "chat_answer_cancelled": {
     "message": "Stopped"
+  },
+  "chat_input_followup_placeholder": {
+    "message": "Ask a follow-up"
+  },
+  "trail_checkingPage": {
+    "message": "Checking the page before the next step"
   },
   "chat_input_placeholder": {
     "message": "What can I help you with?"
@@ -428,19 +434,19 @@
     "message": "OpenRouter Base URL (optional, defaults to https://openrouter.ai/api/v1)"
   },
   "options_models_providers_placeholders_baseUrl_llama": {
-    "message": "Llama API Base URL (defaults to https://api.llama.com/v1)"
+    "message": "Meta API Base URL (defaults to https://api.meta.ai/v1)"
   },
   "options_models_providers_placeholders_baseUrl_ollama": {
     "message": "Ollama base URL"
   },
   "options_models_providers_placeholders_azureDeployment": {
-    "message": "Enter Azure model name (e.g. gpt-4o, gpt-4o-mini)"
+    "message": "Enter Azure model name (e.g. gpt-6.2-sol, gpt-6-luna)"
   },
   "options_models_providers_placeholders_azureApiVersion": {
     "message": "e.g., 2025-04-01-preview"
   },
   "options_models_providers_deployment_desc": {
-    "message": "Type model name and press Enter or Space to set. Deployment name should match OpenAI model name (e.g., gpt-4o) for best compatibility."
+    "message": "Type model name and press Enter or Space to set. Deployment name should match OpenAI model name (e.g., gpt-6.2-sol) for best compatibility."
   },
   "options_models_providers_models_instructions": {
     "message": "Type and Press Enter or Space to add."
@@ -677,11 +683,11 @@
     }
   },
   "act_click_start": {
-    "message": "Click element with index $INDEX$",
+    "message": "Click $NAME$",
     "placeholders": {
-      "index": {
+      "name": {
         "content": "$1",
-        "example": "5"
+        "example": "“Search”"
       }
     }
   },
@@ -729,11 +735,11 @@
     "message": "New tab opened - switching to it"
   },
   "act_inputText_start": {
-    "message": "Input text into index $INDEX$",
+    "message": "Type into $NAME$",
     "placeholders": {
-      "index": {
+      "name": {
         "content": "$1",
-        "example": "5"
+        "example": "“Search”"
       }
     }
   },
@@ -889,15 +895,15 @@
     }
   },
   "act_selectDropdownOption_start": {
-    "message": "Select option \"$TEXT$\" from dropdown with index $INDEX$",
+    "message": "Select “$TEXT$” in $NAME$",
     "placeholders": {
       "text": {
         "content": "$1",
         "example": "Option 1"
       },
-      "index": {
+      "name": {
         "content": "$2",
-        "example": "5"
+        "example": "“Search”"
       }
     }
   },
@@ -961,7 +967,7 @@
     "message": "Browser Data Tools"
   },
   "options_advanced_browserDataTools_desc": {
-    "message": "Let the agent read and change your bookmarks, history, downloads, reading list, tab groups, sessions and extensions, and clear browsing data. Off by default: a web page could try to talk the agent into using them."
+    "message": "Let the agent read and change your bookmarks, history, downloads, reading list, tab groups, sessions and extensions, and clear browsing data. On by default, but Chrome asks you before giving access. A web page could try to talk the agent into using them; turning this off also hands the access back."
   },
   "options_tabs_traces": {
     "message": "Traces"
@@ -1155,7 +1161,7 @@
     "message": "Power Tools"
   },
   "options_advanced_advancedTools_desc": {
-    "message": "Let the agent run a JavaScript expression in the page, read the site's own JSON endpoints, and download and read files (pdf, csv, xlsx, docx). Off by default: a shorter tool list is a more accurate agent, and these reach past the page."
+    "message": "Let the agent run a JavaScript expression in the page, read the site's own JSON endpoints, and download and read files (pdf, csv, xlsx, docx). On by default. These reach past what the page shows; turn them off to keep the agent to the page itself."
   },
   "status_phase_idle": {
     "message": "Ready"
@@ -1188,7 +1194,7 @@
     "message": "Stopped on an error"
   },
   "status_phase_cancelled": {
-    "message": "Cancelled"
+    "message": "Stopped"
   },
   "status_stepOf": {
     "message": "Step $1 of $2"
@@ -1203,7 +1209,7 @@
     "message": "Failed"
   },
   "trail_cancelled": {
-    "message": "Cancelled"
+    "message": "Stopped"
   },
   "trail_steps": {
     "message": "$1 steps"
@@ -1284,7 +1290,7 @@
     "message": "The AI service says this key isn't allowed to do that. Check its permissions, or use a different key."
   },
   "options_models_agents_fallback": {
-    "message": "Optional. Takes over for the rest of a task if the main model's service is down or keeps refusing."
+    "message": "Optional. Takes over for the rest of a task if the main model is busy or its service is down. Without one, WebGenie uses the next model of the same service."
   },
   "swarm_runsAsOne": {
     "message": "Running this as one agent: $REASON$.",
@@ -2200,7 +2206,7 @@
     "message": "Exhaustive"
   },
   "options_thorough_exhaustive_hint": {
-    "message": "Many options and sources; takes longer."
+    "message": "Many options and sources; takes longer, and allows at least 100 steps."
   },
   "options_personal_title": {
     "message": "Personal memory"
@@ -2255,5 +2261,651 @@
   },
   "answer_followUps": {
     "message": "Suggested next steps"
+  },
+  "firstrun_step": {
+    "message": "Step $CURRENT$ of $TOTAL$",
+    "placeholders": {
+      "current": {
+        "content": "$1"
+      },
+      "total": {
+        "content": "$2"
+      }
+    }
+  },
+  "connect_title": {
+    "message": "Connect your AI"
+  },
+  "connect_sub": {
+    "message": "I run on an AI service you choose, with your own key. The key stays in this browser and goes only to that service."
+  },
+  "connect_service": {
+    "message": "Service"
+  },
+  "connect_key": {
+    "message": "$SERVICE$ API key",
+    "placeholders": {
+      "service": {
+        "content": "$1"
+      }
+    }
+  },
+  "connect_getKey": {
+    "message": "Get a key"
+  },
+  "connect_keyPlaceholder": {
+    "message": "Paste your key"
+  },
+  "connect_note": {
+    "message": "I'll check the key with the service before saving it."
+  },
+  "connect_action": {
+    "message": "Connect"
+  },
+  "connect_checking": {
+    "message": "Checking the key…"
+  },
+  "connect_unverified": {
+    "message": "$SERVICE$ didn't accept this key, or couldn't be reached. Check the key and try again.",
+    "placeholders": {
+      "service": {
+        "content": "$1"
+      }
+    }
+  },
+  "connect_failed": {
+    "message": "The key couldn't be saved. Try again, or use the settings page."
+  },
+  "connect_saveAnyway": {
+    "message": "Save it anyway"
+  },
+  "connect_otherService": {
+    "message": "Use another service or a local model"
+  },
+  "models_err_url": {
+    "message": "This address doesn't work. Enter a full one, such as https://example.com/v1."
+  },
+  "models_err_azureUrl": {
+    "message": "Use the resource's own endpoint, such as https://my-resource.openai.azure.com."
+  },
+  "models_err_vertexProject": {
+    "message": "Add your Google Cloud project ID: this kind of key works inside a project."
+  },
+  "models_err_save": {
+    "message": "This service couldn't be saved. Check what you entered and try again."
+  },
+  "models_check_busyNow": {
+    "message": "Checking with the service…"
+  },
+  "models_check_ok": {
+    "message": "It works. $COUNT$ models available.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "models_check_noModels": {
+    "message": "Connected, but it lists no chat models yet. Add one to the service, or type a model ID below."
+  },
+  "models_check_unchecked": {
+    "message": "Saved details can't be tested from here for this service. Your first task will show whether they work."
+  },
+  "models_check_rejected": {
+    "message": "$SERVICE$ didn't accept this key. Copy it again from your account, all of it, and check it hasn't been deleted or expired. If you've only just made it, wait a minute and try again.",
+    "placeholders": {
+      "service": {
+        "content": "$1"
+      }
+    }
+  },
+  "models_check_denied": {
+    "message": "$SERVICE$ knows this key but doesn't allow it to be used here. Check the key's permissions and that the service is turned on for your account.",
+    "placeholders": {
+      "service": {
+        "content": "$1"
+      }
+    }
+  },
+  "models_check_ollamaOrigins": {
+    "message": "Ollama is running but refuses this extension. Set OLLAMA_ORIGINS=chrome-extension://* and restart Ollama."
+  },
+  "models_check_ollamaDown": {
+    "message": "Ollama didn't answer at this address. Start Ollama, then try again."
+  },
+  "models_check_notFound": {
+    "message": "There's no AI service at this address. Check the endpoint; it often ends in /v1."
+  },
+  "models_check_busy": {
+    "message": "$SERVICE$ says this account is over its limit or out of credit. Check its billing page, or try again later.",
+    "placeholders": {
+      "service": {
+        "content": "$1"
+      }
+    }
+  },
+  "models_check_unreachable": {
+    "message": "Couldn't reach $SERVICE$. Check your connection and the endpoint, then try again.",
+    "placeholders": {
+      "service": {
+        "content": "$1"
+      }
+    }
+  },
+  "models_check_savedAnyway": {
+    "message": "Saved without a successful check."
+  },
+  "models_moved": {
+    "message": "No longer offered: $OLD$. The jobs that used it now use $NEW$.",
+    "placeholders": {
+      "old": {
+        "content": "$1"
+      },
+      "new": {
+        "content": "$2"
+      }
+    }
+  },
+  "models_remove_confirm": {
+    "message": "Remove $SERVICE$? Its key is deleted from this browser. Jobs that use it move to another connected service, if you have one.",
+    "placeholders": {
+      "service": {
+        "content": "$1"
+      }
+    }
+  },
+  "models_service_test": {
+    "message": "Test"
+  },
+  "models_service_unnamed": {
+    "message": "New service"
+  },
+  "models_field_namePlaceholder": {
+    "message": "My server"
+  },
+  "models_field_showAll": {
+    "message": "Show all $COUNT$ models",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "models_field_showFewer": {
+    "message": "Show fewer"
+  },
+  "models_field_gone": {
+    "message": "$MODEL$ (not available now)",
+    "placeholders": {
+      "model": {
+        "content": "$1"
+      }
+    }
+  },
+  "models_pick_sub": {
+    "message": "Pick the company or server your key is for."
+  },
+  "models_pick_search": {
+    "message": "Search services"
+  },
+  "models_pick_none": {
+    "message": "No service matches that."
+  },
+  "models_pick_close": {
+    "message": "Close"
+  },
+  "models_pick_popular": {
+    "message": "Popular"
+  },
+  "models_pick_open": {
+    "message": "Open models"
+  },
+  "models_pick_business": {
+    "message": "Company accounts and others"
+  },
+  "models_pick_hosted": {
+    "message": "Needs an API key"
+  },
+  "models_pick_onComputer": {
+    "message": "Runs on your computer"
+  },
+  "models_pick_company": {
+    "message": "Company cloud account"
+  },
+  "models_pick_many": {
+    "message": "One key, many models"
+  },
+  "models_pick_ownAddress": {
+    "message": "Your own address"
+  },
+  "models_pick_custom": {
+    "message": "OpenAI-compatible"
+  },
+  "options_search_noKey": {
+    "message": "Without a $SERVICE$ key, WebGenie searches DuckDuckGo instead.",
+    "placeholders": {
+      "service": {
+        "content": "$1"
+      }
+    }
+  },
+  "options_personal_failed": {
+    "message": "That didn't work: $REASON$",
+    "placeholders": {
+      "reason": {
+        "content": "$1"
+      }
+    }
+  },
+  "options_personal_clearConfirm": {
+    "message": "Forget everything WebGenie remembers about you? This can't be undone."
+  },
+  "sites_rules_title": {
+    "message": "Site rules"
+  },
+  "sites_rules_sub": {
+    "message": "Changes apply from the next task"
+  },
+  "sites_toggle": {
+    "message": "Use site rules"
+  },
+  "sites_state_off": {
+    "message": "Off. WebGenie can open any site you could open yourself."
+  },
+  "sites_state_only": {
+    "message": "On. WebGenie opens only what is allowed below ($COUNT$).",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "sites_state_except": {
+    "message": "On. WebGenie opens any site except those blocked below ($COUNT$).",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "sites_state_none": {
+    "message": "On, but there are no rules yet, so WebGenie can open any site."
+  },
+  "sites_kind": {
+    "message": "What the rule does"
+  },
+  "sites_allow": {
+    "message": "Allow"
+  },
+  "sites_block": {
+    "message": "Block"
+  },
+  "sites_placeholder": {
+    "message": "A site, such as example.com"
+  },
+  "sites_hint": {
+    "message": "A site covers its subdomains too. You can paste a full address, or several at once."
+  },
+  "sites_err_notASite": {
+    "message": "Not a web address: $ENTRY$",
+    "placeholders": {
+      "entry": {
+        "content": "$1"
+      }
+    }
+  },
+  "sites_note_noEnding": {
+    "message": "Added, but “$ENTRY$” has no ending such as .com, so it may match nothing.",
+    "placeholders": {
+      "entry": {
+        "content": "$1"
+      }
+    }
+  },
+  "sites_pageOnly": {
+    "message": "This page only"
+  },
+  "sites_how_title": {
+    "message": "How the rules work"
+  },
+  "sites_how_sub": {
+    "message": "Which rule wins"
+  },
+  "sites_how": {
+    "message": "With no rules, every site is open.\nWith only blocked sites, everything else stays open.\nAs soon as one site is allowed, WebGenie opens allowed sites and nothing else.\nIf a site is blocked, its subdomains are blocked too, even when a subdomain is allowed.\nA rule with a path, such as example.com/page, is for that exact address only, and wins over a rule for the whole site."
+  },
+  "dev_title": {
+    "message": "Developer options"
+  },
+  "dev_sub": {
+    "message": "Logs for finding out why a task went wrong"
+  },
+  "dev_enable": {
+    "message": "Enable developer options"
+  },
+  "dev_enable_desc": {
+    "message": "Shows the logging choices below. Off stops all of them."
+  },
+  "dev_dom": {
+    "message": "Log what the model sees"
+  },
+  "dev_dom_desc": {
+    "message": "Writes the page as sent to the model, at each step, to the service worker's console."
+  },
+  "dev_traces": {
+    "message": "Capture traces"
+  },
+  "dev_traces_desc": {
+    "message": "Keeps logs, model calls and timings in this browser, including page text and prompts. API keys are left out. Nothing leaves the browser."
+  },
+  "dev_traces_download": {
+    "message": "Download traces"
+  },
+  "dev_traces_clear": {
+    "message": "Clear traces"
+  },
+  "dev_traces_downloaded": {
+    "message": "Downloaded $COUNT$ trace records.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "dev_traces_none": {
+    "message": "No traces yet. Turn on Capture traces and run a task."
+  },
+  "dev_traces_cleared": {
+    "message": "Traces cleared."
+  },
+  "dev_confirmations_clear": {
+    "message": "Clear remembered confirmations"
+  },
+  "dev_confirmations_cleared": {
+    "message": "Remembered confirmations cleared: $COUNT$.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "dev_failed": {
+    "message": "That didn't work: $REASON$",
+    "placeholders": {
+      "reason": {
+        "content": "$1"
+      }
+    }
+  },
+  "dev_langsmith": {
+    "message": "LangSmith"
+  },
+  "dev_langsmith_sub": {
+    "message": "Send model calls to your own LangSmith account"
+  },
+  "dev_langsmith_enable": {
+    "message": "Send to LangSmith"
+  },
+  "dev_langsmith_enable_desc": {
+    "message": "Sends every prompt and answer, including the text of the pages it reads, to LangSmith."
+  },
+  "dev_langsmith_key": {
+    "message": "LangSmith API key"
+  },
+  "dev_langsmith_key_desc": {
+    "message": "Kept in this browser and sent only to the endpoint below."
+  },
+  "dev_langsmith_key_missing": {
+    "message": "Nothing is sent until you enter a key."
+  },
+  "dev_langsmith_endpoint": {
+    "message": "Endpoint"
+  },
+  "dev_langsmith_endpoint_desc": {
+    "message": "Leave as it is unless you use another region or your own server."
+  },
+  "dev_langsmith_project": {
+    "message": "Project"
+  },
+  "dev_langsmith_project_desc": {
+    "message": "The LangSmith project the calls are filed under."
+  },
+  "usage_title": {
+    "message": "What you have used"
+  },
+  "usage_sub": {
+    "message": "Counted and kept in this browser"
+  },
+  "usage_tokensIn": {
+    "message": "Tokens sent to models"
+  },
+  "usage_tokensOut": {
+    "message": "Tokens received"
+  },
+  "usage_chatsRecent": {
+    "message": "Chats in the last 30 days"
+  },
+  "usage_chatsTotal": {
+    "message": "Chats kept"
+  },
+  "usage_messages": {
+    "message": "Messages in them"
+  },
+  "usage_note": {
+    "message": "Models charge by the token, roughly three quarters of a word. Failed requests are not counted, so your service's own bill is the exact figure."
+  },
+  "usage_report_title": {
+    "message": "Usage reports"
+  },
+  "usage_report_sub": {
+    "message": "Off unless you turn it on"
+  },
+  "usage_report_toggle": {
+    "message": "Send usage reports"
+  },
+  "usage_report_toggle_desc": {
+    "message": "Sends WebGenie's developers a small report. The list below is everything it contains."
+  },
+  "usage_report_sends": {
+    "message": "What it sends, to PostHog:"
+  },
+  "usage_report_sends_desc": {
+    "message": "when a task starts, finishes, fails or is cancelled, with a random task number, how long it took and a broad error category; and the website name (for example example.com) of each site the agent opens; all under a random ID made on this device once you turn this on."
+  },
+  "usage_report_never": {
+    "message": "What it never sends:"
+  },
+  "usage_report_never_desc": {
+    "message": "what you asked the agent to do, anything on a page, the full address of any page, your answers, your API keys or your browsing outside a task."
+  },
+  "usage_report_provider": {
+    "message": "Your AI service is separate: the page the agent is working on is always sent to the service you chose, with your own key, whether or not this is on."
+  },
+  "errors_noActiveTab": {
+    "message": "I couldn't find an open tab to work in. Open a web page, then try again."
+  },
+  "chat_input_answer_placeholder": {
+    "message": "Type your answer…"
+  },
+  "chat_input_fileTooBig": {
+    "message": "Not attached, over 10 MB: $1"
+  },
+  "trail_continued": {
+    "message": "Continued below"
+  },
+  "trail_unfinished": {
+    "message": "Not finished"
+  },
+  "fail_details": {
+    "message": "Technical details"
+  },
+  "fail_openSettings": {
+    "message": "Open settings"
+  },
+  "fail_tryAgain": {
+    "message": "Try again"
+  },
+  "research_tooMany": {
+    "message": "This depth covers $1 questions. Remove $2, or pick a deeper setting."
+  },
+  "history_confirmDeleteOne": {
+    "message": "Delete this chat? This can't be undone."
+  },
+  "history_confirmDelete": {
+    "message": "Delete $1 chats? This can't be undone."
+  },
+  "empty_saved": {
+    "message": "Saved"
+  },
+  "menu_summarize": {
+    "message": "Ask WebGenie to summarize this page"
+  },
+  "menu_explain": {
+    "message": "Ask WebGenie to explain \"%s\""
+  },
+  "omnibox_run": {
+    "message": "WebGenie: %s"
+  },
+  "omnibox_ask": {
+    "message": "Ask WebGenie to: $TASK$",
+    "placeholders": {
+      "task": {
+        "content": "$1",
+        "example": "find a mug"
+      }
+    }
+  },
+  "research_filesNotUsed": {
+    "message": "Research reads web pages only, so the attached files are not used. To work with them, switch to Normal and send them again."
+  },
+  "swarm_filesRunAsOne": {
+    "message": "This task has files attached, so one agent does all of it."
+  },
+  "run_otherChat": {
+    "message": "A task is running in another chat. Sending a message here stops it."
+  },
+  "run_otherChatAsks": {
+    "message": "A task in another chat is waiting for your answer. Sending a message here stops it."
+  },
+  "run_otherWindow": {
+    "message": "This task is running in another window."
+  },
+  "run_openChat": {
+    "message": "Open that chat"
+  },
+  "run_showHere": {
+    "message": "Show it here"
+  },
+  "chat_hitl_leftBlank": {
+    "message": "(left blank)"
+  },
+  "panel_crashed_title": {
+    "message": "The panel stopped working"
+  },
+  "panel_crashed_body": {
+    "message": "Reload it to continue. A task that was running is saved and can be resumed from its chat."
+  },
+  "panel_crashed_reload": {
+    "message": "Reload the panel"
+  },
+  "header_finished": {
+    "message": "Task finished"
+  },
+  "header_failed": {
+    "message": "Task failed"
+  },
+  "header_stopped": {
+    "message": "Task stopped"
+  },
+  "models_err_vertexKeyFile": {
+    "message": "This isn't a complete Google key file. Open the .json file you downloaded and paste everything in it."
+  },
+  "models_field_vertexProject": {
+    "message": "Project ID or endpoint (not needed with an API key)"
+  },
+  "models_field_vertexKey": {
+    "message": "API key, or the text of a service account .json file"
+  },
+  "models_check_vertexNotFound": {
+    "message": "This project has none of the usual Gemini models at this location. Check the project ID, and use the location “global” if you set another."
+  },
+  "models_check_reason": {
+    "message": "$SERVICE$ says: “$REASON$”",
+    "placeholders": {
+      "service": {
+        "content": "$1"
+      },
+      "reason": {
+        "content": "$2"
+      }
+    }
+  },
+  "fail_tokenExpired": {
+    "message": "Your Google sign-in token has run out; these last about an hour. In Settings, use an API key or a service account key instead, which keep working."
+  },
+  "exec_model_backup": {
+    "message": "$FROM$ is busy or not answering, so I'm using $TO$ for this task",
+    "placeholders": {
+      "from": {
+        "content": "$1"
+      },
+      "to": {
+        "content": "$2"
+      }
+    }
+  },
+  "options_foldhint_tune": {
+    "message": "How many steps a task may take, and how long it waits for pages"
+  },
+  "options_foldhint_tools": {
+    "message": "Files, downloads and page data, and your bookmarks and history if you allow it"
+  },
+  "options_foldhint_usage": {
+    "message": "Tokens and tasks, counted in this browser"
+  },
+  "options_foldhint_developer": {
+    "message": "Logs and tracing, for finding out why a task went wrong"
+  },
+  "options_foldhint_traces": {
+    "message": "What happened in each recent task, step by step"
+  },
+  "act_hover_start": {
+    "message": "Point at $NAME$",
+    "placeholders": {
+      "name": {
+        "content": "$1",
+        "example": "“Search”"
+      }
+    }
+  },
+  "act_rightClick_start": {
+    "message": "Right-click $NAME$",
+    "placeholders": {
+      "name": {
+        "content": "$1",
+        "example": "“Search”"
+      }
+    }
+  },
+  "act_drag_start": {
+    "message": "Drag $NAME$",
+    "placeholders": {
+      "name": {
+        "content": "$1",
+        "example": "“Search”"
+      }
+    }
+  },
+  "act_unnamed": {
+    "message": "an item with no label"
+  },
+  "trail_checkingAnswer": {
+    "message": "Checking the answer"
+  },
+  "trail_finishing": {
+    "message": "Finishing up"
+  },
+  "trail_pageChanged": {
+    "message": "That part of the page changed, so looking again"
   }
 }
