@@ -106,6 +106,8 @@ export function truncateGoal(text: string | undefined, max = 42): string {
 export function statusLine(details: string | undefined): string {
   const text = (details ?? '').trim();
   if (/^[0-9a-f]{8}-[0-9a-f-]{27}(:\S*)?$/i.test(text)) return '';
+  // The navigator says this at every step, also while it fills a form; the stage's own word is truer.
+  if (text === 'Navigating...') return '';
   const json = text.indexOf('{"');
   if (json === -1) return text;
   try {

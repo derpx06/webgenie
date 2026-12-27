@@ -438,6 +438,11 @@ describe('statusLine', () => {
     expect(statusLine(`Hotels: ${json}`)).toBe('Which size?');
   });
 
+  it("leaves the navigator's fixed line to the stage's own word", () => {
+    expect(statusLine('Navigating...')).toBe('');
+    expect(statusLine('Navigating to the cart')).toBe('Navigating to the cart');
+  });
+
   it('never shows a task id', () => {
     expect(statusLine('0b2c6e1a-9a44-4c39-8d53-1f0f1f5a7b11')).toBe('');
     expect(statusLine('0b2c6e1a-9a44-4c39-8d53-1f0f1f5a7b11:q2')).toBe('');
