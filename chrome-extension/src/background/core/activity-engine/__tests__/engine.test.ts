@@ -67,4 +67,15 @@ describe('the on-page status', () => {
     const { see } = engineAt(null);
     expect(await see(ExecutionState.STEP_START)).toEqual(['1:off', '2:off', '3:off']);
   });
+
+  it('never shows the id of the task', async () => {
+    const shown: string[] = [];
+    chrome.tabs.sendMessage = (async (_id: number, message: { status?: string }) => void (message.status && shown.push(message.status))) as never;
+    const registry = new TabRegistry();
+    registry.register(1, 't', 'work');
+    registry.update(1, { state: TabState.PRIMARY_ACTIVE });
+    const engine = new ActivityEngine(registry, { markGroupComplete: async () => undefined } as unknown as TaskGroupManager);
+    await engine.processEvent({ actor: 'system', state: ExecutionState.TASK_START, data: { taskId: 'a0913ec4', details: 'a0913ec4' } } as unknown as AgentEvent);
+    expect(shown).toEqual(['Getting started']);
+  });
 });

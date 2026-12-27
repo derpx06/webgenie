@@ -165,7 +165,8 @@ export class ActivityEngine {
   ): Promise<void> {
     const showBorder = this._settings?.showAmbientBorder ?? true;
     const showCapsule = this._settings?.showStatusCapsule ?? true;
-    const statusText = event.data?.details || 'WebGenie is active...';
+    // A task's start carries its id, which says nothing to a person.
+    const statusText = event.state === ExecutionState.TASK_START ? 'Getting started' : event.data?.details || 'WebGenie is active...';
     // The overlay paints its working stages in the theme chosen in Appearance.
     const theme = THEME_RGB[(await appearanceSettingsStore.getSettings().catch(() => null))?.theme ?? 'genie'] ?? THEME_RGB.genie;
 
