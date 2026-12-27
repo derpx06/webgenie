@@ -28,6 +28,7 @@ Name WebGenie; lamp logo (website/assets/webgenie-logo.png, icon-128.png). Plain
 
 ## Evidence on Hand
 - Real recorded run: website/assets/hero.webm / hero.mp4 / hero-poster.jpg (extension + live model on books.toscrape.com). Must stay (confirmed).
+- Real recordings of the extension on invented demo sites with scripted model replies: website/assets/demo-{compare,form,filter} (website/record-demos.mjs). On the home page since 2026-12-28; the older live-model run above is kept but no longer shown.
 - Real panel screenshots (light and dark): empty, working, question, answer, research, swarm; options page.
 - No testimonials, user counts, ratings, press or benchmark figures may be shown: none are confirmed. Do not invent them.
 

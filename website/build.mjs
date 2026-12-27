@@ -47,8 +47,7 @@ const layout = (page, body) => {
 <title>${page.title}</title>
 <meta name="description" content="WebGenie is a Chrome side-panel assistant that does tasks on websites while you watch, with your own AI key and no WebGenie server.">
 <meta name="color-scheme" content="dark light">
-<meta name="theme-color" content="#f8f3fa" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#140a1c" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#36106e">
 <meta property="og:title" content="${page.title}">
 <meta property="og:description" content="A Chrome side panel that does tasks on websites while you watch, with your own AI key and no WebGenie server.">
 <meta property="og:image" content="${SITE}/assets/webgenie-logo.png">
@@ -56,13 +55,14 @@ const layout = (page, body) => {
 <link rel="canonical" href="${SITE}/${home ? '' : page.file}">
 <link rel="icon" href="assets/icon-128.png">
 <link rel="preload" href="assets/geist-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/young-serif-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 </head>
 <body class="${page.md ? 'is-doc' : home ? 'is-home' : 'is-page'}">
 <a class="skip" href="#main">Skip to content</a>
 <header class="site-head">
   <div class="bar">
-    <a class="brand" href="index.html" aria-label="WebGenie home"><img src="assets/icon-128.png" alt="" width="30" height="30"><span>WebGenie</span></a>
+    <a class="brand" href="index.html" aria-label="WebGenie home"><img src="assets/lamp-small.webp" alt="" width="50" height="34"><span>WebGenie</span><small>beta</small></a>
     <nav class="site-nav" aria-label="Site">
       <a href="${at('how')}">How it works</a>
       <a href="${at('modes')}">Modes</a>
@@ -72,7 +72,7 @@ const layout = (page, body) => {
     </nav>
     <div class="head-cta">
       <a class="icon-link" href="${REPO}" aria-label="WebGenie on GitHub"><svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg></a>
-      <a class="btn btn-primary btn-sm" href="${STORE}">Add to Chrome</a>
+      <a class="btn btn-gold btn-sm" href="${STORE}">Add to Chrome</a>
     </div>
   </div>
 </header>
@@ -82,17 +82,16 @@ ${page.md ? `<article class="prose">\n${body}\n</article>` : body}
 <footer class="site-foot">
   <div class="foot-grid">
     <div class="foot-brand">
-      <a class="brand" href="index.html"><img src="assets/icon-128.png" alt="" width="26" height="26"><span>WebGenie</span></a>
+      <a class="brand" href="index.html"><img src="assets/lamp-small.webp" alt="" width="50" height="34"><span>WebGenie</span></a>
       <p>A side panel that does the clicking while you watch. Version ${VERSION}, open source under the Apache 2.0 licence.</p>
     </div>
     <nav aria-label="Product"><h2>Product</h2><a href="${STORE}">Chrome Web Store</a><a href="guide.html">Guide</a><a href="changelog.html">Changelog</a></nav>
     <nav aria-label="Trust"><h2>Trust</h2><a href="privacy.html">Privacy policy</a><a href="${at('limits')}">Where it stops</a><a href="${REPO}/security/advisories/new">Report a security issue</a></nav>
     <nav aria-label="Project"><h2>Project</h2><a href="${REPO}">Source code</a><a href="${REPO}/releases">Releases</a><a href="${REPO}/issues/new">Report a problem</a></nav>
   </div>
-  <p class="wordmark" aria-hidden="true">WebGenie</p>
 </footer>
 <script>
-{ const h = document.querySelector('.site-head'); const f = () => h.classList.toggle('stuck', scrollY > 16); addEventListener('scroll', f, { passive: true }); f(); }
+{ const h = document.querySelector('.site-head'); const f = () => h.classList.toggle('stuck', scrollY > 24); addEventListener('scroll', f, { passive: true }); f(); }
 </script>
 </body>
 </html>
@@ -102,7 +101,7 @@ ${page.md ? `<article class="prose">\n${body}\n</article>` : body}
 fs.rmSync(OUT, { recursive: true, force: true });
 fs.mkdirSync(OUT, { recursive: true });
 fs.cpSync(path.join(HERE, 'assets'), path.join(OUT, 'assets'), { recursive: true });
-fs.copyFileSync(path.join(HERE, 'style.css'), path.join(OUT, 'style.css'));
+for (const file of ['style.css', 'home.js']) fs.copyFileSync(path.join(HERE, file), path.join(OUT, file));
 for (const page of PAGES) {
   const body = page.md
     ? renderMarkdown(page.md)
