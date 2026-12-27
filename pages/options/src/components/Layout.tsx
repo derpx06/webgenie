@@ -147,7 +147,7 @@ export const OptionsSidebar = ({ activeTab, onTabClick, onJump }: OptionsSidebar
       </nav>
 
       <div className="wg-side-foot max-md:hidden">
-        <p className="wg-meta">WebGenie v{chrome.runtime.getManifest().version}</p>
+        <p className="wg-meta">WebGenie v{chrome.runtime.getManifest().version_name ?? chrome.runtime.getManifest().version}</p>
         <p className="wg-meta flex gap-3">
           <a href={REPO_URL} target="_blank" rel="noopener noreferrer">
             {t('link_github')}

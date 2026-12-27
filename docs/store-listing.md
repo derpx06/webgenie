@@ -1,4 +1,4 @@
-# Chrome Web Store listing — WebGenie 1.1.0
+# Chrome Web Store listing — WebGenie 0.2 beta (uploaded as 1.1.2.0)
 
 Everything the dashboard asks for, in the order it asks. Claims are limited to what the extension does and was measured to do:
 it works while you watch, asks before account changes, and hands back purchases. No autonomy claim, no accuracy figure, and

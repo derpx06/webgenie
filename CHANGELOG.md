@@ -5,7 +5,10 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.2.0 beta] - 2026-12-28
+
+WebGenie is in beta, and its version numbers now say so. This release follows 1.1.0; browsers list it as 1.1.2.0, because an
+update needs a higher number than the last one.
 
 ### Added: filters set in one step, and used
 - A filter or sort is set in a single action: it opens the filter panel and the section in it, picks the choice, presses that
@@ -75,6 +78,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Every tool is on by default, browser-data and advanced tools included. A browser-data tool whose access Chrome has not
   granted asks in the chat with an **Allow** button instead of failing.
 - The microphone permission page matches the panel's design.
+
+### Security
+- Updated libraries with published security fixes (cross-spawn, ws, semver, postcss-selector-parser).
 
 ## [1.1.0] - 2026-12-05
 

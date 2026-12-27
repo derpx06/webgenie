@@ -37,7 +37,9 @@ try {
   check('no key: the panel shows the welcome screen', /Welcome to WebGenie|Meet WebGenie|do things on websites for you/i.test(await bodyText(panel)));
 
   const options = await open('options/index.html');
-  check('options shows the real version, not a hard-coded one', (await bodyText(options)).toLowerCase().includes(`v${JSON.parse(fs.readFileSync(path.join(DIST, 'manifest.json'))).version}`));
+  const manifest = JSON.parse(fs.readFileSync(path.join(DIST, 'manifest.json')));
+  check('options shows the real version, not a hard-coded one', (await bodyText(options)).toLowerCase().includes(`v${manifest.version_name ?? manifest.version}`));
+  check('the store takes this version as newer than 1.1.0', manifest.version.localeCompare('1.1.0', 'en', { numeric: true }) > 0, manifest.version);
   await options.evaluate(() => [...document.querySelectorAll('button')].find(b => b.innerText.trim().split('\n')[0].trim() === 'Models').click());
   await sleep(500);
   await options.click('.provider-selector-container > button[aria-expanded]');

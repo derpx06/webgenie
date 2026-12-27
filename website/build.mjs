@@ -13,7 +13,7 @@ const OUT = path.join(HERE, 'out');
 const REPO = 'https://github.com/derpx06/webgenie';
 const SITE = 'https://webgenie.derpx06.com';
 const STORE = 'https://chromewebstore.google.com/detail/mhagfkijiejnlldapgagkmlgchcpdkki';
-const VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
+const VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version.replace(/^(0\.\d+)\.0$/, '$1').replace(/^0.*/, '$& beta');
 
 const PAGES = [
   { file: 'index.html', nav: 'Home', title: 'WebGenie: an AI assistant that works in your browser', src: 'src/index.html' },

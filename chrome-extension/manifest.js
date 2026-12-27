@@ -58,7 +58,10 @@ const manifest = withOperaSidebar(
      * https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/Internationalization
      */
     name: '__MSG_app_metadata_name__',
-    version: packageJson.version,
+    // The store holds 1.1.0 and takes only higher numbers, and Chrome updates nobody to a lower one: beta 0.2.0 goes there as
+    // 1.1.2.0, and people see `version_name`.
+    version: packageJson.version.replace(/^0\./, '1.1.'),
+    version_name: packageJson.version.replace(/^(0\.\d+)\.0$/, '$1').replace(/^0.*/, '$& beta'),
     description: '__MSG_app_metadata_description__',
     host_permissions: ['<all_urls>'],
     /**
