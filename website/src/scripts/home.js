@@ -7,11 +7,9 @@ const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 
 // ── Smoke
-const smokes = new Map();
 for (const canvas of $$('canvas.smoke')) {
   const section = canvas.parentElement;
   const lamp = $('.lamp', section);
-  const pane = $('.screen', section);
   const inside = el => {
     const [a, b] = [canvas.getBoundingClientRect(), el.getBoundingClientRect()];
     return { left: b.left - a.left, right: b.right - a.left, top: b.top - a.top, bottom: b.bottom - a.top, width: b.width, height: b.height };
@@ -19,30 +17,13 @@ for (const canvas of $$('canvas.smoke')) {
   const smoke = createSmoke(canvas, {
     still,
     source: () => { const l = inside(lamp); return [l.left + l.width * 0.945, l.top + l.height * 0.275]; },
-    glass: pane ? () => inside(pane) : undefined,
   });
-  smokes.set(section, smoke);
   const at = e => { const box = canvas.getBoundingClientRect(); return [e.clientX - box.left, e.clientY - box.top]; };
   section.addEventListener('pointermove', e => smoke.move(...at(e), e.movementX, e.movementY), { passive: true });
   section.addEventListener('pointerdown', e => smoke.puff(...at(e)), { passive: true });
-
-  // Rub the lamp: back and forth over it, or press it.
-  const button = lamp.closest('button');
-  const hint = $('.rub', section);
-  let rubbed = 0;
-  const glow = power => {
-    smoke.rub(power);
-    rubbed += power;
-    lamp.classList.add('rubbed');
-    clearTimeout(lamp.calm);
-    lamp.calm = setTimeout(() => lamp.classList.remove('rubbed'), 500);
-    if (hint && rubbed > 1) $('span', hint).textContent = 'Your wish?';
-  };
-  button.addEventListener('pointermove', e => glow(Math.min(0.12, Math.hypot(e.movementX, e.movementY) / 500)), { passive: true });
-  button.addEventListener('click', () => glow(1.2));
 }
 
-// ── Demos: recordings, with the address bar and the smoke following what WebGenie did in them.
+// ── Demos: recordings, with the address bar following what WebGenie did in them.
 const stage = $('#demo');
 const video = $('video', stage);
 const tabs = $$('[role=tab]', stage);
@@ -65,12 +46,10 @@ const slice = () => {
   return { box, scale, spare: video.width * scale - box.width };
 };
 const panTo = to => { pan = Math.min(1, Math.max(0, to)); video.style.objectPosition = `${pan * 100}% 0`; };
-/** Where a point of the recording is, once the slice has moved there. */
-const onPage = ({ x, y }) => {
+/** Moves a phone's slice so that a point of the recording is in its middle. */
+const lookAt = x => {
   const { box, scale, spare } = slice();
   if (spare > 1) panTo((x * video.width * scale - box.width / 2) / spare);
-  const base = $('.smoke', stage.closest('section')).getBoundingClientRect();
-  return [box.left - pan * Math.max(0, spare) + x * video.width * scale - base.left, box.top + y * video.height * scale - base.top];
 };
 const LEAD = 0.5;
 const follow = () => {
@@ -79,7 +58,7 @@ const follow = () => {
     const next = cues[cue];
     if (next.url ? next.t > video.currentTime : next.t - LEAD > video.currentTime) break;
     if (next.url) goTo(next.url);
-    else smokes.get(stage.closest('section')).streak(...onPage(next));
+    else lookAt(next.x);
   }
   $('[aria-selected=true]', stage).style.setProperty('--done', Math.min(1, video.currentTime / seconds));
   if (pan < 1 && video.currentTime > seconds - 3.6) panTo(1);

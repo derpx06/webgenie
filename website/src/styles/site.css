@@ -100,16 +100,11 @@ section h2 { font: 400 clamp(38px, 5.4vw, 76px)/1.02 var(--serif); letter-spacin
 .fine { font-size: 15px; line-height: 1.4; color: var(--on-violet-2); }
 
 .stage { position: relative; margin-top: clamp(40px, 6vh, 64px); padding-bottom: 88px; }
-.lamp-button { display: block; padding: 0; border: 0; background: none; cursor: grab; -webkit-tap-highlight-color: transparent; }
-.lamp-button:active { cursor: grabbing; }
-.stage .lamp-button { position: absolute; z-index: 3; right: 14px; bottom: calc(100% - 12px); width: clamp(330px, 33vw, 470px); }
-.lamp { width: 100%; height: auto; filter: drop-shadow(0 16px 14px rgba(12, 0, 34, 0.5)); transition: filter 0.5s; user-select: none; }
-.lamp.rubbed { filter: drop-shadow(0 16px 14px rgba(12, 0, 34, 0.5)) drop-shadow(0 0 26px rgba(255, 198, 77, 0.55)) brightness(1.1); transition-duration: 0.12s; }
-.rub { position: absolute; z-index: 3; right: 6px; bottom: calc(100% + 26px); display: flex; align-items: flex-end; gap: 8px; color: var(--saffron); font: 400 19px/1 var(--serif); letter-spacing: -0.01em; pointer-events: none; }
-.rub svg { margin-bottom: 9px; }
+.stage .lamp { position: absolute; z-index: 3; right: 14px; bottom: calc(100% - 12px); width: clamp(330px, 33vw, 470px); }
+.lamp { height: auto; pointer-events: none; filter: drop-shadow(0 16px 14px rgba(12, 0, 34, 0.5)); }
 
 /* The browser window around the recordings. Its page and side panel are the recording; the tabs and address are ours. */
-.window { position: relative; margin: 0; border-radius: 18px; background: #fff; color: var(--ink); box-shadow: 0 60px 120px -40px rgba(10, 0, 32, 0.8), 0 0 0 1px rgba(255, 255, 255, 0.18); overflow: hidden; }
+.window { position: relative; z-index: 2; margin: 0; border-radius: 18px; background: #fff; color: var(--ink); box-shadow: 0 60px 120px -40px rgba(10, 0, 32, 0.8), 0 0 0 1px rgba(255, 255, 255, 0.18); overflow: hidden; }
 .strip { display: flex; align-items: flex-end; height: 48px; padding: 0 12px 0 18px; background: #d5bdf6; }
 .lights { flex: none; display: flex; gap: 8px; height: 100%; margin-right: 18px; align-items: center; }
 .lights i { width: 12px; height: 12px; border-radius: 50%; background: rgba(54, 16, 110, 0.32); }
@@ -239,7 +234,7 @@ section h2 { font: 400 clamp(38px, 5.4vw, 76px)/1.02 var(--serif); letter-spacin
 .close h2 { font-size: clamp(52px, 7.6vw, 112px); letter-spacing: -0.03em; line-height: 0.96; }
 .close-copy > p:not(.actions) { margin-top: 26px; font-size: 20px; color: var(--on-violet-2); max-width: 24em; }
 .close .wrap > * { position: relative; z-index: 2; }
-.close .lamp-button { width: 100%; max-width: 640px; margin: 120px 0 0 auto; }
+.close .lamp { width: 100%; max-width: 640px; margin: 120px 0 0 auto; }
 .src { margin-top: 34px; max-width: 34em; }
 .src summary { cursor: pointer; width: max-content; list-style: none; color: var(--on-violet-2); text-decoration: underline; text-underline-offset: 0.25em; text-decoration-color: rgba(220, 203, 246, 0.45); }
 .src summary:hover { color: #fff; }
@@ -267,16 +262,14 @@ section h2 { font: 400 clamp(38px, 5.4vw, 76px)/1.02 var(--serif); letter-spacin
 }
 @media (max-width: 960px) {
   .stage { margin-top: 0; }
-  .stage .lamp-button { position: relative; right: auto; bottom: auto; width: min(76%, 400px); margin: 26px auto -10px; }
-  .rub { right: max(0px, calc(50% - 222px)); bottom: auto; top: calc(0.62 * min(0.52 * (100vw - 40px), 274px)); gap: 4px; font-size: 16px; }
-  .rub svg { width: 28px; margin-bottom: 6px; }
+  .stage .lamp { position: relative; right: auto; bottom: auto; width: min(76%, 400px); margin: 26px auto -10px; }
   .steps { margin-top: 48px; display: grid; gap: 72px; }
   .step { min-height: 0; max-width: none; opacity: 1; }
   .step picture { margin-top: 28px; padding: 32px 32px 0; border-radius: 28px; background: var(--violet); overflow: hidden; }
   .step img { width: min(100%, 340px); margin: 0 auto; aspect-ratio: 640 / 900; object-fit: cover; object-position: top; border-radius: 18px 18px 0 0; }
   .fields, .faq-grid, .close .wrap { grid-template-columns: 1fr; }
   .faq-grid { gap: 44px; }
-  .close .lamp-button { margin: 60px auto 0; max-width: 440px; }
+  .close .lamp { margin: 60px auto 0; max-width: 440px; }
   .foot-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .foot-brand { grid-column: 1 / -1; }
 }
