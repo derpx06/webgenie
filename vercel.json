@@ -1,8 +1,8 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
-  "installCommand": "HUSKY=0 pnpm install --frozen-lockfile --filter webgenie",
-  "buildCommand": "node website/build.mjs",
+  "installCommand": "pnpm --dir website install --ignore-workspace --frozen-lockfile",
+  "buildCommand": "pnpm --dir website --ignore-workspace build",
   "outputDirectory": "website/out",
   "headers": [
     {
@@ -13,8 +13,12 @@
       ]
     },
     {
-      "source": "/assets/(.*)",
+      "source": "/build/(.*)",
       "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
+    },
+    {
+      "source": "/assets/(.*)",
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=3600, stale-while-revalidate=86400" }]
     }
   ]
 }

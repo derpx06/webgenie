@@ -46,8 +46,9 @@ jobs:
       - name: Type check
         run: pnpm type-check
 
-      - name: Unit tests
-        run: pnpm -F chrome-extension test
-
+      # Before the tests: they load the packages' built files.
       - name: Build
         run: pnpm build
+
+      - name: Unit tests
+        run: pnpm -F chrome-extension test
