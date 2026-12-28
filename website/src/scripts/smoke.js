@@ -15,7 +15,7 @@ void main(){o=vec4(.5*(texture(v,u+vec2(px.x,0)).y-texture(v,u-vec2(px.x,0)).y-t
   force: `uniform sampler2D v,c,s;uniform float dt,t;
 void main(){float w=texture(c,u).x;vec2 g=vec2(abs(texture(c,u+vec2(px.x,0)).x)-abs(texture(c,u-vec2(px.x,0)).x),abs(texture(c,u+vec2(0,px.y)).x)-abs(texture(c,u-vec2(0,px.y)).x));
 g/=length(g)+1e-4;vec2 f=vec2(g.y,-g.x)*w*9.;float d=min(texture(s,u).x,1.5);
-vec2 q=vec2(u.x*ratio,u.y);f+=d*vec2(-.13+.26*sin(q.y*11.-t*.9)*cos(q.x*7.+t*.5),.36+.1*sin(q.x*13.+t*.7));
+vec2 q=vec2(u.x*ratio,u.y);f+=d*vec2(-.08+.15*sin(q.y*11.-t*.5)*cos(q.x*7.+t*.3),.22+.05*sin(q.x*13.+t*.4));
 o=vec4(texture(v,u).xy+f*dt,0,1);}`,
   divergence: `uniform sampler2D v;
 void main(){o=vec4(.5*(texture(v,u+vec2(px.x,0)).x-texture(v,u-vec2(px.x,0)).x+texture(v,u+vec2(0,px.y)).y-texture(v,u-vec2(0,px.y)).y),0,0,1);}`,
@@ -28,9 +28,9 @@ void main(){o=vec4(texture(v,u).xy-.5*vec2(texture(p,u+vec2(px.x,0)).x-texture(p
 void main(){vec3 c=texture(s,u).xyz;float d=c.x,e=c.y/(d+1e-3),w=clamp(c.z/(d+1e-3),0.,1.);
 float lit=clamp(.5+2.2*(texture(s,u+px*vec2(2,-2)).x-texture(s,u+px*vec2(-2,2)).x),0.,1.);
 vec3 k=mix(vec3(.72,.93,1.),vec3(.8,.62,1.),smoothstep(0.,.55,e));k=mix(k,vec3(1.,.56,.82),smoothstep(.5,1.5,e));k=mix(k,vec3(1.,.74,.45),smoothstep(1.5,3.2,e));k=mix(k,vec3(1.,.8,.36),w);
-k*=.72+.46*lit;float a=(1.-exp(-1.5*d))*.82;
+k*=.72+.46*lit;float a=(1.-exp(-1.2*d))*.4;
 vec2 i=smoothstep(glass.xy-.004,glass.xy+.004,u)*(1.-smoothstep(glass.zw-.004,glass.zw+.004,u));float in_=i.x*i.y;
-k=mix(k,mix(vec3(.42,.16,.86),vec3(.86,.5,.1),w*.7)*(.8+.4*lit),in_);a*=mix(1.,.62,in_);o=vec4(min(k,1.)*a,a);}`,
+k=mix(k,mix(vec3(.42,.16,.86),vec3(.86,.5,.1),w*.7)*(.8+.4*lit),in_);a*=mix(1.,.6,in_);o=vec4(min(k,1.)*a,a);}`,
 };
 
 export function createSmoke(canvas, { source, glass = () => null, still }) {
@@ -128,11 +128,11 @@ export function createSmoke(canvas, { source, glass = () => null, still }) {
   const pour = dt => {
     const [x, y] = source();
     const k = W < 700 ? 0.6 : 1;
-    const force = 1 + heat * 1.6;
+    const force = 1 + heat * 0.9;
     // Three threads that wind around each other, so the smoke has strands from the start.
     for (let i = 0; i < 3; i++) {
       const phase = clock * (2.1 + i * 0.7) + i * 2.1;
-      add(x + Math.sin(phase) * 4 * k, y - 3, (8.5 + heat * 6) * k, [(Math.sin(phase * 0.8) * 420 - 160) * dt * 8 * k, -1000 * force * k * dt * 2.4], (8 + heat * 9) * dt * (0.75 + 0.25 * Math.sin(phase * 1.7)), heat * 0.25);
+      add(x + Math.sin(phase) * 4 * k, y - 3, (8.5 + heat * 6) * k, [(Math.sin(phase * 0.8) * 260 - 100) * dt * 8 * k, -620 * force * k * dt * 2.4], (4.5 + heat * 5) * dt * (0.75 + 0.25 * Math.sin(phase * 1.7)), heat * 0.25);
     }
     heat *= Math.exp(-dt * 1.1);
   };
@@ -149,19 +149,19 @@ export function createSmoke(canvas, { source, glass = () => null, still }) {
         const e = q * q * (3 - 2 * q);
         const [x, y] = [(1 - e) ** 2 * sx + 2 * e * (1 - e) * mx + e * e * f.x, (1 - e) ** 2 * sy + 2 * e * (1 - e) * my + e * e * f.y];
         // It thins out behind itself, and only a little of the air moves with it.
-        add(x, y, 9 + 5 * e, [(x - f.px) * 1.5, (y - f.py) * 1.5], 0.2 + 0.14 * e, 0.2);
+        add(x, y, 7 + 4 * e, [(x - f.px) * 0.6, (y - f.py) * 0.6], 0.15 + 0.1 * e, 0.2);
         [f.px, f.py] = [x, y];
       }
       if (f.k < 1) continue;
       flights.splice(flights.indexOf(f), 1);
-      puff(f.x, f.y, 0.8);
+      puff(f.x, f.y, 0.4);
     }
   };
   const puff = (x, y, power = 1) => {
     // Outward on every side: a ring, not a jet.
     for (let i = 0; i < 7; i++) {
       const angle = (i / 7) * Math.PI * 2;
-      add(x + Math.cos(angle) * 15, y + Math.sin(angle) * 15, 15, [Math.cos(angle) * 330 * power, Math.sin(angle) * 330 * power], 0.34 * power, 0.8);
+      add(x + Math.cos(angle) * 15, y + Math.sin(angle) * 15, 15, [Math.cos(angle) * 190 * power, Math.sin(angle) * 190 * power], 0.3 * power, 0.8);
     }
   };
 
@@ -177,7 +177,7 @@ export function createSmoke(canvas, { source, glass = () => null, still }) {
     for (let i = 0; i < 16; i++) run('pressure', press, { p: press.now, d: div, px: grid });
     run('settle', speed, { v: speed.now, p: press.now, px: grid });
     run('advect', speed, { v: speed.now, x: speed.now, dt, fade: 0.9, age: 0 });
-    run('advect', smoke, { v: speed.now, x: smoke.now, dt, fade: 0.36, age: 1 });
+    run('advect', smoke, { v: speed.now, x: smoke.now, dt, fade: 0.5, age: 1 });
   };
   const show = () => {
     const g = glass();
@@ -211,7 +211,7 @@ export function createSmoke(canvas, { source, glass = () => null, still }) {
 
   const live = action => (...given) => { if (frame) later.push(() => action(...given)); };
   return {
-    move: live((x, y, dx, dy) => add(x, y, 34, [Math.max(-90, Math.min(90, dx)) * 7, Math.max(-90, Math.min(90, dy)) * 7], 0.05)),
+    move: live((x, y, dx, dy) => add(x, y, 34, [Math.max(-90, Math.min(90, dx)) * 3.5, Math.max(-90, Math.min(90, dy)) * 3.5])),
     puff: live(puff),
     streak: live((x, y) => { const from = source(); flights.push({ x, y, from, k: 0, px: from[0], py: from[1] }); }),
     rub: live(power => { heat = Math.min(1.6, heat + power); }),
