@@ -1,0 +1,173 @@
+{
+ "holiday": {
+  "task": "Is Easter Monday a bank holiday in Scotland?",
+  "seconds": 11.4,
+  "cues": [
+   {
+    "t": 0,
+    "url": "https://www.gov.uk/bank-holidays",
+    "title": "UK bank holidays - GOV.UK"
+   },
+   {
+    "t": 4.04,
+    "x": 0.3254,
+    "y": 0.1394
+   },
+   {
+    "t": 5.74,
+    "x": 0.2134,
+    "y": 0.1394
+   }
+  ]
+ },
+ "shop": {
+  "task": "Find the cheapest travel book and open its page.",
+  "seconds": 12.5,
+  "cues": [
+   {
+    "t": 0,
+    "url": "https://books.toscrape.com/",
+    "title": "All products | Books to Scrape - Sandbox"
+   },
+   {
+    "t": 4.16,
+    "x": 0.0806,
+    "y": 0.4303
+   },
+   {
+    "t": 5.88,
+    "x": 0.6075,
+    "y": 0.5727
+   },
+   {
+    "t": 6.75,
+    "url": "https://books.toscrape.com/catalogue/the-road-to-little-dribbling-adventures-of-an-american-in-britain-notes-from-a-small-island-2_277/index.html",
+    "title": "The Road to Little Dribbling: Adventures of an American in Britain (Notes From a Small Island #2) | Books to Scrape - Sandbox"
+   }
+  ]
+ },
+ "route": {
+  "task": "Plan a bike ride from Amsterdam Centraal to the Rijksmuseum.",
+  "seconds": 14.4,
+  "cues": [
+   {
+    "t": 0,
+    "url": "https://www.openstreetmap.org/directions#map=13/52.3667/4.8900",
+    "title": "OpenStreetMap"
+   },
+   {
+    "t": 4.47,
+    "x": 0.1164,
+    "y": 0.1833
+   },
+   {
+    "t": 6.55,
+    "x": 0.1164,
+    "y": 0.2394
+   },
+   {
+    "t": 8.68,
+    "x": 0.0425,
+    "y": 0.1197
+   }
+  ]
+ },
+ "courses": {
+  "task": "Show me MIT’s free physics courses that have lecture videos.",
+  "seconds": 16.1,
+  "cues": [
+   {
+    "t": 0,
+    "url": "https://ocw.mit.edu/search/?type=course",
+    "title": "Search | MIT OpenCourseWare | Free Online Course Materials"
+   },
+   {
+    "t": 4.45,
+    "x": 0.0381,
+    "y": 0.5758
+   },
+   {
+    "t": 5.95,
+    "x": 0.3507,
+    "y": 0.1606
+   },
+   {
+    "t": 7.53,
+    "x": 0.0381,
+    "y": 0.5758
+   },
+   {
+    "t": 8.85,
+    "x": 0.3507,
+    "y": 0.7288
+   },
+   {
+    "t": 9.25,
+    "x": 0.0351,
+    "y": 0.9697
+   },
+   {
+    "t": 10.68,
+    "x": 0.3507,
+    "y": 0.1606
+   }
+  ]
+ },
+ "form": {
+  "task": "Fill in this form: Sam Rivera, option Two, New York, 14 March 2027, note “Please call after 5 pm.” Don’t send it.",
+  "seconds": 17.6,
+  "cues": [
+   {
+    "t": 0,
+    "url": "https://www.selenium.dev/selenium/web/web-form.html",
+    "title": "Web form"
+   },
+   {
+    "t": 5.13,
+    "x": 0.1716,
+    "y": 0.153
+   },
+   {
+    "t": 6.86,
+    "x": 0.1716,
+    "y": 0.4
+   },
+   {
+    "t": 10.04,
+    "x": 0.3507,
+    "y": 0.2591
+   },
+   {
+    "t": 11.8,
+    "x": 0.5299,
+    "y": 0.2606
+   }
+  ]
+ },
+ "compare": {
+  "task": "Which is taller, the Eiffel Tower or Tokyo Skytree, and by how much?",
+  "seconds": 24.3,
+  "cues": [
+   {
+    "t": 0,
+    "url": "https://en.wikipedia.org/wiki/Eiffel_Tower",
+    "title": "Eiffel Tower - Wikipedia"
+   },
+   {
+    "t": 7.56,
+    "x": 0.459,
+    "y": 0.05
+   },
+   {
+    "t": 10.93,
+    "x": 0.2164,
+    "y": 0.0455
+   },
+   {
+    "t": 15.2,
+    "url": "https://en.wikipedia.org/wiki/Tokyo_Skytree",
+    "title": "Tokyo Skytree - Wikipedia"
+   }
+  ]
+ }
+}

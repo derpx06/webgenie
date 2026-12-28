@@ -1,0 +1,22 @@
+---
+import { STORE, REPO } from '../lib/site';
+---
+<section class="close" id="install" aria-labelledby="inst">
+  <canvas class="smoke" aria-hidden="true"></canvas>
+  <div class="wrap">
+    <div class="close-copy">
+      <h2 id="inst">No three-wish limit.</h2>
+      <p>Add WebGenie to Chrome, paste in your AI key and ask for something.</p>
+      <p class="actions"><a class="btn btn-gold btn-lg" href={STORE}>Add to Chrome, free</a><a class="btn btn-line btn-lg" href="/guide.html">Read the guide</a></p>
+      <details class="src">
+        <summary>Prefer to build it yourself?</summary>
+        <ol>
+          <li>Download the zip attached to the latest <a href={`${REPO}/releases`}>release</a> and unzip it, or build from source with <code>pnpm install</code> and <code>pnpm build</code>, which makes <code>dist/</code>.</li>
+          <li>Open <code>chrome://extensions</code> and turn on <b>Developer mode</b>.</li>
+          <li>Click <b>Load unpacked</b> and pick the folder.</li>
+        </ol>
+      </details>
+    </div>
+    <button class="lamp-button" type="button" aria-label="Rub the lamp"><img class="lamp" src="/assets/lamp.webp" alt="" width="1200" height="822" loading="lazy" draggable="false"></button>
+  </div>
+</section>

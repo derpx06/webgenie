@@ -123,7 +123,7 @@ docs/
 
 - **Local.** There is no WebGenie server. The only network traffic is to the model provider you configure (and the search engine, if the agent searches). The extension's own pages load no fonts or scripts from the internet. [PRIVACY.md](PRIVACY.md) lists what is stored, what is sent and why each permission is needed.
 - **Supervised.** It works in your browser while you watch and asks before it changes anything it should not. It makes mistakes: check its answers, and you remain responsible for what you ask it to do.
-- **Guide and website.** How to install, add a key and use each mode is in [`website/`](website) (`pnpm site:serve`, then open http://localhost:4321). Bugs and questions: [GitHub issues](https://github.com/derpx06/webgenie/issues).
+- **Guide and website.** How to install, add a key and use each mode is in [`website/`](website) (`pnpm site:serve`, then open http://localhost:4330). Bugs and questions: [GitHub issues](https://github.com/derpx06/webgenie/issues).
 - **Reporting a problem.** Security issues go through a [GitHub security advisory](https://github.com/derpx06/webgenie/security/advisories/new) ([SECURITY.md](SECURITY.md)). What changed in each release is in [CHANGELOG.md](CHANGELOG.md).
 
 ---

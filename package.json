@@ -30,8 +30,8 @@
     "update-version": "bash update_version.sh",
     "seed:vertex": "node chrome-extension/scripts/seed-vertex.mjs",
     "build:vertex": "pnpm build && pnpm seed:vertex",
-    "site": "node website/build.mjs",
-    "site:serve": "node website/build.mjs && python3 -m http.server -d website/out 4321"
+    "site": "pnpm --dir website --ignore-workspace build",
+    "site:serve": "pnpm --dir website --ignore-workspace dev"
   },
   "dependencies": {
     "@langchain/aws": "^0.1.15",

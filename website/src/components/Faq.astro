@@ -1,0 +1,16 @@
+---
+import { REPO } from '../lib/site';
+---
+<section class="faq" aria-labelledby="faq-h">
+  <div class="wrap faq-grid">
+    <div><h2 id="faq-h">Before you add it</h2><p class="sub">More in the <a href="/guide.html">guide</a>.</p></div>
+    <div class="qa">
+      <details name="faq" open><summary>What does it cost?</summary><p>WebGenie is free. Your AI service charges for what the model reads and writes, at its usual rates. On a fast model a short task usually costs a few cents or less; research and long tasks read more pages and cost more.</p></details>
+      <details name="faq"><summary>Does WebGenie see my data?</summary><p>No. There is no WebGenie server. The page it is working on and your task go to the AI service you chose, with your key. The <a href="/privacy.html">privacy policy</a> lists everything that is stored and sent.</p></details>
+      <details name="faq"><summary>Which AI key do I need?</summary><p>Any of the supported services. A Google Gemini key from Google AI Studio is a good start and has a free tier. You can also run models on your own computer with Ollama. The <a href="/guide.html#key">guide</a> walks through each one.</p></details>
+      <details name="faq"><summary>Can it buy things for me?</summary><p>No. It can get the right items into the cart and open the checkout, then it hands the browser back to you.</p></details>
+      <details name="faq"><summary>What does beta mean here?</summary><p>It works, and it still gets some tasks wrong, mostly long ones on complicated sites. Watch what it does and check its answers. If something breaks, <a href={`${REPO}/issues/new`}>tell us</a>.</p></details>
+      <details name="faq"><summary>Which browsers does it work in?</summary><p>Chrome, Edge, Brave, Opera and other Chromium browsers, version 120 or later. Not Firefox or Safari.</p></details>
+    </div>
+  </div>
+</section>

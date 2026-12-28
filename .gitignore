@@ -69,3 +69,4 @@ store-assets/
 
 # Built website
 website/out
+website/.astro

@@ -1,0 +1,17 @@
+---
+import Base from '../layouts/Base.astro';
+import Hero from '../components/Hero.astro';
+import Wish from '../components/Wish.astro';
+import How from '../components/How.astro';
+import Modes from '../components/Modes.astro';
+import Limits from '../components/Limits.astro';
+import Yours from '../components/Yours.astro';
+import Faq from '../components/Faq.astro';
+import Close from '../components/Close.astro';
+---
+<Base title="WebGenie: an AI assistant that works in your browser" file="index.html" kind="home">
+  <Hero /><Wish /><How /><Modes /><Limits /><Yours /><Faq /><Close />
+</Base>
+<script>
+  import '../scripts/home.js';
+</script>

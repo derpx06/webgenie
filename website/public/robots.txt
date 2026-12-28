@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://webgenie.derpx06.com/sitemap.xml

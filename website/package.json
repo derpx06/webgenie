@@ -1,0 +1,15 @@
+{
+  "name": "webgenie-website",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev --port 4330",
+    "build": "astro build && node check-links.mjs",
+    "preview": "astro preview --port 4330"
+  },
+  "dependencies": {
+    "astro": "^7.5.3",
+    "micromark": "^4.0.2",
+    "micromark-extension-gfm": "^3.0.0"
+  }
+}

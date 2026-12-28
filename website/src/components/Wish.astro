@@ -1,0 +1,21 @@
+---
+import { STORE } from '../lib/site';
+---
+<section class="wish" aria-labelledby="wish-h">
+  <div class="wrap">
+    <h2 id="wish-h">What would you hand over first?</h2>
+    <div class="composer">
+      <p class="typed" aria-live="off"><span></span></p>
+      <div class="composer-foot"><span>Pick one below, or bring your own</span><a class="btn btn-gold" href={STORE}>Add to Chrome</a></div>
+    </div>
+    <ul class="wishes">
+      <li><button type="button" data-wish="Summarise this page in five points.">Summarise a page</button></li>
+      <li><button type="button" data-wish="Compare the price of the Kindle Paperwhite on Amazon and Best Buy.">Compare two shops</button></li>
+      <li><button type="button" data-wish="Fill in this form with my name and work email, but don&rsquo;t send it.">Fill in a form</button></li>
+      <li><button type="button" data-wish="Find three well-reviewed Italian restaurants near the station that are open on Sunday.">Find a restaurant</button></li>
+      <li><button type="button" data-wish="Put a medium blue rain jacket in the cart, then stop.">Fill a cart</button></li>
+      <li><button type="button" data-wish="List every open role on this careers page.">List open jobs</button></li>
+      <li><button type="button" data-wish="Research the best budget e-readers and cite your sources.">Research a purchase</button></li>
+    </ul>
+  </div>
+</section>

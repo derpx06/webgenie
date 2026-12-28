@@ -1,0 +1,7 @@
+---
+import Base from '../layouts/Base.astro';
+import { renderMarkdown } from '../lib/markdown';
+---
+<Base title="Privacy policy | WebGenie" file="privacy.html" kind="doc">
+  <article class="prose" set:html={renderMarkdown('PRIVACY.md')} />
+</Base>

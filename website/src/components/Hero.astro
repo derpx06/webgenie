@@ -1,0 +1,57 @@
+---
+import book from '../../public/assets/demos.json';
+import { STORE } from '../lib/site';
+
+const DEMOS = [
+  ['compare', 'Compare two facts', 'WebGenie reads the height of the Eiffel Tower and of Tokyo Skytree on Wikipedia and answers that Tokyo Skytree is taller by 304 metres'],
+  ['route', 'Plan a bike ride', 'WebGenie sets both ends of a bike ride through Amsterdam on OpenStreetMap, and the route appears on the map'],
+  ['courses', 'Filter a list', 'WebGenie filters MIT’s free courses down to physics courses with lecture videos'],
+  ['shop', 'Find the cheapest', 'WebGenie opens the travel shelf of a practice bookshop, then the page of its cheapest book, at £23.21'],
+  ['holiday', 'Check a date', 'WebGenie opens Scotland’s list of bank holidays on GOV.UK and answers that Easter Monday is not on it'],
+  ['form', 'Fill in a form', 'WebGenie fills in a practice form and stops before sending it'],
+] as const;
+const first = new URL(book[DEMOS[0][0]].cues[0].url!);
+---
+<section class="hero" aria-labelledby="top">
+  <canvas class="smoke" aria-hidden="true"></canvas>
+  <div class="wrap">
+    <div class="hero-copy">
+      <h1 id="top">Hand off the clicking. <em>Keep the decisions.</em></h1>
+      <p class="lede">WebGenie is a side panel for Chrome. It opens sites, reads pages, fills in forms and brings back what it found, while you watch.</p>
+      <p class="actions">
+        <a class="btn btn-gold btn-lg" href={STORE}>Add to Chrome, free</a>
+        <span class="fine">Uses your own AI key.<br>There is no WebGenie server.</span>
+      </p>
+    </div>
+    <div class="stage" id="demo">
+      <button class="lamp-button" type="button" aria-label="Rub the lamp"><img class="lamp" src="/assets/lamp.webp" alt="" width="1200" height="822" fetchpriority="high" draggable="false"></button>
+      <p class="rub" aria-hidden="true"><svg viewBox="0 0 44 30" width="44" height="30" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M42 24C30 29 14 25 5 9M4 19 4.5 8 15 11"/></svg><span>Rub the lamp</span></p>
+      <figure class="window">
+        <div class="strip">
+          <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
+          <div class="tabs" role="tablist" aria-label="Recorded tasks">
+            {DEMOS.map(([id, label, about], i) => (
+              <button role="tab" id={`t-${id}`} aria-controls="screen" aria-selected={i === 0 ? 'true' : 'false'} tabindex={i ? -1 : 0} data-demo={id} data-about={about}>{label}</button>
+            ))}
+          </div>
+        </div>
+        <div class="toolbar">
+          <span class="nav" aria-hidden="true">
+            <svg viewBox="0 0 20 20" width="20" height="20"><path d="M16 10H4M9 5l-5 5 5 5"/></svg>
+            <svg class="off" viewBox="0 0 20 20" width="20" height="20"><path d="M4 10h12M11 5l5 5-5 5"/></svg>
+            <svg viewBox="0 0 20 20" width="20" height="20"><path d="M15.5 7.500A6 6 0 1 0 16 11M16 4v4h-4"/></svg>
+          </span>
+          <p class="address"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4.5 7V5a3.5 3.5 0 0 1 7 0v2M3.5 7h9v6.500h-9z"/></svg><span><b>{first.host}</b>{first.pathname}</span></p>
+          <button class="play" type="button" aria-label="Pause the recording"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path class="i-pause" d="M4 3h3v10H4zM9 3h3v10H9z"/><path class="i-play" d="M4.5 2.600v10.800L13 8z"/></svg></button>
+        </div>
+        <div class="screen" id="screen" role="tabpanel" aria-labelledby="t-compare">
+          <video muted playsinline preload="metadata" width="2010" height="990" poster="/assets/demo-compare.jpg" aria-label={DEMOS[0][2]}>
+            <source src="/assets/demo-compare.webm" type="video/webm">
+            <source src="/assets/demo-compare.mp4" type="video/mp4">
+          </video>
+        </div>
+      </figure>
+      <p class="caption">Real footage: WebGenie working on live public websites, recorded on 28 December 2026. For these recordings the AI’s replies were written in advance. In your browser they come from the AI service you choose.</p>
+    </div>
+  </div>
+</section>

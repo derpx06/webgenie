@@ -1,0 +1,7 @@
+---
+import Base from '../layouts/Base.astro';
+import { renderMarkdown } from '../lib/markdown';
+---
+<Base title="Changelog | WebGenie" file="changelog.html" kind="doc">
+  <article class="prose" set:html={renderMarkdown('CHANGELOG.md')} />
+</Base>

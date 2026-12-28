@@ -15,7 +15,7 @@ pnpm lint / pnpm prettier          # lint runs eslint --fix
 pnpm zip                           # build + release zip (dist-zip/); refuses a dist holding the Vertex preset
 pnpm build:vertex                  # build + preset Vertex AI from your gcloud credentials (local use only)
 pnpm update-version                # update_version.sh: bumps the version across packages
-pnpm site / pnpm site:serve        # build / serve the marketing site (website/ -> website/out, port 4321)
+pnpm site / pnpm site:serve        # build / serve the marketing site (Astro, website/ -> website/out, port 4330; run pnpm install --ignore-workspace in website/ first)
 
 pnpm -F chrome-extension test                              # vitest (only package with tests)
 pnpm -F chrome-extension exec vitest run src/background/agent/validation/__tests__/settling.test.ts
