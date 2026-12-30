@@ -11,7 +11,7 @@ overrides:
   tar-fs: ^3.1.1
   glob: ^11.0.1
   '@langchain/core': ^0.3.80
-  langsmith: ^0.4.6
+  langsmith: ^0.6.3
   fast-xml-parser: ^4.5.5
   basic-ftp: ^5.3.1
   ip-address: ^10.7.4
@@ -31,10 +31,10 @@ importers:
     dependencies:
       '@langchain/aws':
         specifier: ^0.1.15
-        version: 0.1.15(@langchain/core@0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76)))
+        version: 0.1.15(@langchain/core@0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76))(ws@8.23.4))
       '@langchain/core':
         specifier: ^0.3.80
-        version: 0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76))
+        version: 0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76))(ws@8.23.4)
       eslint-plugin-tailwindcss:
         specifier: ^3.18.3
         version: 3.18.3(tailwindcss@3.4.19(tsx@4.20.6)(yaml@2.8.4))
@@ -152,34 +152,34 @@ importers:
         version: link:../packages/storage
       '@langchain/anthropic':
         specifier: 0.3.33
-        version: 0.3.33(@langchain/core@0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76)))(zod@3.25.76)
+        version: 0.3.33(@langchain/core@0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76))(ws@8.23.4))(zod@3.25.76)
       '@langchain/cerebras':
         specifier: 0.0.4
-        version: 0.0.4(@langchain/core@0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76)))
+        version: 0.0.4(@langchain/core@0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76))(ws@8.23.4))
       '@langchain/core':
         specifier: ^0.3.80
-        version: 0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76))
+        version: 0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76))(ws@8.23.4)
       '@langchain/deepseek':
         specifier: 0.1.0
-        version: 0.1.0(@langchain/core@0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76)))(ws@8.23.4)
+        version: 0.1.0(@langchain/core@0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76))(ws@8.23.4))(ws@8.23.4)
       '@langchain/google-vertexai-web':
         specifier: ^0.2.18
-        version: 0.2.18(@langchain/core@0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76)))
+        version: 0.2.18(@langchain/core@0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76))(ws@8.23.4))
       '@langchain/google-webauth':
         specifier: 0.2.18
-        version: 0.2.18(@langchain/core@0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76)))
+        version: 0.2.18(@langchain/core@0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76))(ws@8.23.4))
       '@langchain/groq':
         specifier: 0.2.4
-        version: 0.2.4(@langchain/core@0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76)))
+        version: 0.2.4(@langchain/core@0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76))(ws@8.23.4))
       '@langchain/ollama':
         specifier: 0.2.4
-        version: 0.2.4(@langchain/core@0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76)))
+        version: 0.2.4(@langchain/core@0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76))(ws@8.23.4))
       '@langchain/openai':
         specifier: 0.6.16
-        version: 0.6.16(@langchain/core@0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76)))(ws@8.23.4)
+        version: 0.6.16(@langchain/core@0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76))(ws@8.23.4))(ws@8.23.4)
       '@langchain/xai':
         specifier: ^0.1.0
-        version: 0.1.0(@langchain/core@0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76)))(ws@8.23.4)
+        version: 0.1.0(@langchain/core@0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76))(ws@8.23.4))(ws@8.23.4)
       dexie:
         specifier: ^4.4.4
         version: 4.4.4
@@ -190,8 +190,8 @@ importers:
         specifier: ^3.13.1
         version: 3.13.1
       langsmith:
-        specifier: ^0.4.6
-        version: 0.4.12(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76))
+        specifier: ^0.6.3
+        version: 0.6.3(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76))(ws@8.23.4)
       posthog-js:
         specifier: ^1.271.0
         version: 1.297.2
@@ -1633,9 +1633,6 @@ packages:
   '@types/unist@3.0.3':
     resolution: {integrity: sha512-ko/gIFJRv177XgZsZcBwnqJN5x/Gien8qNOn0D5bQU/zAzVf9Zt3BlcUiLqhV9y4ARk0GbT3tnUiPNgnTXzc/Q==}
 
-  '@types/uuid@10.0.0':
-    resolution: {integrity: sha512-7gqG38EyHgyP1S+7+xomFtL+ZNHcKv6DwNaCZmJmo1vgMugyF3TCnXVg4t1uk89mLNwnLtnY3TpOpCOyp1/xHQ==}
-
   '@types/ws@8.18.1':
     resolution: {integrity: sha512-ThVF6DCVhA8kUGy+aazFQ4kXQ7E1Ty7A3ypFOe0IcJV8O/M511G99AW24irKrW56Wt44yG9+ij8FaqoBGkuBXg==}
 
@@ -2251,9 +2248,6 @@ packages:
 
   console-browserify@1.2.0:
     resolution: {integrity: sha512-ZMkYO/LkF17QvCPqM0gxw8yUzigAOZOSWSHg91FH6orS7vcEj5dVZTidN2fQ14yBSdg97RqhSNwLUXInd52OTA==}
-
-  console-table-printer@2.15.0:
-    resolution: {integrity: sha512-SrhBq4hYVjLCkBVOWaTzceJalvn5K1Zq5aQA6wXC/cYjI3frKWNPEMK3sZsJfNNQApvCQmgBcc13ZKmFj8qExw==}
 
   constants-browserify@1.0.0:
     resolution: {integrity: sha512-xFxOwqIzR/e1k1gLiWEophSCMqXcwVHIH7akf7b/vxcUeGunlj3hvZaaqxwHsTgn+IndtkQJgSztIDWeumWJDQ==}
@@ -3214,13 +3208,14 @@ packages:
   keyv@4.5.4:
     resolution: {integrity: sha512-oxVHkHR/EJf2CNXnWxRLW6mg7JyCCUcG0DtEGmL2ctUo1PNTin1PUil+r/+4r5MpVgC/fn1kjsx7mjSujKqIpw==}
 
-  langsmith@0.4.12:
-    resolution: {integrity: sha512-YWt0jcGvKqjUgIvd78rd4QcdMss0lUkeUaqp0UpVRq7H2yNDx8H5jOUO/laWUmaPtWGgcip0qturykXe1g9Gqw==}
+  langsmith@0.6.3:
+    resolution: {integrity: sha512-pXrQ4/4myQvjFFOAUmt5pWRrLEZR20gzIJD7MNdUH+5/S5nLI4ZRBo/SYKC6coaYj9pYTfQdBIzcs+3kfJ5uDA==}
     peerDependencies:
       '@opentelemetry/api': '*'
       '@opentelemetry/exporter-trace-otlp-proto': '*'
       '@opentelemetry/sdk-trace-base': '*'
       openai: '*'
+      ws: ^8.23.0
     peerDependenciesMeta:
       '@opentelemetry/api':
         optional: true
@@ -3229,6 +3224,8 @@ packages:
       '@opentelemetry/sdk-trace-base':
         optional: true
       openai:
+        optional: true
+      ws:
         optional: true
 
   language-subtag-registry@0.3.23:
@@ -4137,9 +4134,6 @@ packages:
   signal-exit@4.1.0:
     resolution: {integrity: sha512-bzyZ1e88w9O1iNJbKnOlvYTrWPDl46O1bG0D3XInv+9tkPrxrN8jUUTiFlDkkmKWgn1M6CfIA13SuGqOa9Korw==}
     engines: {node: '>=14'}
-
-  simple-wcswidth@1.1.2:
-    resolution: {integrity: sha512-j7piyCjAeTDSjzTSQ7DokZtMNwNlEAyxqSZeCS+CXH7fJ4jx3FuJ/mTW3mE+6JLs4VJBbcll0Kjn+KXI5t21Iw==}
 
   slash@3.0.0:
     resolution: {integrity: sha512-g9Q1haeby36OSStwb4ntCGGGaKsaVSjQ68fBxoQcutl5fS1vuY18H3wSt3jFyFtrkx+Kz0V1G85A4MyAdDMi2Q==}
@@ -5506,40 +5500,40 @@ snapshots:
       '@jridgewell/resolve-uri': 3.1.2
       '@jridgewell/sourcemap-codec': 1.5.5
 
-  '@langchain/anthropic@0.3.33(@langchain/core@0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76)))(zod@3.25.76)':
+  '@langchain/anthropic@0.3.33(@langchain/core@0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76))(ws@8.23.4))(zod@3.25.76)':
     dependencies:
       '@anthropic-ai/sdk': 0.65.0(zod@3.25.76)
-      '@langchain/core': 0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76))
+      '@langchain/core': 0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76))(ws@8.23.4)
       fast-xml-parser: 4.5.7
     transitivePeerDependencies:
       - zod
 
-  '@langchain/aws@0.1.15(@langchain/core@0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76)))':
+  '@langchain/aws@0.1.15(@langchain/core@0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76))(ws@8.23.4))':
     dependencies:
       '@aws-sdk/client-bedrock-agent-runtime': 3.1045.0
       '@aws-sdk/client-bedrock-runtime': 3.1045.0
       '@aws-sdk/client-kendra': 3.1045.0
       '@aws-sdk/credential-provider-node': 3.972.39
-      '@langchain/core': 0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76))
+      '@langchain/core': 0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76))(ws@8.23.4)
     transitivePeerDependencies:
       - aws-crt
 
-  '@langchain/cerebras@0.0.4(@langchain/core@0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76)))':
+  '@langchain/cerebras@0.0.4(@langchain/core@0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76))(ws@8.23.4))':
     dependencies:
       '@cerebras/cerebras_cloud_sdk': 1.59.0
-      '@langchain/core': 0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76))
+      '@langchain/core': 0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76))(ws@8.23.4)
       uuid: 10.0.0
     transitivePeerDependencies:
       - encoding
 
-  '@langchain/core@0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76))':
+  '@langchain/core@0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76))(ws@8.23.4)':
     dependencies:
       '@cfworker/json-schema': 4.1.1
       ansi-styles: 5.2.0
       camelcase: 6.3.0
       decamelize: 1.2.0
       js-tiktoken: 1.0.21
-      langsmith: 0.4.12(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76))
+      langsmith: 0.6.3(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76))(ws@8.23.4)
       mustache: 4.2.0
       p-queue: 6.6.2
       p-retry: 4.6.2
@@ -5551,57 +5545,58 @@ snapshots:
       - '@opentelemetry/exporter-trace-otlp-proto'
       - '@opentelemetry/sdk-trace-base'
       - openai
+      - ws
 
-  '@langchain/deepseek@0.1.0(@langchain/core@0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76)))(ws@8.23.4)':
+  '@langchain/deepseek@0.1.0(@langchain/core@0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76))(ws@8.23.4))(ws@8.23.4)':
     dependencies:
-      '@langchain/core': 0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76))
-      '@langchain/openai': 0.6.16(@langchain/core@0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76)))(ws@8.23.4)
+      '@langchain/core': 0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76))(ws@8.23.4)
+      '@langchain/openai': 0.6.16(@langchain/core@0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76))(ws@8.23.4))(ws@8.23.4)
     transitivePeerDependencies:
       - ws
 
-  '@langchain/google-common@0.2.18(@langchain/core@0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76)))':
+  '@langchain/google-common@0.2.18(@langchain/core@0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76))(ws@8.23.4))':
     dependencies:
-      '@langchain/core': 0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76))
+      '@langchain/core': 0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76))(ws@8.23.4)
       uuid: 10.0.0
 
-  '@langchain/google-vertexai-web@0.2.18(@langchain/core@0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76)))':
+  '@langchain/google-vertexai-web@0.2.18(@langchain/core@0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76))(ws@8.23.4))':
     dependencies:
-      '@langchain/core': 0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76))
-      '@langchain/google-webauth': 0.2.18(@langchain/core@0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76)))
+      '@langchain/core': 0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76))(ws@8.23.4)
+      '@langchain/google-webauth': 0.2.18(@langchain/core@0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76))(ws@8.23.4))
 
-  '@langchain/google-webauth@0.2.18(@langchain/core@0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76)))':
+  '@langchain/google-webauth@0.2.18(@langchain/core@0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76))(ws@8.23.4))':
     dependencies:
-      '@langchain/core': 0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76))
-      '@langchain/google-common': 0.2.18(@langchain/core@0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76)))
+      '@langchain/core': 0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76))(ws@8.23.4)
+      '@langchain/google-common': 0.2.18(@langchain/core@0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76))(ws@8.23.4))
       web-auth-library: 1.0.3
 
-  '@langchain/groq@0.2.4(@langchain/core@0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76)))':
+  '@langchain/groq@0.2.4(@langchain/core@0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76))(ws@8.23.4))':
     dependencies:
-      '@langchain/core': 0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76))
+      '@langchain/core': 0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76))(ws@8.23.4)
       groq-sdk: 0.29.0
       zod: 3.25.76
     transitivePeerDependencies:
       - encoding
 
-  '@langchain/ollama@0.2.4(@langchain/core@0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76)))':
+  '@langchain/ollama@0.2.4(@langchain/core@0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76))(ws@8.23.4))':
     dependencies:
-      '@langchain/core': 0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76))
+      '@langchain/core': 0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76))(ws@8.23.4)
       ollama: 0.5.18
       uuid: 10.0.0
 
-  '@langchain/openai@0.6.16(@langchain/core@0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76)))(ws@8.23.4)':
+  '@langchain/openai@0.6.16(@langchain/core@0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76))(ws@8.23.4))(ws@8.23.4)':
     dependencies:
-      '@langchain/core': 0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76))
+      '@langchain/core': 0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76))(ws@8.23.4)
       js-tiktoken: 1.0.21
       openai: 5.12.2(ws@8.23.4)(zod@3.25.76)
       zod: 3.25.76
     transitivePeerDependencies:
       - ws
 
-  '@langchain/xai@0.1.0(@langchain/core@0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76)))(ws@8.23.4)':
+  '@langchain/xai@0.1.0(@langchain/core@0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76))(ws@8.23.4))(ws@8.23.4)':
     dependencies:
-      '@langchain/core': 0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76))
-      '@langchain/openai': 0.6.16(@langchain/core@0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76)))(ws@8.23.4)
+      '@langchain/core': 0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76))(ws@8.23.4)
+      '@langchain/openai': 0.6.16(@langchain/core@0.3.80(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76))(ws@8.23.4))(ws@8.23.4)
     transitivePeerDependencies:
       - ws
 
@@ -6287,8 +6282,6 @@ snapshots:
   '@types/unist@2.0.11': {}
 
   '@types/unist@3.0.3': {}
-
-  '@types/uuid@10.0.0': {}
 
   '@types/ws@8.18.1':
     dependencies:
@@ -6983,10 +6976,6 @@ snapshots:
   confusing-browser-globals@1.0.11: {}
 
   console-browserify@1.2.0: {}
-
-  console-table-printer@2.15.0:
-    dependencies:
-      simple-wcswidth: 1.1.2
 
   constants-browserify@1.0.0: {}
 
@@ -8182,17 +8171,13 @@ snapshots:
     dependencies:
       json-buffer: 3.0.1
 
-  langsmith@0.4.12(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76)):
+  langsmith@0.6.3(@opentelemetry/api@1.9.1)(openai@5.12.2(ws@8.23.4)(zod@3.25.76))(ws@8.23.4):
     dependencies:
-      '@types/uuid': 10.0.0
-      chalk: 4.1.2
-      console-table-printer: 2.15.0
       p-queue: 6.6.2
-      semver: 7.8.6
-      uuid: 10.0.0
     optionalDependencies:
       '@opentelemetry/api': 1.9.1
       openai: 5.12.2(ws@8.23.4)(zod@3.25.76)
+      ws: 8.23.4
 
   language-subtag-registry@0.3.23: {}
 
@@ -9465,8 +9450,6 @@ snapshots:
   siginfo@2.0.0: {}
 
   signal-exit@4.1.0: {}
-
-  simple-wcswidth@1.1.2: {}
 
   slash@3.0.0: {}
 

@@ -90,7 +90,7 @@
       "tar-fs": "^3.1.1",
       "glob": "^11.0.1",
       "@langchain/core": "^0.3.80",
-      "langsmith": "^0.4.6",
+      "langsmith": "^0.6.3",
       "fast-xml-parser": "^4.5.5",
       "basic-ftp": "^5.3.1",
       "ip-address": "^10.7.4",
