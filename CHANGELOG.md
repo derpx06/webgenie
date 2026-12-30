@@ -38,6 +38,8 @@ update needs a higher number than the last one.
 - A question asked on a task's last step waits for you, and your answer can still be acted on.
 - A form whose last field is a tick box is sent when asked to be, and an answer that arrives as you close the panel is kept.
 - While a question waits, the page keeps saying so; the note was replaced a moment later by the end of the step.
+- When the connection drops or the AI service keeps failing, there is a "Try again" button, with the technical error folded away.
+- Words spoken while the history is open are kept, and a mode picked for one chat stays in it.
 - Filter sections with longer headings ("Filter by Topic") are found.
 - What the page shows while WebGenie works is in the browser's language (English, Portuguese, Chinese).
 

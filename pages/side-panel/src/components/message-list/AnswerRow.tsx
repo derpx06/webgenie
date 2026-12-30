@@ -79,6 +79,7 @@ const FAILURE_HELP: [Parameters<typeof t>[0], 'settings' | 'retry'][] = [
   ['fail_modelGone', 'settings'],
   ['fail_offline', 'retry'],
   ['fail_rateLimit', 'retry'],
+  ['exec_errors_maxFailuresReached', 'retry'],
 ];
 
 /** Splits a failure into what to read and the raw error, which is only worth showing on request. */
@@ -87,7 +88,7 @@ const explainFailure = (text: string) => {
     const at = text.indexOf(t(key));
     if (at === -1) continue;
     const end = at + t(key).length;
-    return { shown: text.slice(0, end), raw: text.slice(end).trim(), help };
+    return { shown: text.slice(0, end), raw: text.slice(end).replace(/^[:\s]+/, '').trim(), help };
   }
   return { shown: text, raw: '', help: null };
 };

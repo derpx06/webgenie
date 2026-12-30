@@ -160,6 +160,7 @@ const model = http.createServer(async (req, res) => {
   if (answeredAt && actor !== 'other') gaps.push({ after: turn.last, ms: Date.now() - answeredAt });
   turn.requests.push({ actor, state, all: body.messages.map(text).join('\n') });
   if (process.env.SMOKE_DEBUG) console.log(`    · ${actor} [${names.slice(0, 3)}] …${state.slice(-Number(process.env.SMOKE_DEBUG)).replace(/\s+/g, ' ')}`);
+  if (turn.offline) return void req.socket.destroy();
   if (turn.status) return void res.writeHead(turn.status, { 'content-type': 'application/json' }).end(JSON.stringify({ error: { message: turn.message ?? 'refused', code: turn.status } }));
   if (turn.hang?.(actor)) return; // never answers: the user stops the task
   const queue = turn[actor] ?? [];
@@ -228,6 +229,17 @@ try {
   panel.on('console', message => message.type() === 'error' && problems.push(`panel console: ${message.text()}`));
   // Opened as a tab the panel would find itself as the active tab; in the browser it sits beside the page it works on.
   await panel.evaluateOnNewDocument(host => {
+    // Lets a test say something as the background would (a voice transcript), with no microphone.
+    const connect = chrome.runtime.connect.bind(chrome.runtime);
+    chrome.runtime.connect = (...args) => {
+      const port = connect(...args);
+      const listen = port.onMessage.addListener.bind(port.onMessage);
+      port.onMessage.addListener = listener => {
+        window.fromBackground = listener;
+        listen(listener);
+      };
+      return port;
+    };
     const query = chrome.tabs.query.bind(chrome.tabs);
     chrome.tabs.query = (info, callback) => {
       const found = query(info?.active ? { url: `${host}/*` } : info).then(tabs => (info?.active ? tabs.slice(0, 1) : tabs));
@@ -534,6 +546,38 @@ try {
       check('deleting the chat of a running task stops it', run.requests.length === count, `${run.requests.length - count} more calls`);
     },
   );
+  await scenario(
+    'history-keeps',
+    { planner: [finish('Hello from the first chat.')] },
+    'Say hello to the grocer',
+    async () => {
+      await until(async () => (await shown()).includes('Hello from the first chat'));
+      const mode = () => panel.evaluate(() => /wg-mode-(\w+)/.exec(document.querySelector('.wg-brand-mode').className)[1]);
+      await panel.bringToFront();
+      await press('^\\s*new chat');
+      await sleep(400);
+      const usual = await mode();
+      await panel.click('.wg-shell header button[aria-haspopup], .wg-shell button[aria-haspopup=menu]');
+      await sleep(300);
+      await panel.evaluate(() => [...document.querySelectorAll('[role^=menuitem]')].find(item => /research/i.test(item.innerText)).click());
+      await sleep(300);
+      const picked = await mode();
+      await press('history');
+      await sleep(500);
+      await panel.evaluate(() => window.fromBackground({ type: 'speech_to_text_result', text: 'spoken words' }));
+      await sleep(300);
+      await openChat(panel, 'Say hello to the grocer');
+      check('words spoken before the history was opened are in the box afterwards', await until(() => panel.evaluate(() => document.querySelector('textarea')?.value.includes('spoken words')), 4000));
+      check('a mode picked for one chat stays there', picked === 'research' && (await mode()) === usual, `${usual} -> ${picked} -> ${await mode()}`);
+    },
+  );
+  for (const [words, offered] of [['Look around the shop', true], ['Compare this with @Teapots today', false]]) {
+    await scenario(`retry-${offered ? 'offered' : 'not-offered'}`, { offline: true }, words, async () => {
+      await until(async () => /wg-tone-err/.test(await panel.content()), 60_000);
+      await sleep(500);
+      check(offered ? 'a failed request can be tried again' : 'not one whose mentioned tab would be left out', /wg-tone-err/.test(await panel.content()) && (await panel.evaluate(() => [...document.querySelectorAll('.wg-tone-err button')].some(b => /try again/i.test(b.innerText)))) === offered, await shown());
+    });
+  }
   await scenario(
     'back-to-running',
     { planner: [finish('Hello from the first chat.'), plan('Look around'), finish('Answer after coming back.')], navigator: slowLook() },
