@@ -23,7 +23,7 @@ export const useChatSession = () => {
     const saveMessage = useCallback((message: Message, sessionId: string) => {
         saveQueueRef.current = saveQueueRef.current
             .then(() => chatHistoryStore.addMessage(sessionId, message))
-            .catch(err => console.error('Failed to save message to history:', err));
+            .catch(err => console.warn('Failed to save message to history:', err));
     }, []);
 
     /**

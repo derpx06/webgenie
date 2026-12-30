@@ -14,6 +14,7 @@
  * - Handle task completion cleanup (mark tabs complete, close ephemeral ones)
  */
 
+import { t } from '@extension/i18n';
 import { createLogger } from '../../log';
 import type { TabRegistry } from '../tab-registry/registry';
 import type { TaskGroupManager } from '../task-groups/manager';
@@ -123,6 +124,8 @@ export class ActivityEngine {
    */
   async processEvent(event: AgentEvent, stopped = false): Promise<void> {
     const { state, data } = event;
+    // The end of a navigator step says nothing to a person, and it came right after a question and took its place on the page.
+    if (state === ExecutionState.STEP_OK && event.actor === Actors.NAVIGATOR) return;
     const taskId = data?.taskId ?? this._currentTaskId;
 
     const workflowStage = deriveWorkflowStage(event);
@@ -166,7 +169,7 @@ export class ActivityEngine {
     const showBorder = this._settings?.showAmbientBorder ?? true;
     const showCapsule = this._settings?.showStatusCapsule ?? true;
     // A task's start carries its id, which says nothing to a person.
-    const statusText = event.state === ExecutionState.TASK_START ? 'Getting started' : event.data?.details || 'WebGenie is active...';
+    const statusText = event.state === ExecutionState.TASK_START ? t('overlay_starting') : event.data?.details || t('overlay_working');
     // The overlay paints its working stages in the theme chosen in Appearance.
     const theme = THEME_RGB[(await appearanceSettingsStore.getSettings().catch(() => null))?.theme ?? 'genie'] ?? THEME_RGB.genie;
 

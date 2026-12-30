@@ -1,3 +1,4 @@
+import { t } from '@extension/i18n';
 import { ActionResult } from '@src/background/agent/types';
 import type { z } from 'zod';
 import { Actors, ExecutionState } from '../../event/types';
@@ -54,7 +55,7 @@ export class ScriptHandler extends BaseHandler {
     }
 
     const cap = Math.min(MAX_CHARS, Math.max(MIN_CHARS, input.max_chars ?? DEFAULT_CHARS));
-    this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_START, 'Reading a value out of the page');
+    this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_START, t('act_readValue'));
     const page = await this.context.browserContext.getCurrentPage();
     const startedAt = Date.now();
     try {

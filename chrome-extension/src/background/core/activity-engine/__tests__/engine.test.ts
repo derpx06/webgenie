@@ -13,6 +13,11 @@ vi.mock('@extension/storage', async importOriginal => ({
   generalSettingsStore: { getSettings: async () => ({ afterTaskTabs: 'keep' }) },
 }));
 
+vi.mock('@extension/i18n', async () => {
+  const { default: words } = await import('../../../../../../packages/i18n/locales/en/messages.json');
+  return { t: (key: keyof typeof words) => words[key].message };
+});
+
 let sent: string[];
 const event = (state: ExecutionState) => ({ actor: 'system', state, data: { taskId: 't', details: '' } }) as unknown as AgentEvent;
 
@@ -66,6 +71,18 @@ describe('the on-page status', () => {
   it('lights no tab when the one the agent works in is not known', async () => {
     const { see } = engineAt(null);
     expect(await see(ExecutionState.STEP_START)).toEqual(['1:off', '2:off', '3:off']);
+  });
+
+  it('leaves a question on the page when the step that asked it ends', async () => {
+    const shown: string[] = [];
+    chrome.tabs.sendMessage = (async (_id: number, message: { status?: string }) => void (message.status && shown.push(message.status))) as never;
+    const registry = new TabRegistry();
+    registry.register(1, 't', 'work');
+    registry.update(1, { state: TabState.PRIMARY_ACTIVE });
+    const engine = new ActivityEngine(registry, { markGroupComplete: async () => undefined } as unknown as TaskGroupManager);
+    await engine.processEvent({ actor: 'navigator', state: ExecutionState.ACT_ASK_HUMAN, data: { taskId: 't', details: 'Which size?' } } as unknown as AgentEvent);
+    await engine.processEvent({ actor: 'navigator', state: ExecutionState.STEP_OK, data: { taskId: 't', details: 'Navigation done' } } as unknown as AgentEvent);
+    expect(shown).toEqual(['Which size?']);
   });
 
   it('never shows the id of the task', async () => {

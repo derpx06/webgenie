@@ -1,6 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { actionKind, actionLabel, MAX_GOAL_CHARS, presenceMessage } from '../presence';
 import { DOMElementNode } from '../../../../browser/dom/views';
+
+vi.mock('@extension/i18n', async () => {
+  const { default: words } = await import('../../../../../../../packages/i18n/locales/en/messages.json');
+  return { t: (key: keyof typeof words) => words[key].message };
+});
 
 const node = (over: Partial<ConstructorParameters<typeof DOMElementNode>[0]> = {}) =>
   new DOMElementNode({

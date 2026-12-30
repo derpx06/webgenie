@@ -89,8 +89,13 @@ const panelChats = new Map<chrome.runtime.Port, string>();
 /** Commands that make the panel sending them the one that owns what runs. */
 const OWNING_COMMANDS = new Set(['new_task', 'follow_up_task', 'parallel_task', 'research_start', 'resume_task', 'resume_saved_task', 'resume_parallel_task', 'human_response', 'steer_task']);
 
+/** An answer to a question whose own task has ended (saved, waiting) while another chat's task runs: it is not that task's to read. */
+const answersEndedTask = (message: { type?: string; taskId?: string }): boolean =>
+  message.type === 'human_response' && !!message.taskId && !!slot && !isStopped(slot) && slot.taskId !== message.taskId;
+
 /** Makes `port` the panel that is told what happens. A panel in another window whose task this replaces is told it ended. */
 function claimPanel(port: chrome.runtime.Port, message: { type?: string; taskId?: string; take?: boolean }): void {
+  if (answersEndedTask(message)) return;
   const owns = OWNING_COMMANDS.has(message.type ?? '') || (message.type === 'reattach' && message.take === true);
   const chat = message.taskId ?? slot?.taskId;
   if (chat && (owns || message.type === 'reattach')) panelChats.set(port, chat);
@@ -606,9 +611,9 @@ async function makeOrchestrator(mine: TaskSlot, concurrency: number, labels: Rec
 function partLabels(dag: PlanDag): Record<string, string> {
   return Object.fromEntries(
     dag.nodes.map((node, i) => {
-      if (dag.research) return [node.id, `Question ${i + 1}`];
+      if (dag.research) return [node.id, t('part_question', [String(i + 1)])];
       const host = node.startUrl ? (() => { try { return new URL(node.startUrl).hostname.replace(/^www\./, ''); } catch { return ''; } })() : '';
-      return [node.id, `Part ${i + 1}${host ? ` · ${host}` : ''}`];
+      return [node.id, `${t('part_part', [String(i + 1)])}${host ? ` · ${host}` : ''}`];
     }),
   );
 }
@@ -1117,6 +1122,12 @@ chrome.runtime.onConnect.addListener(port => {
           }
 
           case 'human_response': {
+            if (answersEndedTask(message)) {
+              port.postMessage({ type: 'error', error: t('bg_errors_otherTaskRunning') });
+              const waiting = await loadSavedTask(message.taskId);
+              if (waiting) port.postMessage({ type: 'task_resumable', taskId: waiting.taskId, task: waiting.task, status: waiting.status, question: waiting.question });
+              break;
+            }
             const secrets = Array.isArray(message.secrets) ? message.secrets : [];
             // A split task's question goes back to the part that asked it; the next part's question is shown after.
             const worker = askingPart ? swarmWorkers.get(askingPart)?.executor : undefined;
@@ -1182,6 +1193,12 @@ chrome.runtime.onConnect.addListener(port => {
 
           case 'discard_saved_task': {
             if (message.taskId) {
+              // Its chat was deleted, perhaps from another one: nothing could stop it any more.
+              const running = slot as TaskSlot | null;
+              if (running && running.taskId === message.taskId) {
+                stopTask(running);
+                await running.done;
+              }
               await checkpointStore.clear(message.taskId);
               await runStore.clear(message.taskId);
             }
@@ -1585,7 +1602,11 @@ function subscribeToExecutorEvents(mine: TaskSlot, executor: Executor): void {
       void (mine.interruption ? executor.interrupt(mine.interruption) : executor.cancel());
     }
     try {
-      currentPort?.postMessage(plainEvent(event));
+      if (currentPort) currentPort.postMessage(plainEvent(event));
+      // The panel writes the chat. Closed in the last seconds, as the answer was shown on the page, it cannot, so the answer is kept here.
+      else if (event.state === ExecutionState.TASK_OK && event.data?.details) {
+        await chatHistoryStore.addMessage(mine.taskId, { actor: Actors.SYSTEM, content: event.data.details, timestamp: event.timestamp }).catch(error => logger.error('Failed to keep the answer:', error));
+      }
 
       // Sync the current active tab with the orchestrator
       const agentTabId = executor.getCurrentTabId();

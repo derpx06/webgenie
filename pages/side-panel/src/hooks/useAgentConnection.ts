@@ -217,6 +217,8 @@ export const useAgentConnection = ({
                         status: saved.status ?? 'paused',
                         question: saved.question,
                     });
+                    // A question left open is shown in its own chat, where what is typed answers it and does not start a new task.
+                    if (saved.status === 'waiting_human' && !sessionIdRef.current) adoptSession(saved.taskId);
                     // Nothing runs in the background until the user resumes the saved task.
                     resetToIdle();
                 } else if (runtimeMessage.type === 'reattach_none') {
@@ -251,7 +253,10 @@ export const useAgentConnection = ({
                     const note = (message as { note?: string }).note;
                     if (note) appendMessage({ actor: Actors.SYSTEM, content: note, timestamp: Date.now() });
                 } else if (runtimeMessage.type === 'speech_to_text_result') {
-                    if (runtimeMessage.text && setInputTextRef.current) setInputTextRef.current(runtimeMessage.text, true);
+                    const { text } = runtimeMessage;
+                    if (text && setInputTextRef.current) setInputTextRef.current(text, true);
+                    // The history is open, so there is no box: the panel puts the draft in when it is back (see SidePanel).
+                    else if (text) void chrome.windows.getCurrent().then(window => chrome.storage.session.set({ pendingOmniboxPrompt: { draft: text, windowId: window.id } }));
                     setIsProcessingSpeech(false);
                 } else if (runtimeMessage.type === 'speech_to_text_error') {
                     appendMessage({ actor: Actors.SYSTEM, content: runtimeMessage.error || t('chat_stt_recognitionFailed'), timestamp: Date.now() });

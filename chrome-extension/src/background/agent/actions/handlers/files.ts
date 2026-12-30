@@ -1,3 +1,4 @@
+import { t } from '@extension/i18n';
 import { ActionResult } from '@src/background/agent/types';
 import type { z } from 'zod';
 import { Actors, ExecutionState } from '../../event/types';
@@ -66,7 +67,7 @@ export class FilesHandler extends BaseHandler {
     const browser = this.context.browserContext.browser;
     const before = new Set((await browser.searchDownloads({ limit: 50, orderBy: ['-startTime'] })).map(item => item.id));
     const label = node.getAllTextTillNextClickableElement(2) || node.attributes['aria-label'] || node.tagName;
-    this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_START, `Downloading from ${label}`);
+    this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_START, t('act_downloadFrom', [String(label)]));
 
     try {
       await page.clickNode(node);
@@ -111,7 +112,7 @@ export class FilesHandler extends BaseHandler {
 
   async handleReadFile(input: z.infer<typeof readFileActionSchema.schema>): Promise<ActionResult> {
     const path = input.path.trim();
-    this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_START, `Reading ${baseName(path) || path}`);
+    this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_START, t('act_readFile', [baseName(path) || path]));
     let name = baseName(path) || 'file';
     // Two addresses often end in the same name (2023/report.pdf, 2024/report.pdf, …/download).
     const key = /^https?:\/\//i.test(path) ? path : name;

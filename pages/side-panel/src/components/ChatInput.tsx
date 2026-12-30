@@ -14,6 +14,7 @@ interface ChatInputProps {
   onResumeTask: () => void;
   isPaused: boolean;
   isWaitingForHuman: boolean;
+  answersQuestion: boolean;
   /** The running task has begun, so it can be paused and steered. */
   canControl: boolean;
   /** There is a conversation already: what is typed continues it. */
@@ -63,6 +64,7 @@ export default function ChatInput({
   onResumeTask,
   isPaused,
   isWaitingForHuman,
+  answersQuestion,
   canControl,
   isFollowUp = false,
   onMicClick,
@@ -123,7 +125,7 @@ export default function ChatInput({
           onBlur={() => setShowMentions(false)}
           disabled={disabled}
           rows={2}
-          placeholder={isWaitingForHuman ? t('chat_input_answer_placeholder') : showStopButton ? t('chat_input_steer_placeholder') : isFollowUp ? t('chat_input_followup_placeholder') : t('chat_input_placeholder')}
+          placeholder={answersQuestion ? t('chat_input_answer_placeholder') : showStopButton ? t('chat_input_steer_placeholder') : isFollowUp ? t('chat_input_followup_placeholder') : t('chat_input_placeholder')}
         />
 
         <div className="wg-composer-bar">

@@ -296,6 +296,7 @@ export const useSidePanelController = () => {
     if (sessionId !== sessionIdRef.current) {
       if (!(await loadSessionFromHistory(sessionId))) return;
       clearRun();
+      setTaskMode(defaultModeRef.current);
       stoppingRef.current = false;
       // The opened chat may have a task that is running or saved; this brings its controls back.
       requestReattach(sessionId);
@@ -311,10 +312,19 @@ export const useSidePanelController = () => {
         if (showStopButton || isWaitingForHuman) handleStopTask();
         clearRun();
       }
+      else {
+        // Its task may be running or saved: with the chat gone, nothing on screen could stop it.
+        try {
+          sendMessage({ type: 'discard_saved_task', taskId: sessionId });
+        } catch {
+          // Not connected: nothing runs.
+        }
+        if (awayTask?.taskId === sessionId) setAwayTask(null);
+      }
       if (resumableTask?.taskId === sessionId) handleDiscardSavedTask();
       await deleteSession(sessionId);
     },
-    [clearRun, deleteSession, handleDiscardSavedTask, handleStopTask, isWaitingForHuman, resumableTask, sessionIdRef, showStopButton],
+    [awayTask, clearRun, deleteSession, handleDiscardSavedTask, handleStopTask, isWaitingForHuman, resumableTask, sendMessage, sessionIdRef, showStopButton],
   );
 
   /** Moves the task another window is showing to this panel. */
@@ -346,6 +356,8 @@ export const useSidePanelController = () => {
     isPaused: pausedReason !== null,
     pausedReason,
     resumableTask,
+    /** What is typed now answers a question, asked just now or left open by a saved task. */
+    answersQuestion: isWaitingForHuman || (resumableTask?.status === 'waiting_human' && resumableTask.taskId === sessionIdRef.current),
     showHistory,
     chatSessions,
     appearance,

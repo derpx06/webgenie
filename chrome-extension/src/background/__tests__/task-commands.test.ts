@@ -36,6 +36,7 @@ const world = vi.hoisted(() => ({
   setupMs: 0,
   nextTab: 100,
   detached: [] as number[],
+  kept: [] as string[],
 }));
 const agents = world.agents as Agent[];
 
@@ -58,7 +59,7 @@ vi.mock('@extension/storage', async importOriginal => ({
     },
   },
   agentModelStore: { cleanupLegacyValidatorSettings: async () => {}, getAllAgentModels: async () => ({ navigator: { provider: 'p', modelName: 'm' } }) },
-  chatHistoryStore: { getSession: async () => null },
+  chatHistoryStore: { getSession: async () => null, addMessage: async (chat: string, message: { content: string }) => void world.kept.push(`${chat}: ${message.content}`) },
 }));
 
 vi.mock('../dev-seed', () => ({ applyDevSeed: async () => {} }));
@@ -245,6 +246,7 @@ beforeEach(async () => {
   world.duringPlan = null;
   world.setupMs = 0;
   world.detached.length = 0;
+  world.kept.length = 0;
   world.parts = ['a', 'b'].map(id => ({ id, goal: `read ${id}`, site: `${id}.com`, mode: 'parallel-safe', dependsOn: [], successCriteria: 'read', steps: 5 }));
   installChrome();
   await boot();
@@ -324,6 +326,51 @@ describe('one task at a time', () => {
     await panel.post({ type: 'resume_task' });
     expect(agents[0].context.paused).toBe(false);
     agents[0].finish();
+    await idle();
+  });
+});
+
+describe('two chats', () => {
+  it('keeps the answer to a saved question away from the task another window started', async () => {
+    const first = connect();
+    void first.post(newTask);
+    await oneRunning();
+    agents[0].giveUp();
+    await idle();
+    const second = connect();
+    void second.post({ ...newTask, taskId: 'other', task: 'Second' });
+    await oneRunning();
+    await first.post({ type: 'human_response', taskId: 'chat', tabId: 1, response: 'my answer' });
+    expect(running()[0].task).toBe('Second');
+    expect(running()[0].answers).toEqual([]);
+    expect(first.events.some(event => event.type === 'error')).toBe(true);
+    expect(first.states().at(-1)).toBe('task_resumable');
+    running()[0].finish();
+    await until(() => expect(second.states()).toContain(ExecutionState.TASK_OK));
+    expect(second.states()).not.toContain(ExecutionState.TASK_CANCEL);
+    await idle();
+  });
+
+  it('stops the task of a chat that is deleted, and no other', async () => {
+    const panel = connect();
+    void panel.post(newTask);
+    await oneRunning();
+    await panel.post({ type: 'discard_saved_task', taskId: 'an old chat' });
+    expect(running()).toHaveLength(1);
+    await panel.post({ type: 'discard_saved_task', taskId: 'chat' });
+    await idle();
+    expect(world.store.has('agent:checkpoint:chat')).toBe(false);
+  });
+
+  it('keeps an answer that arrives after the panel closed', async () => {
+    const panel = connect();
+    void panel.post(newTask);
+    await oneRunning();
+    const agent = agents[0] as unknown as { emit: (state: string, details: string) => Promise<unknown> };
+    panel.close();
+    // The page was still being scrolled to the answer when the panel went.
+    await agent.emit('task.ok', 'the answer');
+    expect(world.kept).toEqual(['chat: the answer']);
     await idle();
   });
 });
@@ -579,9 +626,9 @@ describe('a split run', () => {
     part('a').ask('Which a?');
     part('b').ask('Which b?');
     const asked = () => panel.events.filter(event => event.state === ExecutionState.ACT_ASK_HUMAN).map(event => event.data?.details);
-    expect(asked()).toEqual(['Part 1 · a.com: Which a?']);
+    expect(asked()).toEqual(['part_part · a.com: Which a?']);
     part('a').giveUp();
-    await until(() => expect(asked()).toEqual(['Part 1 · a.com: Which a?', 'Part 2 · b.com: Which b?']));
+    await until(() => expect(asked()).toEqual(['part_part · a.com: Which a?', 'part_part · b.com: Which b?']));
     const b = part('b');
     await panel.post({ type: 'human_response', response: 'the first' });
     expect(b.answers).toEqual(['the first']);

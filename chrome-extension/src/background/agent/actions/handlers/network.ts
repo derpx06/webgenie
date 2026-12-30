@@ -1,3 +1,4 @@
+import { t } from '@extension/i18n';
 import { ActionResult } from '@src/background/agent/types';
 import type { z } from 'zod';
 import { Actors, ExecutionState } from '../../event/types';
@@ -113,7 +114,7 @@ const MAX_REPLY = 2_000_000;
  */
 export class NetworkHandler extends BaseHandler {
   async handleSniffApi(input: z.infer<typeof sniffApiActionSchema.schema>): Promise<ActionResult> {
-    this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_START, 'Looking at the site\'s requests');
+    this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_START, t('act_siteRequests'));
     const page = await this.context.browserContext.getCurrentPage();
     const limit = Math.min(MAX_LIMIT, Math.max(1, input.limit ?? DEFAULT_LIMIT));
     const endpoints = dataEndpoints(page.networkRecords(), page.url(), input.filter ?? '').slice(0, limit);
@@ -142,7 +143,7 @@ export class NetworkHandler extends BaseHandler {
       return new ActionResult({ error: refusal, includeInMemory: true });
     }
     const cap = Math.min(MAX_CHARS, Math.max(MIN_CHARS, input.max_chars ?? DEFAULT_CHARS));
-    this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_START, `Requesting ${hostOf(input.url)}`);
+    this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_START, t('act_request', [hostOf(input.url)]));
 
     let reply: Awaited<ReturnType<typeof page.fetchInPage>>;
     try {

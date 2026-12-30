@@ -708,10 +708,11 @@ describe('boxMoving', () => {
 });
 
 describe('typingMethod', () => {
-  it('types with key presses unless the text is very long or has a line break for a single-line field', () => {
+  it('types with key presses unless the text is very long or has a line break', () => {
     expect(typingMethod('05/20/2024', 'text')).toBe('keys');
     expect(typingMethod('S3cret!', 'password')).toBe('keys');
-    expect(typingMethod('line one\nline two', 'textarea')).toBe('keys');
+    // A typed line break is Enter, and many chat boxes are textareas that send on it.
+    expect(typingMethod('line one\nline two', 'textarea')).toBe('insert');
     expect(typingMethod('line one\nline two', 'contenteditable')).toBe('keys');
     expect(typingMethod('line one\nline two', 'text')).toBe('insert');
     expect(typingMethod('x'.repeat(301), 'textarea')).toBe('insert');

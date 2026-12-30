@@ -2907,5 +2907,202 @@
   },
   "trail_pageChanged": {
     "message": "That part of the page changed, so looking again"
+  },
+  "bg_errors_otherTaskRunning": {
+    "message": "Another task is running, so your answer was not sent. Stop that task, then answer again."
+  },
+  "part_question": {
+    "message": "Question $N$",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "part_part": {
+    "message": "Part $N$",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "overlay_answer": {
+    "message": "Answer in the side panel"
+  },
+  "overlay_step": {
+    "message": "Step $N$",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "overlay_starting": {
+    "message": "Getting started"
+  },
+  "overlay_working": {
+    "message": "Working"
+  },
+  "overlay_typing": {
+    "message": "Typing"
+  },
+  "overlay_waitingPage": {
+    "message": "Waiting for the page"
+  },
+  "overlay_planning": {
+    "message": "Planning"
+  },
+  "overlay_comparing": {
+    "message": "Comparing"
+  },
+  "overlay_done": {
+    "message": "Done"
+  },
+  "overlay_error": {
+    "message": "Something went wrong"
+  },
+  "overlay_idle": {
+    "message": "Idle"
+  },
+  "doing_clicking": {
+    "message": "Clicking"
+  },
+  "doing_choosing": {
+    "message": "Choosing in"
+  },
+  "doing_filtering": {
+    "message": "Filtering by"
+  },
+  "doing_typingIn": {
+    "message": "Typing in"
+  },
+  "doing_filling": {
+    "message": "Filling in"
+  },
+  "doing_attaching": {
+    "message": "Attaching to"
+  },
+  "doing_scrolling": {
+    "message": "Scrolling"
+  },
+  "doing_opening": {
+    "message": "Opening a page"
+  },
+  "doing_goingBack": {
+    "message": "Going back"
+  },
+  "doing_searching": {
+    "message": "Searching the web"
+  },
+  "doing_switchingTab": {
+    "message": "Switching tab"
+  },
+  "doing_reading": {
+    "message": "Reading the page"
+  },
+  "doing_looking": {
+    "message": "Looking on the page"
+  },
+  "doing_waiting": {
+    "message": "Waiting"
+  },
+  "doing_asking": {
+    "message": "Asking you"
+  },
+  "doing_finishing": {
+    "message": "Finishing"
+  },
+  "doing_noting": {
+    "message": "Noting what it found"
+  },
+  "doing_checking": {
+    "message": "Checking the page"
+  },
+  "act_searchDownloads": {
+    "message": "Searching downloads"
+  },
+  "act_upload": {
+    "message": "Uploading $NAME$",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "act_fillFields": {
+    "message": "Filling $N$ fields",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "act_downloadFrom": {
+    "message": "Downloading from $NAME$",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "act_readFile": {
+    "message": "Reading $NAME$",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "act_saveFindings": {
+    "message": "Saving findings"
+  },
+  "act_extractFields": {
+    "message": "Extracting the requested fields"
+  },
+  "act_findOnPage": {
+    "message": "Looking for \"$TEXT$\" on the page",
+    "placeholders": {
+      "text": {
+        "content": "$1"
+      }
+    }
+  },
+  "act_calculate": {
+    "message": "Calculating"
+  },
+  "act_checkClaim": {
+    "message": "Checking a claim against the page"
+  },
+  "act_siteRequests": {
+    "message": "Looking at the site's requests"
+  },
+  "act_request": {
+    "message": "Requesting $HOST$",
+    "placeholders": {
+      "host": {
+        "content": "$1"
+      }
+    }
+  },
+  "act_readValue": {
+    "message": "Reading a value out of the page"
+  },
+  "act_filterBy": {
+    "message": "Filtering by $NAME$: $CHOICE$",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      },
+      "choice": {
+        "content": "$2"
+      }
+    }
+  },
+  "act_dialogAccept": {
+    "message": "Accepting the dialog"
+  },
+  "act_dialogDismiss": {
+    "message": "Dismissing the dialog"
   }
 }

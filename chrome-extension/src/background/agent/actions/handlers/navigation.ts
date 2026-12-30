@@ -277,7 +277,7 @@ export class NavigationHandler extends BaseHandler {
     // sleep spent its whole budget every time (0 of 63 returned early in the r3 run, median 3.00 s).
     const condition = input.condition ?? 'network_idle';
     const seconds = Math.min(Math.max(input.seconds ?? (input.condition ? 10 : 3), 1), 30);
-    this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_START, `Waiting for ${condition}`);
+    this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_START, t('overlay_waitingPage'));
     const page = await this.context.browserContext.getCurrentPage();
 
     let wanted = input.text?.trim() ?? '';

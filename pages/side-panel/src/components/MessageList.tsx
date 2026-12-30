@@ -227,9 +227,9 @@ export default memo(function MessageList({
                   since={cycle.userMessage?.timestamp}
                   until={cycles[cIdx + 1]?.userMessage?.timestamp}
                   onFollowUp={isLastCycle && !isTaskRunning ? onOptionSelect : undefined}
-                  // An attached file is not kept with the chat, so a request that had one cannot be sent again as it was.
+                  // An attached file or the text of a mentioned tab is not kept with the chat, so a request that had one cannot be sent again as it was.
                   onRetry={
-                    isLastCycle && !isTaskRunning && onOptionSelect && !requestOf(cycles, cIdx).includes('📎 ')
+                    isLastCycle && !isTaskRunning && onOptionSelect && !/📎 |(?:^|\s)@\S/.test(requestOf(cycles, cIdx))
                       ? () => onOptionSelect(requestOf(cycles, cIdx))
                       : undefined
                   }

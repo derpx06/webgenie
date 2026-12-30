@@ -165,7 +165,7 @@ export class InteractionHandler extends BaseHandler {
           : 'The user has not attached a file. Ask the user (ask_human) to attach it in the side panel.',
       );
     }
-    this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_START, `Uploading ${input.file}`);
+    this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_START, t('act_upload', [input.file]));
     const { page, node } = await this.resolveIndex(input.index);
     const how = await page.uploadFile(node, { name: input.file, ...file });
     const kb = Math.max(1, Math.round((file.data.length * 3) / 4 / 1024));
@@ -244,7 +244,7 @@ export class InteractionHandler extends BaseHandler {
    * Every index is resolved before anything is typed: a form half filled from a stale index is worse than one not filled.
    */
   async handleFillForm(input: z.infer<typeof fillFormActionSchema.schema>): Promise<ActionResult> {
-    this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_START, `Filling ${input.fields.length} fields`);
+    this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_START, t('act_fillFields', [String(input.fields.length)]));
     const page = await this.context.browserContext.getCurrentPage();
     const state = await this.context.browserContext.getCachedState();
     const shown = this.context.promptIndexes;
@@ -270,6 +270,7 @@ export class InteractionHandler extends BaseHandler {
     const filled: string[] = [];
     let allMatched = true;
     let left = '';
+    let moved = false;
     for (const [position, target] of targets.entries()) {
       const before = page.url();
       // A radio, checkbox or switch is set by clicking it to the state asked for ("checked", "yes", its label: on;
@@ -296,19 +297,22 @@ export class InteractionHandler extends BaseHandler {
           ? `[${target.index}] "${shownValue}"`
           : `[${target.index}] shows "${outcome.secret ? '•'.repeat(outcome.actualLength ?? 0) : (outcome.actual ?? '').slice(0, 60)}" instead of "${shownValue}"`,
       );
-      // Pressing Enter in the last field is the form's own submit; it is gated like input_text with submit.
-      if (position === targets.length - 1 && input.submit) await page.sendKeys('Enter', target.node);
       if (page.url() !== before) {
         const rest = targets.slice(position + 1);
         if (rest.length > 0) left = ` The page left ${before}, so ${rest.map(field => `[${field.index}]`).join(', ')} ${rest.length === 1 ? 'was' : 'were'} not filled; re-read the page before filling the rest.`;
+        moved = true;
         break;
       }
     }
 
-    const msg = `Filled ${filled.join(', ')}${input.submit ? ' and pressed Enter' : ''}.${left}`;
+    // Enter in the last field, a checkbox included, is the form's own submit; it is gated like input_text with submit.
+    const submitted = !!input.submit && !moved;
+    if (submitted) await page.sendKeys('Enter', targets.at(-1)!.node);
+
+    const msg = `Filled ${filled.join(', ')}${submitted ? ' and pressed Enter' : ''}.${left}`;
     this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_OK, msg);
     return new ActionResult({
-      extractedContent: ownAction(`You filled ${filled.join(', ')}${input.submit ? ' and pressed Enter' : ''}`) + left,
+      extractedContent: ownAction(`You filled ${filled.join(', ')}${submitted ? ' and pressed Enter' : ''}`) + left,
       includeInMemory: true,
       evidence: [
         {
@@ -342,7 +346,7 @@ export class InteractionHandler extends BaseHandler {
    * ticked and Apply never pressed. Every press passes the same gate as a click: what may order, pay or send is not pressed.
    */
   async handleApplyFilter(input: z.infer<typeof applyFilterActionSchema.schema>): Promise<ActionResult> {
-    const { page, node } = await this.startOn(input.index, name => `Filtering by ${name}: ${input.choice}`);
+    const { page, node } = await this.startOn(input.index, name => t('act_filterBy', [name, input.choice]));
     const choice = input.choice.trim();
     const url = page.url();
     const finish = (message: string, passed: boolean) => {
@@ -420,9 +424,14 @@ export class InteractionHandler extends BaseHandler {
     // Many sites keep every section inside one "Filter" panel (live, two of three shops): the section is opened there next.
     const section = () => {
       const called = input.filter?.trim().toLowerCase();
-      return called
-        ? [...state.selectorMap.values()].find(item => item.backendNodeId !== node.backendNodeId && item.tagName?.toLowerCase() !== 'a' && !isToggle(item) && uncounted(item).toLowerCase() === called)
-        : undefined;
+      if (!called) return undefined;
+      const items = [...state.selectorMap.values()].filter(item => item.backendNodeId !== node.backendNodeId && item.tagName?.toLowerCase() !== 'a' && !isToggle(item));
+      const exact = items.find(item => uncounted(item).toLowerCase() === called);
+      if (exact) return exact;
+      // A heading that says more than the name (live, a government site's "Filter by Topic"): the only one that opens and has it.
+      const words = (text: string) => ` ${text.toLowerCase().split(new RegExp('[^\\p{L}\\p{N}]+', 'u')).filter(Boolean).join(' ')} `;
+      const longer = items.filter(item => (item.attributes['aria-expanded'] !== undefined || item.tagName?.toLowerCase() === 'summary') && words(name(item)).includes(words(called)));
+      return longer.length === 1 ? longer[0] : undefined;
     };
     // What is open already is not pressed: a second press on "Filter" closes it.
     anchor = section() ?? node;
@@ -509,7 +518,7 @@ export class InteractionHandler extends BaseHandler {
   }
 
   async handleHandleDialog(input: z.infer<typeof handleDialogActionSchema.schema>): Promise<ActionResult> {
-    this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_START, input.accept ? 'Accepting the dialog' : 'Dismissing the dialog');
+    this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_START, t(input.accept ? 'act_dialogAccept' : 'act_dialogDismiss'));
     const page = await this.context.browserContext.getCurrentPage();
     const msg = await page.handleDialog(input.accept, input.prompt_text);
     this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_OK, msg);

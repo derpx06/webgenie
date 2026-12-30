@@ -2907,5 +2907,202 @@
   },
   "trail_pageChanged": {
     "message": "Essa parte da página mudou; olhando de novo"
+  },
+  "bg_errors_otherTaskRunning": {
+    "message": "Outra tarefa está em execução, então sua resposta não foi enviada. Pare essa tarefa e responda novamente."
+  },
+  "part_question": {
+    "message": "Pergunta $N$",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "part_part": {
+    "message": "Parte $N$",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "overlay_answer": {
+    "message": "Responda no painel lateral"
+  },
+  "overlay_step": {
+    "message": "Etapa $N$",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "overlay_starting": {
+    "message": "Começando"
+  },
+  "overlay_working": {
+    "message": "Trabalhando"
+  },
+  "overlay_typing": {
+    "message": "Digitando"
+  },
+  "overlay_waitingPage": {
+    "message": "Aguardando a página"
+  },
+  "overlay_planning": {
+    "message": "Planejando"
+  },
+  "overlay_comparing": {
+    "message": "Comparando"
+  },
+  "overlay_done": {
+    "message": "Concluído"
+  },
+  "overlay_error": {
+    "message": "Algo deu errado"
+  },
+  "overlay_idle": {
+    "message": "Inativo"
+  },
+  "doing_clicking": {
+    "message": "Clicando em"
+  },
+  "doing_choosing": {
+    "message": "Escolhendo em"
+  },
+  "doing_filtering": {
+    "message": "Filtrando por"
+  },
+  "doing_typingIn": {
+    "message": "Digitando em"
+  },
+  "doing_filling": {
+    "message": "Preenchendo"
+  },
+  "doing_attaching": {
+    "message": "Anexando a"
+  },
+  "doing_scrolling": {
+    "message": "Rolando a página"
+  },
+  "doing_opening": {
+    "message": "Abrindo uma página"
+  },
+  "doing_goingBack": {
+    "message": "Voltando"
+  },
+  "doing_searching": {
+    "message": "Pesquisando na web"
+  },
+  "doing_switchingTab": {
+    "message": "Trocando de aba"
+  },
+  "doing_reading": {
+    "message": "Lendo a página"
+  },
+  "doing_looking": {
+    "message": "Procurando na página"
+  },
+  "doing_waiting": {
+    "message": "Aguardando"
+  },
+  "doing_asking": {
+    "message": "Perguntando a você"
+  },
+  "doing_finishing": {
+    "message": "Finalizando"
+  },
+  "doing_noting": {
+    "message": "Anotando o que encontrou"
+  },
+  "doing_checking": {
+    "message": "Verificando a página"
+  },
+  "act_searchDownloads": {
+    "message": "Pesquisando nos downloads"
+  },
+  "act_upload": {
+    "message": "Enviando $NAME$",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "act_fillFields": {
+    "message": "Preenchendo $N$ campos",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "act_downloadFrom": {
+    "message": "Baixando de $NAME$",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "act_readFile": {
+    "message": "Lendo $NAME$",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "act_saveFindings": {
+    "message": "Salvando as descobertas"
+  },
+  "act_extractFields": {
+    "message": "Extraindo os campos solicitados"
+  },
+  "act_findOnPage": {
+    "message": "Procurando \"$TEXT$\" na página",
+    "placeholders": {
+      "text": {
+        "content": "$1"
+      }
+    }
+  },
+  "act_calculate": {
+    "message": "Calculando"
+  },
+  "act_checkClaim": {
+    "message": "Conferindo uma afirmação com a página"
+  },
+  "act_siteRequests": {
+    "message": "Examinando as requisições do site"
+  },
+  "act_request": {
+    "message": "Consultando $HOST$",
+    "placeholders": {
+      "host": {
+        "content": "$1"
+      }
+    }
+  },
+  "act_readValue": {
+    "message": "Lendo um valor da página"
+  },
+  "act_filterBy": {
+    "message": "Filtrando por $NAME$: $CHOICE$",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      },
+      "choice": {
+        "content": "$2"
+      }
+    }
+  },
+  "act_dialogAccept": {
+    "message": "Aceitando a caixa de diálogo"
+  },
+  "act_dialogDismiss": {
+    "message": "Dispensando a caixa de diálogo"
   }
 }

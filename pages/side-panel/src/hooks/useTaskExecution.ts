@@ -77,6 +77,9 @@ export const useTaskExecution = ({
     // time): the background saved the task and ended the run, so there is nothing left to resume, steer or cancel there.
     const endedPaused = pausedReason !== null && pausedReason !== t('exec_task_pause');
 
+    // The chat on screen has a question from a task that was saved while it waited: what is typed is its answer.
+    const answersSaved = resumableTask?.status === 'waiting_human' && resumableTask.taskId === sessionIdRef.current;
+
     const reportError = useCallback(
         (err: unknown) => {
             const errorMessage = err instanceof Error ? err.message : String(err);
@@ -147,7 +150,7 @@ export const useTaskExecution = ({
             if (!trimmedText) return;
 
             // An answer to a question is never a command, even one that starts with a slash.
-            if (trimmedText.startsWith('/') && !isWaitingForHuman) {
+            if (trimmedText.startsWith('/') && !isWaitingForHuman && !answersSaved) {
                 const wasHandled = await handleCommand(trimmedText);
                 if (wasHandled) return;
             }
@@ -170,7 +173,7 @@ export const useTaskExecution = ({
                 setResumableTask(null);
 
                 // A task that ended paused goes on from where it was saved, with this message, as a late answer does.
-                if (isWaitingForHuman || endedPaused) {
+                if (isWaitingForHuman || endedPaused || answersSaved) {
                     const userMessage = {
                         actor: Actors.USER,
                         content: displayText || text,
@@ -233,7 +236,7 @@ export const useTaskExecution = ({
                 setShowStopButton(false);
             }
         },
-        [appendMessage, handleCommand, isTaskRunning, isWaitingForHuman, pausedReason, endedPaused, postControl, reportError, sendMessage, setupConnection, createNewSession, sessionIdRef, portRef, setInputEnabled, setShowStopButton, setIsWaitingForHuman, setPausedReason, setTaskProgress, stoppingRef, setResumableTask, taskMode, setSwarmParts, setResearchPlan],
+        [answersSaved, appendMessage, handleCommand, isTaskRunning, isWaitingForHuman, pausedReason, endedPaused, postControl, reportError, sendMessage, setupConnection, createNewSession, sessionIdRef, portRef, setInputEnabled, setShowStopButton, setIsWaitingForHuman, setPausedReason, setTaskProgress, stoppingRef, setResumableTask, taskMode, setSwarmParts, setResearchPlan],
     );
 
     /** Stops the current task, shown at once rather than when the background confirms it. False while that event is still to come. */

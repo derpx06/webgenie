@@ -136,6 +136,9 @@ export interface ExecutorExtraArgs {
   generalSettings?: GeneralSettingsConfig;
 }
 
+/** Steps a task at its limit still gets once the user has answered its question. */
+const STEPS_AFTER_ANSWER = 3;
+
 /** A question that asks the user to approve something the agent is about to do. */
 /** A yes/no question by its form: its last sentence opens with an auxiliary verb ("Should I send it?"), not "What"/"Which". */
 export const YES_NO_QUESTION = /(^|[.!?:]\s+)(do|does|did|should|shall|can|could|may|would|will|is|are|am|ok(ay)?|ready|want|shall)\b[^?]*\?\s*$/i;
@@ -891,7 +894,7 @@ export class Executor {
     context.nSteps = 0;
     context.interruption = null;
     this.running = true;
-    const allowedMaxSteps = this.context.options.maxSteps;
+    let allowedMaxSteps = this.context.options.maxSteps;
     // Findings belong to one task; a follow-up refers to earlier answers through the task archive.
     this.context.findings = [];
     await this.restoreCheckpointIfPresent(taskText);
@@ -899,6 +902,7 @@ export class Executor {
       const { response, secrets } = this.pendingAnswer;
       this.pendingAnswer = null;
       await this.submitHumanResponse(response, secrets);
+      if (context.nSteps >= allowedMaxSteps) allowedMaxSteps = context.nSteps + STEPS_AFTER_ANSWER;
     }
 
     this.context.routeSteps = [];
@@ -981,7 +985,10 @@ export class Executor {
       }
 
       // Steps are the navigator steps that ran: a pause or a wait for the user costs none, and a resumed task keeps its count.
-      for (step = context.nSteps; step < allowedMaxSteps; step = context.nSteps) {
+      // A question asked on the last step is still waited for, and its answer gets a few steps to be acted on: the task failed
+      // on the limit the moment it had asked "May I send this?".
+      for (step = context.nSteps; step < allowedMaxSteps || context.waitingForHuman; step = context.nSteps) {
+        if (step >= allowedMaxSteps) allowedMaxSteps = step + STEPS_AFTER_ANSWER;
         context.stepInfo = {
           stepNumber: context.nSteps,
           maxSteps: context.options.maxSteps,
@@ -1840,14 +1847,14 @@ export class Executor {
     const asked = this.context.pendingQuestion?.question ?? '';
     const kind = this.questionType();
     // A qualified yes ("yes, but change the subject first") is neither: the change comes first, then a new question.
-    if (commitKey && isApproval(response)) this.context.approvedCommitKey = commitKey;
+    if (commitKey && isApproval(response, asked)) this.context.approvedCommitKey = commitKey;
     else if (commitKey && !isQualifiedYes(response)) this.context.declinedCommitKeys.add(commitKey);
     // The agent's own yes/no question ("Do you want me to send this email?"): a yes covers the action it names; any
     // other answer is not a yes. A live run read "format the email" as approval and sent the mail.
     // A hand-off ("solve the CAPTCHA, then tell me to proceed") names no action, so "done" to it is not a "no".
     const confirming = kind !== 'permission' && !isHandoffQuestion(asked) && (!!commitKey || kind === 'confirmation' || YES_NO_QUESTION.test(asked));
-    this.context.approvedQuestion = confirming && !commitKey && isApproval(response) ? asked : null;
-    const instruction = confirming && !isApproval(response) && !/^\s*(no|nope|don'?t|do not|stop|cancel)\b/i.test(response);
+    this.context.approvedQuestion = confirming && !commitKey && isApproval(response, asked) ? asked : null;
+    const instruction = confirming && !isApproval(response, asked) && !/^\s*(no|nope|don'?t|do not|stop|cancel)\b/i.test(response);
     this.context.reconfirm = instruction ? { question: asked, answer: response, rewrites: 0 } : null;
     this.context.yesPending = this.context.approvedQuestion;
     this.context.pendingQuestion = null;

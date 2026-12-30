@@ -1,3 +1,4 @@
+import { t } from '@extension/i18n';
 import { ActionResult, renderTodos } from '@src/background/agent/types';
 import type { assertActionSchema, calculateActionSchema, rememberActionSchema, taskNotesActionSchema } from '../schemas';
 import { PersonalMemory, type FactKind } from '../../memory/global/personal';
@@ -120,7 +121,7 @@ export class MemoryHandler extends BaseHandler {
    * E3 counted 12 for 13, E7 dropped the fifth-dearest book, E11 missed the cheapest); copying values is what it does well.
    */
   async handleCalculate(input: z.infer<typeof calculateActionSchema.schema>): Promise<ActionResult> {
-    this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_START, 'Calculating');
+    this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_START, t('act_calculate'));
     this.context.calculated = true;
     let values = input.values as { label: string; value: number }[];
     // A named list grows across calls, so a ranking over two pages is not done over the page in view only (live E11
@@ -143,7 +144,7 @@ export class MemoryHandler extends BaseHandler {
    * is not on this page is refused here, and a successful completion with no passing assertion is sent back once.
    */
   async handleAssert(input: z.infer<typeof assertActionSchema.schema>): Promise<ActionResult> {
-    this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_START, 'Checking a claim against the page');
+    this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_START, t('act_checkClaim'));
     const claim = String(input.claim ?? '').trim();
     const evidence = String(input.evidence ?? '').trim();
     const url = this.context.promptState?.url ?? '';

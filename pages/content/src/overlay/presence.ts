@@ -35,6 +35,9 @@ import {
 } from './core';
 import type { ActionKind, Point, Rect, ThemeRgb, WorkflowStage } from './core';
 
+/** The overlay's own words, in the browser's language (packages/i18n). Empty once the extension was updated under an open page. */
+const say = (key: string, value?: string): string => globalThis.chrome?.i18n?.getMessage(key, value) ?? '';
+
 export const HOST_ID = 'webgenie-agent-overlay';
 /** The attribute the harness sets while it captures the page; the overlay vanishes with no transition. */
 export const CAPTURE_ATTRIBUTE = 'data-webgenie-capture';
@@ -455,10 +458,11 @@ export class Presence {
           <circle class="pip" cx="11" cy="11" r="2.6"></circle>
           <path class="tick" d="M7.4 11.3 L10 13.8 L14.8 8.6"></path>
         </svg>
-        <span class="text"><span class="yours-tag">Answer in the side panel</span><span class="label"></span><span class="count"></span></span>
+        <span class="text"><span class="yours-tag"></span><span class="label"></span><span class="count"></span></span>
       </div>`;
 
     const pick = <T extends Element>(selector: string) => this.root.querySelector(selector) as T;
+    pick('.yours-tag').textContent = say('overlay_answer');
     this.border = pick('.border');
     this.halo = pick('.halo');
     this.ripple = pick('.ripple');
@@ -563,7 +567,7 @@ export class Presence {
       this.capsule.classList.toggle('yours', isQuestion(update.status));
       // Only the step it is on: "3/50" read as 47 steps still to come, when 50 is just the limit.
       const counted = update.stepLimit && update.stepLimit > 0 && update.step !== undefined && update.step >= 0;
-      this.count.textContent = counted && update.step! > 0 && update.stage !== 'completed' && !isQuestion(update.status) ? `Step ${update.step}` : '';
+      this.count.textContent = counted && update.step! > 0 && update.stage !== 'completed' && !isQuestion(update.status) ? say('overlay_step', String(update.step)) : '';
       this.ringFill.setAttribute(
         'stroke-dashoffset',
         String(ringOffset(update.step, update.stepLimit, RING_CIRCUMFERENCE)),
@@ -596,17 +600,17 @@ export class Presence {
   /** The word the capsule falls back to, so it is never a label-less dot. */
   private stageWord(stage: WorkflowStage | undefined): string {
     const words: Partial<Record<WorkflowStage, string>> = {
-      researching: 'Reading the page',
-      typing: 'Typing',
-      clicking: 'Clicking',
-      waiting: 'Waiting for the page',
-      planning: 'Planning',
-      comparing: 'Comparing',
-      completed: 'Done',
-      error: 'Something went wrong',
-      idle: 'Idle',
+      researching: 'doing_reading',
+      typing: 'overlay_typing',
+      clicking: 'doing_clicking',
+      waiting: 'overlay_waitingPage',
+      planning: 'overlay_planning',
+      comparing: 'overlay_comparing',
+      completed: 'overlay_done',
+      error: 'overlay_error',
+      idle: 'overlay_idle',
     };
-    return words[stage ?? 'researching'] ?? 'Working';
+    return say(words[stage ?? 'researching'] ?? 'overlay_working');
   }
 
   // -------------------------------------------------------------------------

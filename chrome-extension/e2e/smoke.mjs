@@ -105,6 +105,9 @@ q.onkeydown=e=>{if(e.key==='Enter'){const first=list.textContent;out.textContent
     `<p>Blue Star 17:00 59.25</p><div style="height:1500px"></div><dl><dt>Baggage rule</dt><dd>two <b>pieces</b> each</dd></dl><div style="height:1500px"></div><p>Blue Star 17:00 59.25</p><p>Minoan 21:15 44.75</p><p>Anek 21:35 41.50</p><div style="height:1500px"></div>`,
   ),
   // A filter in three presses: its section, a choice, and the Apply of that panel (another Apply belongs to something else).
+  '/topics': page('Topics', `<h1>Guides</h1><button aria-expanded="false" onclick="panel.hidden=false;this.setAttribute('aria-expanded','true')">Filter and sort</button>
+    <div id="panel" hidden><details><summary><span>Filter by</span> <b>Date</b></summary><input aria-label="After"></details>
+    <details><summary><span>Filter by</span> <b>Topic</b></summary><select aria-label="All topics" onchange="out.textContent='Topic '+this.value"><option>All topics</option><option>Money</option><option>Work</option></select></details></div><p id="out">None</p>`),
   '/jobs': page('Jobs', `<h1>Jobs</h1><form onsubmit="return false"><button onclick="out.textContent='wrong Apply'">Apply now</button></form>
     <section><button aria-expanded="false" onclick="this.setAttribute('aria-expanded','true');setTimeout(()=>{panel.hidden=false},300)">Job type</button>
     <div id=panel hidden><label><input type=checkbox id=t> Temporary (9)</label><label><input type=checkbox id=p> Permanent (12)</label><label><input type=checkbox id=u> Under 50</label><label><input type=checkbox id=v> Under 25</label><button onclick="out.textContent=(p.checked?'Permanent':'')+(t.checked?'Temporary':'')+(u.checked?'Under 50':'')+(v.checked?'Under 25':'')+' jobs: 12'">Apply</button></div></section><p id=out>All jobs: 21</p>`),
@@ -366,6 +369,27 @@ try {
     },
   );
   await scenario(
+    'answer-after-reopen',
+    {
+      planner: [plan('Ask which size'), finish('Noted: Medium.')],
+      navigator: [act('ask_human', { question: 'Which size do you want?', type: 'question' })],
+    },
+    'Order me a teacup',
+    async run => {
+      await until(async () => (await shown()).includes('Which size do you want'));
+      await sleep(700); // the step that asked has ended by now
+      const onPage = await shop.evaluate(() => {
+        const capsule = [...document.querySelectorAll('*')].map(e => e.shadowRoot?.querySelector('.capsule')).find(Boolean);
+        return `${capsule?.classList.contains('yours') ? 'asks' : 'does not ask'}: ${capsule?.querySelector('.text')?.textContent}`;
+      });
+      check('the page says a question waits in the side panel', /^asks: .*Which size do you want/.test(onPage), onPage);
+      await panel.reload({ waitUntil: 'domcontentloaded' });
+      check('a question left open is shown in its own chat after reopening', await until(async () => /Order me a teacup/.test(await shown()) && /waiting for your answer/i.test(await shown()), 8000), await shown());
+      await send('Medium');
+      check('what is typed there answers it, and starts no new task', (await until(async () => (await shown()).includes('Noted: Medium'))) && run.requests.at(-1).all.includes('Order me a teacup') && run.requests.at(-1).all.includes('Medium'), await shown());
+    },
+  );
+  await scenario(
     'two-windows',
     { planner: [plan('Look around'), finish('Finished beside another panel.')], navigator: [act('wait_for', { condition: 'text', text: 'never there', seconds: 5 }), act('done', { text: 'ok', success: true })] },
     'Look at the shop beside another window',
@@ -481,6 +505,33 @@ try {
       check('its answer does not land in the chat on screen', over && !(await shown()).includes('Answer of the second chat'), await shown());
       await openChat(panel, 'Look at the second shelf');
       check('its answer is in its own chat', await until(async () => (await shown()).includes('Answer of the second chat'), 5000), await shown());
+    },
+  );
+  await scenario(
+    'delete-running-chat',
+    { planner: [finish('Hello from the first chat.'), plan('Look around')], navigator: Array.from({ length: 12 }, () => act('wait_for', { condition: 'text', text: 'never there', seconds: 1 })) },
+    'Say hello to the florist',
+    async run => {
+      await until(async () => (await shown()).includes('Hello from the first chat'));
+      await panel.bringToFront();
+      await press('^\\s*new chat');
+      await sleep(400);
+      await send('Look at the tulips');
+      await until(() => run.requests.some(r => r.actor === 'navigator'));
+      await openChat(panel, 'Say hello to the florist');
+      await until(async () => /running in another chat/.test(await shown()), 8000);
+      await press('^\\s*new chat');
+      check('an empty chat says a task runs in another one', await until(async () => /running in another chat/.test(await shown()), 5000), await shown());
+      await press('history');
+      await sleep(500);
+      await panel.evaluate(() => {
+        const titleOf = node => (node.innerText.trim().length > 8 ? node.innerText : titleOf(node.parentElement));
+        [...document.querySelectorAll('button')].find(b => /delete/i.test(b.getAttribute('aria-label') ?? '') && /tulips/.test(titleOf(b)))?.click();
+      });
+      await sleep(1500);
+      const count = run.requests.length;
+      await sleep(2500);
+      check('deleting the chat of a running task stops it', run.requests.length === count, `${run.requests.length - count} more calls`);
     },
   );
   await scenario(
@@ -642,6 +693,18 @@ try {
     async run => {
       await until(async () => (await shown()).includes('Two bathrooms') || run.requests.length > 12, 40_000);
       check('a choice two sections share is taken from the one asked for', (await siteText()).includes('Set bath 2'), await siteText());
+    },
+  );
+  await scenario(
+    'filter-long-heading',
+    {
+      planner: [plan('Open the guides'), plan('Set the topic'), finish('The topic is set.')],
+      navigator: [go('/topics'), act('apply_filter', state => ({ index: at(state, /Filter and sort/), filter: 'Topic', choice: 'Work' })), act('done', { text: 'Set', success: true })],
+    },
+    `Show guides on the topic Work at ${SITE}/topics`,
+    async run => {
+      await until(async () => (await shown()).includes('The topic is set') || run.requests.length > 12, 40_000);
+      check('a section whose heading says more than its name is opened', (await siteText()).includes('Topic Work'), await siteText());
     },
   );
   await scenario(
@@ -820,6 +883,7 @@ try {
         const took = gaps.slice(from).filter(gap => ['go_to_url', 'click_element', 'apply_filter'].includes(gap.after));
         names.forEach((name, i) => console.log(`  ${String(took[i]?.ms).padStart(6)} ms  ${name}`));
         check('every page was read', run.requests.filter(r => r.actor === 'navigator').length > moves.length);
+        for (const [url, , choice] of sites) if (choice) check(`${new URL(url).host}: "${choice}" is set`, run.requests.some(r => (r.all.includes(`chose "${choice}`) && !/does not show it as chosen/.test(r.all)) || r.all.includes(`Selected option "${choice}`)));
       },
     );
   }

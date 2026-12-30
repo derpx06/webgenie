@@ -31,6 +31,7 @@ const SidePanel = () => {
     isPaused,
     pausedReason,
     resumableTask,
+    answersQuestion,
     showHistory,
     chatSessions,
     appearance,
@@ -176,6 +177,9 @@ const SidePanel = () => {
     return Promise.resolve();
   };
 
+  const away = awayTask && (
+    <SystemNotice action={{ label: t('run_openChat'), onClick: () => void handleSessionSelect(awayTask.taskId) }}>{awayTask.needsYou ? t('run_otherChatAsks') : t('run_otherChat')}</SystemNotice>
+  );
   const composer = (
     <ChatInput
       onSendMessage={send}
@@ -184,6 +188,7 @@ const SidePanel = () => {
       onResumeTask={handleResumeTask}
       isPaused={isPaused}
       isWaitingForHuman={isWaitingForHuman}
+      answersQuestion={answersQuestion}
       // Until the task has begun (it is being split or planned) there is nothing to pause or steer yet.
       canControl={phase !== 'idle' || swarmParts.length > 0}
       isFollowUp={messages.length > 0}
@@ -249,6 +254,7 @@ const SidePanel = () => {
               <ResumableNotice task={resumableTask} onResume={handleResumeSavedTask} onDiscard={handleDiscardSavedTask} />
             </div>
           )}
+          {away && <div className="mb-3">{away}</div>}
           {composer}
         </EmptyChat>
       ) : (
@@ -283,11 +289,7 @@ const SidePanel = () => {
                 {runsElsewhere ? (
                   <SystemNotice action={{ label: t('run_showHere'), onClick: handleShowHere }}>{t('run_otherWindow')}</SystemNotice>
                 ) : (
-                  awayTask && (
-                    <SystemNotice action={{ label: t('run_openChat'), onClick: () => void handleSessionSelect(awayTask.taskId) }}>
-                      {awayTask.needsYou ? t('run_otherChatAsks') : t('run_otherChat')}
-                    </SystemNotice>
-                  )
+                  away
                 )}
               </div>
             )}

@@ -281,7 +281,7 @@ export class ContentHandler extends BaseHandler {
 
   async handleSaveFindings(input: z.infer<typeof saveFindingsActionSchema.schema>): Promise<ActionResult> {
     // Findings can hold page data the user did not ask to see in the progress feed; only the models get them.
-    this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_START, 'Saving findings');
+    this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_START, t('act_saveFindings'));
     const text = input.text.trim();
     const quote = String(input.quote ?? '').trim();
     const url = this.context.promptState?.url ?? '';
@@ -490,7 +490,7 @@ export class ContentHandler extends BaseHandler {
   }
 
   async handleExtract(input: z.infer<typeof extractActionSchema.schema>): Promise<ActionResult> {
-    this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_START, 'Extracting the requested fields');
+    this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_START, t('act_extractFields'));
     // Models write JSON Schema by hand and get it wrong in three ways the saved runs show: \' escapes
     // carried in from a CSS selector, single-quoted objects, and raw regex backslashes in `pattern`.
     // jsonrepair handles all three, and it is already how we parse model JSON elsewhere.
@@ -550,7 +550,7 @@ export class ContentHandler extends BaseHandler {
   }
 
   async handleFindInPage(input: z.infer<typeof findInPageActionSchema.schema>): Promise<ActionResult> {
-    this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_START, `Looking for "${input.query}" on the page`);
+    this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_START, t('act_findOnPage', [input.query]));
     try {
       const page = (await this.context.browserContext.getCurrentPage()) as unknown as ReadablePage;
       // The whole page, navigation included: a find is as often for a control as for a value.

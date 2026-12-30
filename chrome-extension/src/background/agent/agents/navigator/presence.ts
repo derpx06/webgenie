@@ -7,6 +7,7 @@
  * query, and is in top-level viewport pixels, so an element inside an iframe still lands in the right
  * place on screen.
  */
+import { t } from '@extension/i18n';
 import type { AgentActionKind, AgentActionMessage } from '@extension/storage';
 import type { DOMElementNode } from '../../../browser/dom/views';
 
@@ -37,29 +38,29 @@ export function actionKind(actionName: string): AgentActionKind {
 export const MAX_GOAL_CHARS = 64;
 
 /** What the agent is doing right now, in the page's own words, so the chip never describes a step already finished. */
-const VERBS: Record<string, string> = {
-  click_element: 'Clicking',
-  select_dropdown_option: 'Choosing in',
-  apply_filter: 'Filtering by',
-  input_text: 'Typing in',
-  fill_form: 'Filling in',
-  send_keys: 'Typing in',
-  upload_file: 'Attaching to',
-  scroll: 'Scrolling',
-  go_to_url: 'Opening a page',
-  go_back: 'Going back',
-  search_web: 'Searching the web',
-  switch_tab: 'Switching tab',
-  read_page: 'Reading the page',
-  get_complete_page_content: 'Reading the page',
-  find_in_page: 'Looking on the page',
-  extract: 'Reading the page',
-  wait_for: 'Waiting',
-  wait: 'Waiting',
-  ask_human: 'Asking you',
-  done: 'Finishing',
-  save_findings: 'Noting what it found',
-  assert: 'Checking the page',
+const VERBS: Record<string, Parameters<typeof t>[0]> = {
+  click_element: 'doing_clicking',
+  select_dropdown_option: 'doing_choosing',
+  apply_filter: 'doing_filtering',
+  input_text: 'doing_typingIn',
+  fill_form: 'doing_filling',
+  send_keys: 'doing_typingIn',
+  upload_file: 'doing_attaching',
+  scroll: 'doing_scrolling',
+  go_to_url: 'doing_opening',
+  go_back: 'doing_goingBack',
+  search_web: 'doing_searching',
+  switch_tab: 'doing_switchingTab',
+  read_page: 'doing_reading',
+  get_complete_page_content: 'doing_reading',
+  find_in_page: 'doing_looking',
+  extract: 'doing_reading',
+  wait_for: 'doing_waiting',
+  wait: 'doing_waiting',
+  ask_human: 'doing_asking',
+  done: 'doing_finishing',
+  save_findings: 'doing_noting',
+  assert: 'doing_checking',
 };
 
 /** What an element is called on the page, or '' when nothing says. A field's own content is not its name. */
@@ -75,7 +76,7 @@ export function elementName(node: DOMElementNode): string {
  * An element's own label is text already on the page the overlay is drawn on, and no typed value is ever included.
  */
 export function actionLabel(actionName: string, node: DOMElementNode | undefined, goal: string | undefined): string | undefined {
-  const verb = VERBS[actionName];
+  const verb = VERBS[actionName] && t(VERBS[actionName]);
   const name = node ? elementName(node) : '';
   const line = verb && name ? `${verb} “${name}”` : (verb ?? goal ?? '');
   return line.replace(/\s+/g, ' ').trim().slice(0, MAX_GOAL_CHARS) || undefined;

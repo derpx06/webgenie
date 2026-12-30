@@ -970,7 +970,7 @@ const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 /**
  * How text goes into a field. Key presses by default: widgets such as datepickers, masks and autocompletes read
  * what was typed from keyboard events and can overwrite a value that arrived without them. One insert for very
- * long text (speed), and for line breaks in a single-line input (Enter would submit the form).
+ * long text (speed), and for line breaks: a typed one is a press of Enter, which submits a form and sends a chat message.
  */
 /**
  * The pause between keystrokes: the text appears as it is typed, over about half a second at most, so what the person
@@ -983,8 +983,8 @@ export function typingDelayMs(length: number): number {
 
 export function typingMethod(text: string, fieldType: string): 'keys' | 'insert' {
   if (text.length > 300) return 'insert';
-  const multiline = fieldType === 'textarea' || fieldType === 'contenteditable';
-  return text.includes('\n') && !multiline ? 'insert' : 'keys';
+  // A rich editor's lines are typed one by one, with Shift+Enter between them (see inputTextNode).
+  return /[\r\n]/.test(text) && fieldType !== 'contenteditable' ? 'insert' : 'keys';
 }
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];

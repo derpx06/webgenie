@@ -63,6 +63,20 @@ describe('fill_form', () => {
     expect(without.actions.some(action => action.type === 'send_keys')).toBe(false);
   });
 
+  it('presses Enter when the last field is a checkbox, and says so only when it did', async () => {
+    const h = createHarness({
+      task: 'Sign up',
+      pages: [{ ...form, elements: [form.elements![0], { tag: 'input', attributes: { type: 'checkbox', name: 'agree', checked: 'false' }, text: 'I agree' }] }],
+      planner: Array(6).fill(plan()),
+      navigator: [call('fill_form', { fields: [{ index: 0, value: 'Ada' }, { index: 1, value: 'checked' }], submit: true }), done('Filled')],
+    });
+    const execution = h.executor.execute();
+    await until(() => h.llm.remaining('navigator') === 0);
+    await h.executor.cancel();
+    await settle(execution);
+    expect(h.browser.actions.some(action => action.type === 'send_keys' && action.text === 'Enter')).toBe(true);
+  });
+
   it('chooses the radio called "No" when told no, and leaves "Yes" alone', async () => {
     const radio = (text: string) => ({ tag: 'input', attributes: { type: 'radio', name: 'gift', checked: 'false', 'aria-label': text }, text });
     const h = createHarness({

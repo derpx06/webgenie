@@ -28,6 +28,19 @@ update needs a higher number than the last one.
 - Pages that scroll inside a large panel are scrolled there.
 - A control the page names but gives no visible area can be pressed, after the same purchase and send checks as any click.
 
+### Fixed: found in the last review before release
+- A line break in a message no longer counts as pressing Enter, which made some chat boxes send half a message.
+- "OK, don't send it" is a no. Only a plain yes lets a send, purchase or booking go ahead.
+- A question left open when the panel closed is shown again in its own chat, and what you type there answers it. Before, it
+  started a new task.
+- Deleting the chat of a running task stops the task, and an empty chat says when a task still runs in another one.
+- An answer goes only to the task that asked, also with panels open in two windows.
+- A question asked on a task's last step waits for you, and your answer can still be acted on.
+- A form whose last field is a tick box is sent when asked to be, and an answer that arrives as you close the panel is kept.
+- While a question waits, the page keeps saying so; the note was replaced a moment later by the end of the step.
+- Filter sections with longer headings ("Filter by Topic") are found.
+- What the page shows while WebGenie works is in the browser's language (English, Portuguese, Chinese).
+
 ### Changed: look
 - A quieter cursor, halo and border on the page, a clearer first screen, and provider logos and default models brought up to
   date.

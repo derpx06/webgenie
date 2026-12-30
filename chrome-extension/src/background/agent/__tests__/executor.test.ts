@@ -1468,6 +1468,23 @@ describe('Interruptions and resuming', () => {
     expect(h.browser.actions).toHaveLength(1);
   });
 
+  it('a question asked on the last step is waited for, and its answer can still be acted on', async () => {
+    const h = createHarness({
+      task,
+      pages: [{ url: 'https://example.test/', title: 'Example', elements: [{ text: 'Go' }] }],
+      planner: Array(6).fill(plan({ next_goal: 'Ask' })),
+      navigator: [askPhone(), click(0), done('Clicked Go')],
+      extraArgs: { agentOptions: { maxSteps: 1 } },
+    });
+    const run = h.executor.execute();
+    await until(() => h.has(ExecutionState.ACT_ASK_HUMAN));
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(h.has(ExecutionState.TASK_FAIL)).toBe(false);
+    await h.executor.submitHumanResponse('555 0100');
+    await settle(run);
+    expect(h.browser.actions).toHaveLength(1);
+  });
+
   it('an interruption from outside pauses with a resumable checkpoint instead of cancelling', async () => {
     const h = createHarness({ task, planner: [plan({ macro_objective: 'ASK_HUMAN', next_goal: 'Ask' })], navigator: [askPhone()] });
 

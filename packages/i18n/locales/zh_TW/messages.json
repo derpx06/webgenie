@@ -2907,5 +2907,202 @@
   },
   "trail_pageChanged": {
     "message": "頁面這部分已變更，重新查看"
+  },
+  "bg_errors_otherTaskRunning": {
+    "message": "另一個任務正在執行，因此您的回答未送出。請先停止該任務，再重新回答。"
+  },
+  "part_question": {
+    "message": "問題 $N$",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "part_part": {
+    "message": "第 $N$ 部分",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "overlay_answer": {
+    "message": "請在側邊面板回答"
+  },
+  "overlay_step": {
+    "message": "步驟 $N$",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "overlay_starting": {
+    "message": "正在開始"
+  },
+  "overlay_working": {
+    "message": "處理中"
+  },
+  "overlay_typing": {
+    "message": "輸入中"
+  },
+  "overlay_waitingPage": {
+    "message": "等待頁面"
+  },
+  "overlay_planning": {
+    "message": "規劃中"
+  },
+  "overlay_comparing": {
+    "message": "比較中"
+  },
+  "overlay_done": {
+    "message": "完成"
+  },
+  "overlay_error": {
+    "message": "發生錯誤"
+  },
+  "overlay_idle": {
+    "message": "閒置"
+  },
+  "doing_clicking": {
+    "message": "正在點選"
+  },
+  "doing_choosing": {
+    "message": "正在選擇"
+  },
+  "doing_filtering": {
+    "message": "正在篩選"
+  },
+  "doing_typingIn": {
+    "message": "正在輸入"
+  },
+  "doing_filling": {
+    "message": "正在填寫"
+  },
+  "doing_attaching": {
+    "message": "正在附加檔案"
+  },
+  "doing_scrolling": {
+    "message": "正在捲動"
+  },
+  "doing_opening": {
+    "message": "正在開啟頁面"
+  },
+  "doing_goingBack": {
+    "message": "正在返回"
+  },
+  "doing_searching": {
+    "message": "正在搜尋網路"
+  },
+  "doing_switchingTab": {
+    "message": "正在切換分頁"
+  },
+  "doing_reading": {
+    "message": "正在閱讀頁面"
+  },
+  "doing_looking": {
+    "message": "正在頁面上尋找"
+  },
+  "doing_waiting": {
+    "message": "等待中"
+  },
+  "doing_asking": {
+    "message": "正在詢問您"
+  },
+  "doing_finishing": {
+    "message": "即將完成"
+  },
+  "doing_noting": {
+    "message": "正在記錄發現"
+  },
+  "doing_checking": {
+    "message": "正在檢查頁面"
+  },
+  "act_searchDownloads": {
+    "message": "正在搜尋下載項目"
+  },
+  "act_upload": {
+    "message": "正在上傳 $NAME$",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "act_fillFields": {
+    "message": "正在填寫 $N$ 個欄位",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "act_downloadFrom": {
+    "message": "正在從 $NAME$ 下載",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "act_readFile": {
+    "message": "正在讀取 $NAME$",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "act_saveFindings": {
+    "message": "正在儲存發現"
+  },
+  "act_extractFields": {
+    "message": "正在擷取所需欄位"
+  },
+  "act_findOnPage": {
+    "message": "正在頁面上尋找「$TEXT$」",
+    "placeholders": {
+      "text": {
+        "content": "$1"
+      }
+    }
+  },
+  "act_calculate": {
+    "message": "正在計算"
+  },
+  "act_checkClaim": {
+    "message": "正在對照頁面查證"
+  },
+  "act_siteRequests": {
+    "message": "正在查看網站的請求"
+  },
+  "act_request": {
+    "message": "正在向 $HOST$ 發出請求",
+    "placeholders": {
+      "host": {
+        "content": "$1"
+      }
+    }
+  },
+  "act_readValue": {
+    "message": "正在讀取頁面上的值"
+  },
+  "act_filterBy": {
+    "message": "正在依 $NAME$ 篩選：$CHOICE$",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      },
+      "choice": {
+        "content": "$2"
+      }
+    }
+  },
+  "act_dialogAccept": {
+    "message": "正在接受對話方塊"
+  },
+  "act_dialogDismiss": {
+    "message": "正在關閉對話方塊"
   }
 }

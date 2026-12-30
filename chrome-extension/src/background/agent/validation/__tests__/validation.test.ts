@@ -1167,6 +1167,10 @@ describe('a yes to the agent\'s own question', () => {
     expect(isQualifiedYes('Yes, but change the subject first')).toBe(true);
     expect(isQualifiedYes('Yes')).toBe(false);
   });
+  it('is not a yes that takes itself back', () => {
+    for (const no of ["ok don't send it", 'ok don’t', 'OK, do not send', 'ok wait', 'sure, stop', 'okay cancel', 'yes, never mind']) expect(isApproval(no, 'Should I send this email?')).toBe(false);
+    expect(isApproval('Yes, cancel it', 'Should I cancel the subscription?')).toBe(true);
+  });
   it('covers only the send control the question named', () => {
     expect(questionApprovesCommit('Do you want me to send this email?', send)).toBe(true);
     expect(questionApprovesCommit('Do you want me to send this email?', { key: 'k', label: 'Send email', pageWords: true } as never)).toBe(true);

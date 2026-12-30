@@ -536,8 +536,11 @@ export function commitWords(label: string): string[] {
  * Affirmative answers to a confirmation; anything else counts as no. A yes with a condition or a change attached
  * ("yes, but change the subject first") is not a yes to the action as asked: the change comes first, then a new question.
  */
-export function isApproval(answer: string): boolean {
-  return startsWithYes(answer) && !isQualifiedYes(answer);
+export function isApproval(answer: string, asked = ''): boolean {
+  if (!startsWithYes(answer) || isQualifiedYes(answer)) return false;
+  // "OK, don't send it" starts like a yes. "Yes, cancel it" is one only when cancelling is what was asked about.
+  const refused = /\b(?:not|never|wait|hold on|stop|cancel)\b|n['’]t\b|\bdont\b/gi;
+  return [...answer.matchAll(refused)].every(([word]) => /^(?:stop|cancel)$/i.test(word) && new RegExp(`\\b${word}`, 'i').test(asked));
 }
 
 const startsWithYes = (answer: string) =>

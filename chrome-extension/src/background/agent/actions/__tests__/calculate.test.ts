@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { calculate, MemoryHandler } from '../handlers/memory';
 import type { AgentContext } from '../../types';
+
+vi.mock('@extension/i18n', () => ({ t: (key: string) => key }));
 
 describe('calculate', () => {
   it('counts, totals, ranks and thresholds exactly', () => {
