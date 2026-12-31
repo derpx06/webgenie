@@ -71,7 +71,7 @@ export function doneEvidence(context: AgentContext, answer: string, success: boo
 }
 
 /** An answer saying something is not there. */
-const ABSENCE = /\b(no (results?|matches|matching|items?|products?|listings?|records?)\b|not found|no\b[^.]{0,40}\b(was|were) found|there (is|are|was|were) no\b|nothing (was )?found|no such|(could ?n[o']?t|cannot|can't|unable to|did ?n[o']?t) (find|locate)|(does|do) ?n[o']?t (exist|have))/i;
+const ABSENCE = /\b(no (results?|matches|matching|items?|products?|listings?|records?)\b|not found|no\b[^.]{0,40}\b(was|were) found|there (is|are|was|were) no\b(?! (?:single|clear|one|exact|sole|outright)\b)|nothing (was )?found|no such|(could ?n[o']?t|cannot|can't|unable to|did ?n[o']?t) (find|locate)|(does|do) ?n[o']?t (exist|have))/i;
 /** An answer saying the task cannot be done ("this site cannot…", "I am unable to…", "is not possible"). */
 const GIVES_UP = /\b(can ?not|can't|could ?n[o']?t|unable to|not (?:possible|able to)|(?:does|do) ?n[o']?t (?:support|offer|allow|provide))\b/i;
 
@@ -83,6 +83,9 @@ export function givesUpUnseen(context: AgentContext, answer: string): boolean {
   return context.nSteps === 0 && /^https?:/i.test(context.promptState?.url ?? '') && GIVES_UP.test(answer);
 }
 
+/** A task without what it forbids: "Don't buy it or add it to the basket" asks for neither (live, told to add it). */
+const withoutProhibitions = (task: string): string => task.replace(/\b(?:do ?n[o'’]?t|do not|never|without|no need to)\b[^.!?;\n]*/gi, ' ');
+
 const ACTION_REQUEST = /\b(subscribe|unsubscribe|add .{0,40}\bto (my |the )?(cart|basket|list|wishlist)|buy|order|book|reserve|send|submit|fill (in|out)|sign ?up|register|create|delete|remove|post|apply|upload|log ?in|sign ?in|log ?out|sign ?out|cancel|join|follow)\b/i;
 const CLAIMS_DONE = /\b(successfully|now (subscribed|signed (in|up)|logged (in|out)|registered|following)|(was|were|has been|have been) (added|sent|submitted|created|saved|booked|placed|removed|deleted|subscribed|posted|uploaded|cancell?ed|registered)|i (added|sent|submitted|created|booked|subscribed|filled|logged|removed|deleted|posted|uploaded|registered|cancell?ed))\b/i;
 
@@ -91,7 +94,7 @@ const CLAIMS_DONE = /\b(successfully|now (subscribed|signed (in|up)|logged (in|o
  * live run asked the user to confirm a subscription, got a yes, and declared it done without ever clicking (H9).
  */
 export function claimsUnactedSuccess(context: AgentContext, task: string, answer: string): boolean {
-  if (!ACTION_REQUEST.test(task) || !CLAIMS_DONE.test(answer)) return false;
+  if (!ACTION_REQUEST.test(withoutProhibitions(task)) || !CLAIMS_DONE.test(answer)) return false;
   return !context.validatedProgress.some(record => record.status === 'completed');
 }
 
@@ -108,7 +111,7 @@ const CART_HOLDS =
  */
 export function cartUnseen(context: AgentContext, task: string, answer: string): boolean {
   if (GIVES_UP.test(answer) || ABSENCE.test(answer)) return false;
-  if (!ADD_TO_CART.test(task) || !/\b(?:cart|basket|bag|trolley)\b/i.test(answer) || !/\b(?:added|in (?:your|the))\b/i.test(answer)) return false;
+  if (!ADD_TO_CART.test(withoutProhibitions(task)) || !/\b(?:cart|basket|bag|trolley)\b/i.test(answer) || !/\b(?:added|in (?:your|the))\b/i.test(answer)) return false;
   const pages = [...(pagesSeen.get(context) ?? [])];
   return !pages.some(([url, text]) => CART_ADDRESS.test(url.replace(/^https?:\/\/[^/]+/, '')) || CART_HOLDS.test(text));
 }
@@ -561,7 +564,7 @@ const CONTROL_TAG = /^(select|option|input|summary)$/;
 const SUPERLATIVE = /\b(cheapest|lowest|highest|newest|latest|oldest|earliest|nearest|closest|largest|smallest|biggest|longest|shortest|fastest|best|top|most|least|max|maximum|min|minimum)\b/i;
 /** Whether a requirement asks for such an extreme. "At least four stars" and "minimum salary of $4,000" set a bound instead. */
 const wantsExtreme = (requirement: string): boolean =>
-  SUPERLATIVE.test(requirement.replace(/\bat (?:least|most)\b/gi, '').replace(/\b(?:max|min)(?:imum)?\b(?=.*\d)/gi, ''));
+  SUPERLATIVE.test(requirement.replace(/\bat (?:least|most)\b|\btop (?:\d+|two|three|four|five|six|seven|eight|nine|ten) (?:results?|items?|listings?|entries|rows|matches|hits)\b/gi, '').replace(/\b(?:max|min)(?:imum)?\b(?=.*\d)/gi, ''));
 const SORT_CONTROL = /\b(sort|order by|ordering|relevance|ranking)\b/i;
 
 /**
@@ -772,7 +775,8 @@ export function unopenedSections(context: AgentContext): string[] {
     if (node.attributes?.['aria-expanded'] !== 'false' || node.tagName?.toLowerCase() === 'input' || inPageFrame(node)) return [];
     const label = (node.attributes['aria-label'] || node.getAllTextTillNextClickableElement(2)).replace(/\s+/g, ' ').trim();
     const opened = context.recentActions.some(action => action.toLowerCase().includes(label.toLowerCase()));
-    return !label || label.length > 40 || opened || /^(?:show|see|view|read) (?:\d+ )?(?:more|less)\b/i.test(label) || ACCOUNT_ACTION.test(label) ? [] : [label];
+    // A question is an entry of a page's FAQ, never a filter.
+    return !label || label.length > 40 || opened || /\?$/.test(label) || /^(?:show|see|view|read) (?:\d+ )?(?:more|less)\b/i.test(label) || ACCOUNT_ACTION.test(label) ? [] : [label];
   });
   return [...new Set(labels)].slice(0, 12);
 }
@@ -1188,15 +1192,47 @@ function sortPressed(context: AgentContext, item: PlannerRequirement): boolean {
  * "Item added to cart dialog visible" was sent back as no filter, naming the page's "Add to cart" button as the control to
  * use, and the item was nearly bought twice. Whether it happened is for the checks of the cart and of claimed actions.
  */
-const DEED = /^(?:add|put|buy|purchase|send|submit|delete|remove|upload|subscribe|calculate|compute|sign (?:in|up|out)|log (?:in|out))\b/i;
+const DEED = /^(?:open (?:the|each|every|both|it|its|a)\b|visit|click|go to|add|put|buy|purchase|send|submit|delete|remove|upload|subscribe|calculate|compute|sign (?:in|up|out)|log (?:in|out))\b/i;
+
+/**
+ * Whether the page itself shows a control of that name set: a ticked box, a chosen radio button, a pressed button, or a
+ * radio button this task pressed on a form since sent. That outweighs whatever words the evidence used (live, "sex: boy"
+ * with "Boy" chosen, and "brand LG" with "LG" ticked, were both sent back). A number the requirement sets must be in it.
+ */
+function setOnPage(context: AgentContext, item: PlannerRequirement): boolean {
+  if (item.status !== 'applied' || wantsExtreme(item.requirement)) return false;
+  const wanted = item.requirement.toLowerCase();
+  const names = (label: string) => {
+    const name = controlName(label.replace(/\s+/g, ' ').trim()).replace(/ (?:checkbox|radio)$/, '');
+    return name.length > 1 && holds(wanted, name) && [...numbersIn(wanted)].every(number => numbersIn(name).has(number));
+  };
+  const chosen = [...(context.promptState?.selectorMap?.values() ?? [])].some(node =>
+    ['checked', 'aria-checked', 'aria-pressed'].some(name => node.attributes?.[name] === 'true') && !inPageFrame(node) &&
+    names(node.attributes['aria-label'] || node.getAllTextTillNextClickableElement(2)));
+  return chosen || (context.history?.history ?? []).some(step => step.result.some(result => {
+    const { type, role, 'aria-label': label } = result.interactedElement?.attributes ?? {};
+    return !!result.executed && !result.error && (type === 'radio' || role === 'radio') && names(label ?? '');
+  }));
+}
+
+/**
+ * Whether the task only opened pages and read them, and the one in front offers no filter or sort: what an article says
+ * is then the evidence, and there is no filter to ask for (live, a list of cities on an eclipse page, sent back twice).
+ */
+function onlyRead(context: AgentContext): boolean {
+  const steps = context.history?.history ?? [];
+  const typed = steps.some(step => /"(?:input_text|fill_form|select_dropdown_option|apply_filter|search_\w+)":/.test(step.modelOutput ?? ''));
+  return steps.length > 0 && !typed && !(context.promptState?.url ?? '').includes('?') && noSortOffered(context) && unopenedSections(context).length === 0;
+}
 
 function problemOn(context: AgentContext, page: string | null, choices: string[], item: PlannerRequirement): RequirementProblem | null {
   if (item.status === 'applied' && !item.evidence?.trim()) return READ_OR_DERIVE.test(item.requirement.trim()) ? null : 'unevidenced';
   if (DEED.test(item.requirement.trim())) return null;
+  if (setOnPage(context, item)) return null;
   if (page !== null && isGone(context, page, item)) return 'stale';
   if (wasChosen(choices, item)) return null;
   if (isSelfWritten(context, item)) return 'self-written';
-  if (isSearchOnly(item)) return 'search-only';
+  if (isSearchOnly(item) && !onlyRead(context)) return 'search-only';
   if (isInexact(item) && !(wantsExtreme(item.requirement) && (noSortOffered(context) || sortPressed(context, item)))) return 'inexact';
   if (isSelfFiltered(item)) return 'unquoted';
   // Gate 1's `unconfirmed` goes here, last: a requirement with any of the problems above reports that one instead.
@@ -1259,9 +1295,9 @@ function informationWords(text: string): Set<string> {
   return new Set(words.map(stemWord).filter(word => word.length >= 3 && !PROCESS_WORDS.has(word)));
 }
 
-/** The numbers of a text, thousands separators aside, so "10,000" in the task matches "10000" in the answer. */
+/** The numbers of a text, separators and empty cents aside: "10,000" is "10000", and "$100.00" is "$100". */
 function numbersIn(text: string): Set<string> {
-  return new Set((text.match(/\d+(?:[.,]\d+)*/g) ?? []).map(number => number.replace(/,/g, '')));
+  return new Set((text.match(/\d+(?:[.,]\d+)*/g) ?? []).map(number => number.replace(/,/g, '').replace(/\.00?$/, '')));
 }
 
 /** An answer claiming the page holds what was asked for, instead of saying what it is. */

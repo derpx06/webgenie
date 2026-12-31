@@ -10,7 +10,7 @@ import { DOMElementNode, DOMTextNode } from '../../../browser/dom/views';
 import type MessageManager from '../../messages/service';
 import type { EventManager } from '../../event/manager';
 import type { NextStepContract } from '../../contracts';
-import { unopenedSections, partOfSlider, linkNotOpened, countAgainstAnswer, asksVisual, restOfRange, noteDropdownChoice, choicesReset, oppositeChosen, plansControl, plansMove, filteredList, untickedChoices, siteLoadedElsewhere, linksLikeTask, quoteContext, unopenedWays, cartLines, datesOutsideTaskPeriod, unusedControls, saidNotGiven, savedBefore, conditionCues, endsOnUnsubmittedChoice, endsOnOpenedPanel, endsOnBlockedPage, pricesOutsideTaskRange, absenceUnderexplored, absenceUnread, answerAnchors, answerGaps, appliedOnPage, doneEvidence, mergeRequirements, requirementKey, userChanges, requirementProblem, requirementProblems, searchOnlyEvidence, inexactFilterEvidence, staleRequirements, unmatchedRequirements, reportsRefusal, notePageSeen, unbackedValues, cartUnseen, controlFor, unpressedApply, ADD_TO_CART_BUTTON, rememberControls, forgetControl, skippedControls, noteSortChosen, sortReset, unsortedExtreme } from '../done-evidence';
+import { saysAbsent, unopenedSections, partOfSlider, linkNotOpened, countAgainstAnswer, asksVisual, restOfRange, noteDropdownChoice, choicesReset, oppositeChosen, plansControl, plansMove, filteredList, untickedChoices, siteLoadedElsewhere, linksLikeTask, quoteContext, unopenedWays, cartLines, datesOutsideTaskPeriod, unusedControls, saidNotGiven, savedBefore, conditionCues, endsOnUnsubmittedChoice, endsOnOpenedPanel, endsOnBlockedPage, pricesOutsideTaskRange, absenceUnderexplored, absenceUnread, answerAnchors, answerGaps, appliedOnPage, doneEvidence, mergeRequirements, requirementKey, userChanges, requirementProblem, requirementProblems, searchOnlyEvidence, inexactFilterEvidence, staleRequirements, unmatchedRequirements, reportsRefusal, notePageSeen, unbackedValues, cartUnseen, controlFor, unpressedApply, ADD_TO_CART_BUTTON, rememberControls, forgetControl, skippedControls, noteSortChosen, sortReset, unsortedExtreme } from '../done-evidence';
 import { linksLike, noteLinksSeen, noteMissing } from '../seen-links';
 import { AgentStepRecord } from '../../history';
 import { titleFromTask } from '../../../core/task-groups/manager';
@@ -1268,5 +1268,57 @@ describe('what a rule says about the page', () => {
     expect(staleRequirements(context, [near])).toEqual([]);
     panel.url = 'https://park.test/search?q=ohare';
     expect(staleRequirements(context, [near])).toEqual([near]);
+  });
+});
+
+describe('answers that were right and used to be sent back (live runs)', () => {
+  const applied = (requirement: string, evidence: string) => ({ requirement, status: 'applied' as const, evidence });
+  const control = (attributes: Record<string, string>, text = '') => ({ tagName: 'input', attributes, getAllTextTillNextClickableElement: () => text });
+  const withControls = (...nodes: unknown[]) => {
+    const context = contextOnPage(['Results', 'Filter by', 'LG', 'Red shirt $5', '55 percent of boys his age weigh less']);
+    Object.assign(context.promptState as BrowserState, { url: 'https://site.test/list?brand_name=LG', selectorMap: new Map(nodes.map((node, i) => [i, node])) });
+    return context;
+  };
+
+  it('takes a control the page shows as set, whatever words the evidence used', () => {
+    const boy = applied('sex: boy', 'Result shows "55 percent of boys"');
+    expect(requirementProblem(withControls(), boy)).toBe('search-only');
+    expect(requirementProblem(withControls(control({ type: 'radio', 'aria-label': 'Boy', 'aria-checked': 'false' })), boy)).toBe('search-only');
+    expect(requirementProblem(withControls(control({ type: 'radio', 'aria-label': 'Boy', 'aria-checked': 'true' })), boy)).toBeNull();
+    const lg = applied('brand LG', 'All results shown are LG');
+    expect(requirementProblem(withControls(control({ type: 'checkbox', 'aria-label': 'LG checkbox', 'aria-checked': 'true' })), lg)).toBeNull();
+    // A ticked box that leaves out the number the task sets does not stand for it, nor for a sort.
+    const red = control({ type: 'checkbox', 'aria-label': 'Red', 'aria-checked': 'true' });
+    expect(requirementProblem(withControls(red), applied('red shirts under $50', 'prices shown are low'))).toBe('search-only');
+    expect(requirementProblem(withControls(red), applied('cheapest red shirt', '"Red shirt $5" comes first'))).toBe('inexact');
+  });
+
+  it('asks for no filter on a page that was only opened and read', () => {
+    const total = applied('total phase visible there', '"at least part of the total eclipse is visible"');
+    const context = contextOnPage(['Cities where at least part of the total eclipse is visible', 'Luxor']);
+    Object.assign(context.promptState as BrowserState, { url: 'https://site.test/eclipse/2027-august-2', selectorMap: new Map() });
+    notePageSeen(context);
+    expect(requirementProblem(context, total)).toBe('search-only');
+    context.history.history.push(new AgentStepRecord(JSON.stringify({ action: [{ go_to_url: { url: 'https://site.test/eclipse/2027-august-2' } }] }), [new ActionResult({ executed: true })], { url: 'about:blank', title: '', tabs: [], interactedElements: [] }));
+    expect(requirementProblem(context, total)).toBeNull();
+  });
+
+  it('reads $100.00 as $100, and the top three results as no sort', () => {
+    expect(inexactFilterEvidence([applied('price $100-$199.99', '"Remove filter by $100.00 - 199.99"'), applied('top three results', '"Portal 2", "Handshakes"')])).toEqual([]);
+    expect(inexactFilterEvidence([applied('top rated', 'the first one'), applied('price $100-$199.99', '"$10.00 - 199.99"')])).toHaveLength(2);
+  });
+
+  it('never asks for what the task forbids, and hears no absence in "no single winner"', () => {
+    const answer = 'The cheapest is $120. It is in the basket of another buyer.';
+    expect(cartUnseen(contextOnPage(['Book']), "Find the cheapest copy. Don't buy it or add it to the basket.", answer)).toBe(false);
+    expect(cartUnseen(contextOnPage(['Book']), 'Find the cheapest copy and add it to the basket.', answer)).toBe(true);
+    expect(saysAbsent('Eleven models tie at 632 kWh, so there is no single winner.')).toBe(false);
+    expect(saysAbsent('There is no such model.')).toBe(true);
+  });
+
+  it('takes no question of a page for a filter section', () => {
+    const context = withControls({ tagName: 'button', attributes: { 'aria-expanded': 'false' }, getAllTextTillNextClickableElement: () => 'What is a good percentile?' });
+    context.recentActions = [];
+    expect(unopenedSections(context)).toEqual([]);
   });
 });

@@ -192,9 +192,9 @@ function offersSuggestions(node: DOMElementNode | undefined): boolean {
 
 /** Actions that still work while a JavaScript dialog blocks the page. */
 const DIALOG_SAFE_ACTIONS = new Set(['handle_dialog', 'ask_human', 'done', 'remember']);
+/** What a model answers with instead of looking. Left with ask_human, it gave its answer as a question (live, 5 times). */
+const ENDS_LOOK = new Set(['done', 'assert', 'task_notes', 'ask_human']);
 /** Page actions that do not depend on which page the model saw. */
-/** What a model answers with instead of looking. */
-const ENDS_LOOK = new Set(['done', 'assert', 'task_notes']);
 const MOVE_SAFE_ACTIONS = new Set(['handle_dialog', 'switch_tab']);
 
 /** Action arguments safe for logs and traces: typed text becomes its length, engine stamps are dropped. */
@@ -319,7 +319,8 @@ export class NavigatorAgent extends BaseAgent<NavigatorResult> {
       let validators = this.actionRegistry.getValidators();
       // Told to look first, 8 of 14 live tasks spent the refusals on claims and answers and never looked: for that one step
       // the tools that end the look are left out. Never on a verification check, where stopping is the right thing.
-      if (this.context.lookFirst > 0 && !(this.context.promptState && challengeOnPage(this.context.promptState))) {
+      const looking = this.context.lookFirst > 0 && !(this.context.promptState && challengeOnPage(this.context.promptState));
+      if (looking) {
         tools = tools.filter(tool => !ENDS_LOOK.has(tool.function.name));
         validators = Object.fromEntries(Object.entries(validators).filter(([name]) => !ENDS_LOOK.has(name)));
       }
@@ -328,6 +329,8 @@ export class NavigatorAgent extends BaseAgent<NavigatorResult> {
         tools,
         validators,
       );
+      // Each step without them counts, whatever it did: only a note taken must not keep the task from ending.
+      if (looking) this.context.lookFirst--;
 
       if (this.isTaskInterrupted()) return agentOutput;
 
