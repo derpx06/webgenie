@@ -346,16 +346,28 @@ export class InteractionHandler extends BaseHandler {
    * ticked and Apply never pressed. Every press passes the same gate as a click: what may order, pay or send is not pressed.
    */
   async handleApplyFilter(input: z.infer<typeof applyFilterActionSchema.schema>): Promise<ActionResult> {
-    const { page, node } = await this.startOn(input.index, name => t('act_filterBy', [name, input.choice]));
+    const { page, node: given } = await this.startOn(input.index, name => t('act_filterBy', [name, input.choice]));
     const choice = input.choice.trim();
+    // The words beside a list instead of the list itself (the W3C's own example puts the name in a plain box).
+    const lists = (item: DOMElementNode) => item.tagName?.toLowerCase() === 'select' || /^(?:combobox|listbox)$/.test(item.attributes.role ?? '');
+    const called = describe(given).trim().toLowerCase();
+    const beside = lists(given) || given.attributes['aria-expanded'] !== undefined || isToggle(given) || !called
+      ? []
+      : [...(await page.getCurrentState()).selectorMap.values()].filter(item => lists(item) && item.attributes['aria-label']?.trim().toLowerCase() === called);
+    const node = beside.length === 1 ? beside[0] : given;
     const url = page.url();
     const finish = (message: string, passed: boolean) => {
       this.context.emitEvent(Actors.NAVIGATOR, passed ? ExecutionState.ACT_OK : ExecutionState.ACT_FAIL, message);
       return new ActionResult({ extractedContent: message, includeInMemory: true, evidence: [{ kind: 'selection', passed, message }] });
     };
-    if (node.tagName?.toLowerCase() === 'select' || /^(?:combobox|listbox)$/.test(node.attributes.role ?? '')) {
+    // Nothing was chosen: an error, so that the step is not told of as a choice the page has yet to show.
+    const missing = (message: string) => {
+      this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_FAIL, message);
+      return new ActionResult({ error: message, includeInMemory: true });
+    };
+    if (lists(node)) {
       const outcome = await page.selectOption(node, choice);
-      return finish(outcome.message, outcome.selected && outcome.confirmed);
+      return outcome.selected ? finish(outcome.message, outcome.confirmed) : missing(outcome.message);
     }
     const press = async (target: DOMElementNode) => {
       if (this.context.stopped) throw new Error('The task was stopped.');
@@ -461,7 +473,7 @@ export class InteractionHandler extends BaseHandler {
     }
     if (!option) {
       const offered = [...new Set(fresh.map(name))].slice(0, 25);
-      return finish(`"${filter}" is open, and nothing in it reads "${choice}".${offered.length > 0 ? ` It shows: ${offered.map(item => `"${item}"`).join(', ')}. Pick one of these, or fill its fields.` : ' Read the page for what it offers now.'}`, false);
+      return missing(`"${filter}" is open, and nothing in it reads "${choice}".${offered.length > 0 ? ` It shows: ${offered.map(item => `"${item}"`).join(', ')}. Pick one of these, or fill its fields.` : ' Read the page for what it offers now.'}`);
     }
     const picked = option.tagName?.toLowerCase() === 'select' ? choice : name(option);
     const id = option.backendNodeId;

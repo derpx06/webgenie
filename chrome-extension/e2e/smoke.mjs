@@ -118,6 +118,11 @@ q.onkeydown=e=>{if(e.key==='Enter'){const first=list.textContent;out.textContent
   '/diets': page('Recipes', `<h1>Recipes</h1><div role=combobox aria-label=Diets aria-expanded=false aria-controls=dl tabindex=0 style="width:200px;height:30px" onclick="dl.hidden=!dl.hidden">Diets</div>
     <ul role=listbox id=dl hidden>${['Vegan (109)', 'Vegetarian (242)', 'Nut-free (34)'].map((d, i) => `<li role=option id=d${i} aria-selected=false style="height:24px">${d}</li>`).join('')}</ul><p id=out>All recipes</p>`,
     "document.querySelectorAll('li').forEach(o=>o.onclick=()=>{o.setAttribute('aria-selected',o.getAttribute('aria-selected')!=='true');out.textContent='Only: '+[...document.querySelectorAll('[aria-selected=true]')].map(x=>x.textContent)})"),
+  // As two much used libraries build it: the control is an input of one pixel, the options on screen carry no role, and the
+  // ones that do are a hidden copy.
+  '/library': page('Sizes', `<h1>Sizes</h1><ul><li>Large</li></ul><div id=box style="width:200px;height:32px;border:1px solid" onmousedown="setTimeout(()=>{pop.hidden=false},150)"><span id=now>Small</span><input role=combobox aria-label=Size aria-haspopup=listbox aria-expanded=false aria-controls=none style="width:1px;height:1px;opacity:0;padding:0;border:0"></div>
+    <div id=pop hidden><div style="height:0;overflow:hidden">${['small', 'large', 'Large'].map(d => `<div role=option style="height:22px">${d}</div>`).join('')}</div>${['Small', 'Medium', 'Large'].map(d => `<div class="lib-select-item"><div class="lib-select-item-option-content">${d}</div></div>`).join('')}</div><p id=out>All sizes</p>`,
+    "document.querySelectorAll('.lib-select-item').forEach(o=>o.onclick=()=>{now.textContent=o.textContent;pop.hidden=true;out.textContent='Only: '+o.textContent})"),
   '/jobs': page('Jobs', `<h1>Jobs</h1><form onsubmit="return false"><button onclick="out.textContent='wrong Apply'">Apply now</button></form>
     <section><button aria-expanded="false" onclick="this.setAttribute('aria-expanded','true');setTimeout(()=>{panel.hidden=false},300)">Job type</button>
     <div id=panel hidden><label><input type=checkbox id=t> Temporary (9)</label><label><input type=checkbox id=p> Permanent (12)</label><label><input type=checkbox id=u> Under 50</label><label><input type=checkbox id=v> Under 25</label><button onclick="out.textContent=(p.checked?'Permanent':'')+(t.checked?'Temporary':'')+(u.checked?'Under 50':'')+(v.checked?'Under 25':'')+' jobs: 12'">Apply</button></div></section><p id=out>All jobs: 21</p>`),
@@ -781,6 +786,16 @@ try {
     },
   );
   await scenario(
+    'library-list',
+    { planner: [plan('Show large ones'), finish('Only large ones are shown.')], navigator: [go('/library'), act('apply_filter', state => ({ index: at(state, /role="combobox"/), choice: 'Large' })), act('done', { text: 'ok', success: true })] },
+    `Show large ones on ${SITE}/library`,
+    async run => {
+      await until(async () => (await shown()).includes('Only large ones'));
+      check('a list whose control is hidden and whose options have no role is set', (await siteText()).includes('Only: Large'), await siteText());
+      check('and it is told so', run.requests.some(r => r.all.includes('Selected option "Large"')), run.requests.at(-1)?.all.slice(-500));
+    },
+  );
+  await scenario(
     'filter-never-sends',
     {
       planner: [plan('Open the job'), plan('Look at the work permit question'), finish('The form is not sent.')],
@@ -951,6 +966,7 @@ try {
   // Opt-in, and the only part that leaves the machine: how long the extension takes over real pages, with no model. Each
   // address may carry the text of a control to click there: SMOKE_SITES='https://a|Past,https://b' … --only real-pages
   // A third part sets a filter in one step: 'https://a|Job type|Permanent', or 'https://a|Filter|Permanent|Job type' inside a panel.
+  // SMOKE_STATES=file keeps what the model was shown of each page.
   // An entry with no address goes on with the page before it: 'https://a|Accept cookies,|Job type|Permanent'
   const sites = (process.env.SMOKE_SITES ?? '').split(',').filter(Boolean).map(entry => entry.replaceAll('§', ',').split('|')); // § stands for a comma
   if (sites.length) {
@@ -965,6 +981,7 @@ try {
         await until(async () => (await shown()).includes('All opened'), 180_000);
         const took = gaps.slice(from).filter(gap => ['go_to_url', 'click_element', 'apply_filter'].includes(gap.after));
         names.forEach((name, i) => console.log(`  ${String(took[i]?.ms).padStart(6)} ms  ${name}`));
+        if (process.env.SMOKE_STATES) fs.writeFileSync(process.env.SMOKE_STATES, run.requests.filter(r => r.actor === 'navigator').map(r => r.state ?? '').join('\n=====\n'));
         check('every page was read', run.requests.filter(r => r.actor === 'navigator').length > moves.length);
         for (const [, words, choice] of sites) if (choice) check(`${words}: "${choice}" is set`, run.requests.some(r => (r.all.includes(`chose "${choice}`) && !/does not show it as chosen/.test(r.all)) || r.all.includes(`Selected option "${choice}`)) && !run.requests.some(r => r.all.includes('does not show it yet')));
       },

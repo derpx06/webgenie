@@ -1125,6 +1125,30 @@ export function stuckPageNote(pageUrl: string, seconds: number, unmet: Trouble[]
   return blank ? `This page has finished loading and has shown nothing more than this for ${seconds} s. If what you need is not here, reading it again or coming back to it will not bring it: ${instead}` : null;
 }
 
+/**
+ * Runs in the page and must stay self-contained: the choices on screen of a list that is no native select. Lists that
+ * leave out the option role (live, Ant Design: the options with the role sit in a box of no height, the ones on screen have no role) are
+ * read by their class, and only what the opening brought (`before` holds what was there already; `all` collects that).
+ */
+function listOptions(el: Element, before: Element[] | null, all: boolean): Element[] {
+  const doc = el.ownerDocument;
+  const shown = (option: Element) => {
+    for (let up: Element | null = option, i = 0; up && i < 4; up = up.parentElement, i++)
+      if (up.getBoundingClientRect().height < 2 && (i === 0 || getComputedStyle(up).overflowY !== 'visible')) return false;
+    return true;
+  };
+  const named = () => Array.from(doc.querySelectorAll('[aria-selected], [class*="option" i], [class*="item" i], li')).filter(shown);
+  if (all) return named();
+  const ids = `${el.getAttribute('aria-controls') ?? ''} ${el.getAttribute('aria-owns') ?? ''}`.split(/\s+/).filter(Boolean);
+  const scopes = ids.map(id => doc.getElementById(id)).filter(scope => scope !== null);
+  // A listbox given itself holds its own options.
+  if (scopes.length === 0 && el.querySelector('[role="option"]')) scopes.push(el as HTMLElement);
+  const options = (scopes.length ? scopes : [doc]).flatMap(scope => Array.from(scope.querySelectorAll('[role="option"]'))).filter(shown);
+  if (options.length > 0 || !before) return options;
+  const old = new Set(before);
+  return named().filter(option => !old.has(option) && (option.textContent ?? '').trim().length <= 80);
+}
+
 /** How much longer a page that still shows it is loading is waited for, once per address. */
 const LOADING_WAIT_MS = 5000;
 
@@ -3568,17 +3592,22 @@ export default class Page {
       return close('offered' in native ? (native.offered ?? []) : [], { selected, confirmed, message });
     }
 
-    let option = await this._ariaOption(handle, text);
+    let before: JSHandle<Element[]> | null = null;
+    let option = await this._ariaOption(handle, text, before);
     if (!option) {
-      await this._dispatchMouse(handle, 'click', { checkCover: false });
+      before = await handle.evaluateHandle(listOptions, null, true);
+      await this._dispatchMouse(await this._boxOf(handle), 'click', { checkCover: false });
       const deadline = Date.now() + 1000;
       while (!option && Date.now() < deadline) {
         await sleep(100);
-        option = await this._ariaOption(handle, text);
+        option = await this._ariaOption(handle, text, before);
       }
     }
     if (!option) {
-      const available = await this._ariaOptionTexts(handle);
+      const available = await handle.evaluate(
+        (el, options) => [...new Set(options.map(each => (each.textContent ?? '').trim().replace(/\s+/g, ' ')).filter(Boolean))].slice(0, 60),
+        await handle.evaluateHandle(listOptions, before, false),
+      );
       return close(available, {
         selected: false,
         confirmed: false,
@@ -3615,34 +3644,23 @@ export default class Page {
     return { selected: true, confirmed, message: `Selected option "${text}"` };
   }
 
-  private async _ariaOptionTexts(handle: ElementHandle): Promise<string[]> {
-    return handle.evaluate(el => {
-      const doc = el.ownerDocument;
-      const ids = `${el.getAttribute('aria-controls') ?? ''} ${el.getAttribute('aria-owns') ?? ''}`.split(/\s+/).filter(Boolean);
-      const scopes = ids.map(id => doc.getElementById(id)).filter((scope): scope is HTMLElement => scope !== null);
-      // A listbox given itself holds its own options.
-      if (scopes.length === 0 && el.querySelector('[role="option"]')) scopes.push(el as HTMLElement);
-      return (scopes.length ? scopes : [doc])
-        .flatMap(scope => Array.from(scope.querySelectorAll('[role="option"]')))
-        .filter(option => option.getBoundingClientRect().height > 0)
-        .map(option => (option.textContent ?? '').trim().replace(/\s+/g, ' '));
+  /** The element, or the first box around it a mouse can hit: many libraries keep the control of a list as an input of one pixel. */
+  private async _boxOf(handle: ElementHandle): Promise<ElementHandle> {
+    const box = await handle.evaluateHandle(el => {
+      const small = (each: Element) => each.getBoundingClientRect().width < 8 || each.getBoundingClientRect().height < 8;
+      let up: Element = el;
+      while (small(up) && up.parentElement && up.parentElement !== el.ownerDocument.body) up = up.parentElement;
+      return small(up) ? el : up;
     });
+    return (box.asElement() as ElementHandle | null) ?? handle;
   }
 
-  private async _ariaOption(handle: ElementHandle, text: string): Promise<ElementHandle | null> {
-    const found = await handle.evaluateHandle((el, wanted) => {
-      const doc = el.ownerDocument;
-      const ids = `${el.getAttribute('aria-controls') ?? ''} ${el.getAttribute('aria-owns') ?? ''}`.split(/\s+/).filter(Boolean);
-      const scopes = ids.map(id => doc.getElementById(id)).filter((scope): scope is HTMLElement => scope !== null);
-      // A listbox given itself holds its own options.
-      if (scopes.length === 0 && el.querySelector('[role="option"]')) scopes.push(el as HTMLElement);
-      const normalized = wanted.trim().replace(/\s+/g, ' ');
-      return (
-        (scopes.length ? scopes : [doc])
-          .flatMap(scope => Array.from(scope.querySelectorAll('[role="option"]')))
-          .find(option => option.getBoundingClientRect().height > 0 && (option.textContent ?? '').trim().replace(/\s+/g, ' ') === normalized) ?? null
-      );
-    }, text);
+  private async _ariaOption(handle: ElementHandle, text: string, before: JSHandle<Element[]> | null): Promise<ElementHandle | null> {
+    const found = await handle.evaluateHandle(
+      (_el, options, wanted) => options.find(option => (option.textContent ?? '').trim().replace(/\s+/g, ' ') === wanted) ?? null,
+      await handle.evaluateHandle(listOptions, before, false),
+      text.trim().replace(/\s+/g, ' '),
+    );
     const element = found.asElement() as ElementHandle | null;
     if (!element) {
       await found.dispose();
