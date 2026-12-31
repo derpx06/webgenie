@@ -3354,7 +3354,16 @@ export default class Page {
         }
       } else if (typingMethod(text, field.type) === 'keys') {
         const delay = typingDelayMs(text.length);
-        await withTimeout(keyboard.type(text, { delay }), 2000 + text.length * (50 + delay), 'typing');
+        const type = () => withTimeout(keyboard.type(text, { delay }), 2000 + text.length * (50 + delay), 'typing');
+        await type();
+        // A field the page redraws on focus keeps only the last keys (live, "4000" became "0", and a price limit of 0 was
+        // searched for): looked at before leaving the field, and typed again now that the page is done with it.
+        const kept = await readBack().catch(() => text);
+        if (kept && kept.length < text.length && text.endsWith(kept)) {
+          await sleep(300);
+          await handle.evaluate(el => (el as HTMLInputElement).select?.());
+          await type();
+        }
       } else {
         await withTimeout(this._pageClient().send('Input.insertText', { text }), 2000, 'typing');
         // Key listeners still see input: End moves the caret without changing the text.
