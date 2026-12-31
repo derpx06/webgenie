@@ -534,7 +534,9 @@ export class InteractionHandler extends BaseHandler {
     const set = chosen();
     const moved = page.url() !== url;
     // "Sony" in a menu called Brands is a link to a page about Sony (live): the search that was filtered is gone.
-    const left = moved && new URL(page.url()).pathname !== new URL(url).pathname;
+    // "/games" to "/games/free" is the same list, narrowed (live, told as another page).
+    const [from, to] = [url, page.url()].map(address => new URL(address).pathname.replace(/\/$/, ''));
+    const left = moved && to !== from && !(from && to.startsWith(`${from}/`));
     const passed = !leftAlone && !left && (set || moved || !!pressed);
     return finish(
       `Filter "${filter}": chose "${picked}"${pressed ? ` and pressed "${pressed}"` : ''}.${set ? ' It shows as chosen.' : ''}${moved ? ` The address is now ${page.url()}.` : ''}${leftAlone ? ` "${leftAlone}" was not pressed, because it may send a form: if it only applies the filter, press it with click_element.` : left ? ' That is another page than the list this started from: check that what was searched for and set before still holds there; if not, go_back and use the filter of the list itself.' : passed ? ' Check that the list changed; this wording is evidence for the requirement.' : ' The page does not show it as chosen yet: look for it before going on.'}`,

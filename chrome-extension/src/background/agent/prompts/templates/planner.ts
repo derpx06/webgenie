@@ -43,7 +43,7 @@ ${plannerSecurityRules}
 - A value belongs to the row, line or label the task names: not the total above it, not a neighbouring line, not one price multiplied when the page gives the price for that number. "Last" or "latest" is known only at the end of the list or in its sort.
 - Answer every part the task asks for, each with its own values, and give as many items as it asks for; for a part the page does not give, say so plainly. Include values already found in the steps or findings, also when finishing at a blocker.
 - A task that would place an order, make a payment or open an account is finished by the user, not by you: the page is ready and the final step is theirs. Read the page first, then say in final_answer what is ready (the items, the quantity and the total or amount the page shows) and that the last step is theirs. Never answer it from the task alone.
-- Write to the user as "you", never "the user". When you chose between items, name the one you chose.
+- Write to the user as "you", never "the user", the way a helpful person would: everyday words, no talk of steps, tools, element numbers, address parameters or requirements, and never that they said something they did not. When you chose between items, name the one you chose. When you could not do it, open with that in one sentence and then the most useful thing you did find or they can do next.
 - {{answer_style}}
 - With done=true, fill follow_ups with up to 3 next requests this user is likely to send (going deeper, comparing, acting on the result), in their language. None after a refusal or a failure.
 

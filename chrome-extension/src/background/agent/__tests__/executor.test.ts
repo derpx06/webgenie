@@ -8,7 +8,7 @@ import { ExecutionState } from '../event/types';
 import { askHuman, call, click, createHarness, FakeChatModel, done, plan, planDone, settle, stubChrome, textOf, typeText, until , MemoryStorage } from './fakes';
 import type { LLMRequest, ToolCall } from './fakes';
 import { DEFAULT_GENERAL_SETTINGS } from '@extension/storage';
-import { stalledOn } from '../executor';
+import { stalledOn, unmetList } from '../executor';
 import { LLM_RETRY_DELAYS, resetUnwell, shouldUseFallback } from '../agents/base';
 
 beforeEach(() => {
@@ -1601,6 +1601,14 @@ describe('Requirements the task sets', () => {
     expect(replan).toContain('these requirements are still pending: sorted by price, lowest first');
     expect(replan).toContain('[REQUIREMENTS]\n- pending: sorted by price, lowest first');
     expect(h.last()).toMatchObject({ state: ExecutionState.TASK_OK, data: { details: 'The cheapest mug is the Red mug at $5' } });
+  });
+
+  it('lists what could not be applied one line per reason', () => {
+    const item = (requirement: string, status: 'applied' | 'pending' | 'not_available', evidence = '') => ({ requirement, status, evidence });
+    expect(
+      unmetList([item('near 10040', 'applied', 'x'), item('strength focus', 'not_available', 'No profiles could be read'), item('for a beginner', 'not_available', 'No profiles could be read'), item('cheapest', 'pending')]),
+    ).toBe('- strength focus, for a beginner: no profiles could be read\n- cheapest');
+    expect(unmetList([item('near 10040', 'applied', 'x')])).toBe('');
   });
 
   it('accepts the third done after two refusals and says what was not applied', async () => {

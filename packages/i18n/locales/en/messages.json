@@ -578,7 +578,7 @@
     "message": "Paused. Your task is saved."
   },
   "exec_requirements_notApplied": {
-    "message": "Not applied: $REQUIREMENTS$",
+    "message": "**What I could not apply**\n$REQUIREMENTS$",
     "placeholders": {
       "requirements": {
         "content": "$1",

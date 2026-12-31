@@ -146,6 +146,17 @@ export const YES_NO_QUESTION = /(^|[.!?:]\s+)(do|does|did|should|shall|can|could
 /** How long a part of the answer stays in view before the next: enough to read a line. */
 const SHOW_MS = 1800;
 
+/** What could not be applied, as a list a person reads: one line per reason, naming everything it holds for. */
+export function unmetList(requirements: PlannerRequirement[]): string {
+  const byReason = new Map<string, string[]>();
+  for (const { requirement, status, evidence, carried } of requirements) {
+    if (carried || (status !== 'pending' && status !== 'not_available')) continue;
+    const reason = status === 'not_available' ? (evidence ?? '').trim() : '';
+    byReason.set(reason, [...(byReason.get(reason) ?? []), requirement]);
+  }
+  return [...byReason].map(([reason, names]) => `- ${names.join(', ')}${reason ? `: ${reason[0].toLowerCase()}${reason.slice(1)}` : ''}`).join('\n');
+}
+
 export class Executor {
   private readonly navigator: NavigatorAgent;
   private readonly planner: PlannerAgent;
@@ -705,11 +716,8 @@ export class Executor {
     // named so the answer never implies it was: what is still pending after the refusals, and what the site could not
     // do at all (not_available, with the reason the planner recorded).
     // One the planner no longer lists may be another entry in other words: it was sent back for, not reported as undone.
-    const unmet = requirements
-      .filter(item => !item.carried)
-      .filter(item => item.status === 'pending' || item.status === 'not_available')
-      .map(item => (item.status === 'not_available' ? `${item.requirement} (not available on this site${item.evidence ? `: ${item.evidence}` : ''})` : item.requirement));
-    const notApplied = unmet.length > 0 ? `\n\n${t('exec_requirements_notApplied', [unmet.join('; ')])}` : '';
+    const unmet = unmetList(requirements);
+    const notApplied = unmet ? `\n\n${t('exec_requirements_notApplied', [unmet])}` : '';
     context.finalAnswer = answer ? `${answer}${notApplied}` : null;
     return 'complete';
   }

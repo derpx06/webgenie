@@ -578,7 +578,7 @@
     "message": "已暫停，您的任務已儲存。"
   },
   "exec_requirements_notApplied": {
-    "message": "未套用：$REQUIREMENTS$",
+    "message": "**無法套用的條件**\n$REQUIREMENTS$",
     "placeholders": {
       "requirements": {
         "content": "$1",
