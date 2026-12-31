@@ -986,6 +986,12 @@ describe('unusedControls after a choice was made in a menu', () => {
     expect(unusedControls(context, 'WH-1000XM4C')).toEqual(['"Sony brand": [25] "Brand (1)"']);
     context.recentActions = ['click_element {"target":"Brand"}'];
     expect(unusedControls(context, 'WH-1000XM4C')).toEqual([]);
+    // A sort button names what was chosen in its menu.
+    context.requirements = [{ requirement: 'highest-rated first', status: 'pending', evidence: '' }];
+    Object.assign(context.promptState as BrowserState, { selectorMap: new Map([[45, { tagName: 'button', attributes: {}, getAllTextTillNextClickableElement: () => 'Sort Highest Rated' }]]) });
+    expect(unusedControls(context, 'QN90F')).toEqual(['"highest-rated first": [45] "Sort Highest Rated"']);
+    context.recentActions.push('click_element {"target":"Highest Rated"}');
+    expect(unusedControls(context, 'QN90F')).toEqual([]);
   });
 });
 

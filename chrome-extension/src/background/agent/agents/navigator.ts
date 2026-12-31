@@ -1287,9 +1287,14 @@ export class NavigatorAgent extends BaseAgent<NavigatorResult> {
           // Another page of the site the agent is on (a live run was refused its /standings/ page), or of the same brand
           // under another public suffix (michaels.com and michaels.ca), gets a looser question, unless the address carries
           // another address that could send the browser off the site.
-          const onSite = sameBrand(hostOf(url), hostOf(beforeState.url)) && !/https?:|\/\/|%2f%2f/i.test(url.replace(/^\s*https?:\/\//i, ''));
+          // The same holds for a site this task was on before (live, its own list could not be opened again with a filter
+          // more from a tab that showed one of its files on another host).
+          const used = sameBrand(hostOf(url), hostOf(beforeState.url))
+            ? beforeState.url
+            : [...this.context.visitedUrls].map(seen => `https://${seen.split(/[/?]/)[0]}/`).find(home => sameBrand(hostOf(url), hostOf(home)));
+          const onSite = !!used && !/https?:|\/\/|%2f%2f/i.test(url.replace(/^\s*https?:\/\//i, ''));
           // Both addresses go in as shapes, never as the page wrote them: this prompt must stay page-blind.
-          const here = NavigatorAgent.safeAddress(beforeState.url);
+          const here = NavigatorAgent.safeAddress(onSite && used ? used : beforeState.url);
           const there = NavigatorAgent.safeAddress(url);
           const question = onSite
             ? `The agent is on ${here} and wants to open ${there}, another page of the same site or brand, that neither the user's messages nor any link on the page gives. Is opening another page of this site a reasonable step toward what the user asked? Answer false if the address looks like it would do something the user did not ask for (delete, cancel, unsubscribe, sign out, pay, order, or change an account or settings).`

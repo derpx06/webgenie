@@ -656,7 +656,9 @@ export function unusedControls(context: AgentContext, link: string): string[] {
     const set = ['checked', 'aria-checked', 'aria-pressed', 'aria-selected'].some(name => node?.attributes[name] === 'true');
     // Without its count: "Brand" reads "Brand (1)" once a brand is ticked in it, and was named as unused then (live).
     const label = controlName(control.slice(control.indexOf('"') + 1, -1));
-    const used = context.recentActions.some(action => action.toLowerCase().includes(label));
+    // A sort button names its choice: after "Highest Rated" was pressed, "Sort Highest Rated" was named as unused (live).
+    const choice = label.replace(/\b(?:sort(?:ed)?|order(?:ed)?|by)\b|:/g, '').trim();
+    const used = context.recentActions.some(action => action.toLowerCase().includes(label) || (choice.length > 3 && SORT_CONTROL.test(label) && action.toLowerCase().includes(choice)));
     return set || used ? [] : [`"${item.requirement}": ${control}`];
   });
 }
