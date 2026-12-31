@@ -49,6 +49,14 @@ describe('absenceUnread', () => {
 });
 
 describe('inexactFilterEvidence', () => {
+  it('asks for no year where the page shows the day without one, and for the right year where it shows one', () => {
+    const of = (evidence: string) => inexactFilterEvidence([{ requirement: 'date Sunday, January 3, 2027', status: 'applied', evidence }]).length;
+    expect(of('"Jan 03, 1:00 PM"')).toBe(0);
+    expect(of('"3 January"')).toBe(0);
+    expect(of('"Jan 04, 1:00 PM"')).toBe(1);
+    expect(of('"Jan 3, 2026"')).toBe(1);
+  });
+
   it('takes a date as the proof of what is latest, and still asks for the sort when a sort was asked for', () => {
     const of = (requirement: string) => inexactFilterEvidence([{ requirement, status: 'applied', evidence: '"Most recent update:" "Sep 2026"' }]).length;
     expect(of('2026 data, latest available')).toBe(0);

@@ -899,7 +899,11 @@ function isInexact(item: PlannerRequirement): boolean {
   // by "Dallas, Texas entered in city and state controls" searched a city instead (live Online-Mind2Web). Numbers under
   // three digits ("3 nights", "2 adults") are left alone: their evidence is often a date or a word.
   const exact = [...numbersIn(item.requirement.replace(/\([^)]*\)/g, ' '))].filter(number => number.replace(/\D/g, '').length >= 3);
-  return exact.some(number => !named.has(number));
+  // Few sites write the year of a day they show: "Jan 03, 1:00 PM" was sent back for "Sunday, January 3, 2027" (live).
+  const day = /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? 0?(\d{1,2})\b|\b0?(\d{1,2}) (jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i;
+  const dayOf = (text: string) => { const found = day.exec(text); return found && `${found[1] ?? found[4]} ${found[2] ?? found[3]}`.toLowerCase(); };
+  const sameDay = dayOf(item.requirement) !== null && dayOf(item.requirement) === dayOf(evidence);
+  return exact.some(number => !named.has(number) && !(sameDay && /^20\d\d$/.test(number) && !/\b20\d\d\b/.test(evidence)));
 }
 
 /** One thing wrong with an applied requirement's evidence, in the order `requirementProblem` reports them. */
