@@ -3318,7 +3318,14 @@ export default class Page {
       return { matched: same, secret: false, actualLength: code?.length ?? 0, actual: code };
     }
     if (field.mode === 'setter') {
-      await setValue(expected);
+      // One handle of a two-handle slider goes by keys: live, setting the right one to 600 moved the left one there and put
+      // the right one back to its end, so a budget was never applied. A lone slider that did not take the value gets them too.
+      const paired =
+        field.type === 'range' &&
+        (await handle.evaluate(el => (el.parentElement?.parentElement ?? el.parentElement)?.querySelectorAll('input[type=range]').length === 2));
+      if (!paired) await setValue(expected);
+      if (field.type === 'range' && (paired || (await readBack()) !== expected) && !(await this._keysToRange(handle, Number(expected))) && paired)
+        await setValue(expected);
     } else {
       // A real click puts focus in the field's own frame; programmatic focus cannot enter a cross-site iframe.
       await this._dispatchMouse(handle, 'click', { checkCover: false });
@@ -3398,6 +3405,25 @@ export default class Page {
     const digits = (value: string) => (/^[^-a-z][^a-z.,]*$/i.test(value.trim()) ? value.replace(/\D/g, '') : '');
     const masked = digits(expected).length >= 6 && digits(expected) === digits(actual);
     return { matched: same(actual) || masked, secret: field.secret, actualLength: actual.length, actual: field.secret ? null : actual };
+  }
+
+  /** Moves a native slider to the step nearest a value with its own keys; false when it does not follow them. */
+  private async _keysToRange(handle: ElementHandle, target: number): Promise<boolean> {
+    const read = () => handle.evaluate(el => ({ now: Number((el as HTMLInputElement).value), step: Number((el as HTMLInputElement).step) || 1 }));
+    await handle.focus();
+    let { now, step } = await read();
+    let page = Infinity;
+    // Page keys move a tenth of the range, arrows one step.
+    for (let presses = 0; presses < 150 && Math.abs(target - now) > step / 2; presses++) {
+      const far = Math.abs(target - now) >= Math.min(page, 1e9) || page === Infinity;
+      const up = target > now;
+      const before = now;
+      await withTimeout(this._puppeteerPage!.keyboard.press(far ? (up ? 'PageUp' : 'PageDown') : up ? 'ArrowUp' : 'ArrowDown'), 2000, 'slider key');
+      ({ now, step } = await read());
+      if (now === before) return false;
+      if (far) page = Math.max(step, Math.abs(now - before));
+    }
+    return Math.abs(target - now) <= step / 2;
   }
 
   /**

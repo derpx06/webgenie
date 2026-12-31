@@ -130,6 +130,9 @@ q.onkeydown=e=>{if(e.key==='Enter'){const first=list.textContent;out.textContent
   // The price box redraws itself while the first keys arrive, and takes its value when it is left.
   '/redraw': page('Flats', `<h1>Flats</h1><input aria-label="max price" value="No Max"><p id=out>All flats</p>`,
     "const f=document.querySelector('input');let until=0;f.onfocus=()=>{until=Date.now()+70};f.onkeydown=()=>{if(Date.now()<until)f.select()};f.onblur=()=>{out.textContent='Up to '+f.value}"),
+  // A two-handle price slider that takes a jump for the other handle, as a real one did.
+  '/budget': page('Rooms', `<h1>Rooms</h1><div><input type=range aria-label="lowest price" min=0 max=2280 step=60 value=0><input type=range aria-label="highest price" min=0 max=2280 step=60 value=2280></div><p id=out></p>`,
+    "const [a,b]=document.querySelectorAll('input');let l=0,h=2280;const show=()=>{a.value=l;b.value=h;out.textContent='Budget '+l+' to '+h};b.oninput=()=>{const v=+b.value;if(h-v>400)l=v;else h=v;show()};a.oninput=()=>{const v=+a.value;if(v-l>400)h=v;else l=v;show()};show()"),
   '/jobs': page('Jobs', `<h1>Jobs</h1><form onsubmit="return false"><button onclick="out.textContent='wrong Apply'">Apply now</button></form>
     <section><button aria-expanded="false" onclick="this.setAttribute('aria-expanded','true');setTimeout(()=>{panel.hidden=false},300)">Job type</button>
     <div id=panel hidden><label><input type=checkbox id=t> Temporary (9)</label><label><input type=checkbox id=p> Permanent (12)</label><label><input type=checkbox id=u> Under 50</label><label><input type=checkbox id=v> Under 25</label><button onclick="out.textContent=(p.checked?'Permanent':'')+(t.checked?'Temporary':'')+(u.checked?'Under 50':'')+(v.checked?'Under 25':'')+' jobs: 12'">Apply</button></div></section><p id=out>All jobs: 21</p>`),
@@ -827,6 +830,15 @@ try {
     async run => {
       await until(async () => (await shown()).includes('Flats up to 4000'));
       check('a field that redraws on focus gets every key', (await siteText()).includes('Up to 4000'), await siteText());
+    },
+  );
+  await scenario(
+    'two-handle-slider',
+    { planner: [plan('Set the budget'), finish('Rooms from 120 to 600.')], navigator: [go('/budget'), act('input_text', state => ({ index: at(state, /lowest price/), text: '120' })), act('input_text', state => ({ index: at(state, /highest price/), text: '600' })), act('done', { text: 'ok', success: true })] },
+    `Show rooms from 120 to 600 on ${SITE}/budget`,
+    async run => {
+      await until(async () => (await shown()).includes('Rooms from 120 to 600'));
+      check('both handles of a price slider hold what was asked', (await siteText()).includes('Budget 120 to 600'), await siteText());
     },
   );
   await scenario(
