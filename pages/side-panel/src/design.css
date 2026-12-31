@@ -455,6 +455,8 @@ button.wg-brand:hover {
   line-height: 24px;
   overflow: hidden;
 }
+/* Something of no width before the mode, so that the mode too can wrap away whole. */
+.wg-brand-words::before { content: ''; order: -1; width: 0; height: 24px; margin-right: calc(-1 * var(--wg-s2)); }
 .wg-brand-words > .wg-brand-name { order: 1; line-height: 24px; }
 .wg-brand-mark {
   width: 28px;
