@@ -125,6 +125,8 @@ q.onkeydown=e=>{if(e.key==='Enter'){const first=list.textContent;out.textContent
     "document.querySelectorAll('.lib-select-item').forEach(o=>o.onclick=()=>{now.textContent=o.textContent;pop.hidden=true;out.textContent='Only: '+o.textContent})"),
   // A menu of plain buttons: only the control that opened it shows what was chosen.
   '/sorted': page('TVs', `<h1>TVs</h1><button id=s aria-expanded=false onclick="m.hidden=!m.hidden">Sort <b id=w>Most relevant</b></button><div id=m hidden>${['Most relevant', 'Most helpful', 'Newest'].map(d => `<button onclick="w.textContent='${d}';m.hidden=true;out.textContent='By: ${d}'">${d}</button>`).join('')}</div><p id=out>By: Most relevant</p>`),
+  '/sealed': page('Sofas', `<h1>Sofas</h1><button onclick="out.textContent='Pressed'">Show black</button><p id=out></p><shop-consent style="position:fixed;inset:0;background:#0008"></shop-consent>`,
+    "const c=document.querySelector('shop-consent'),r=c.attachShadow({mode:'closed'});r.innerHTML='<p>We use cookies</p><button>Agree to all</button>';r.querySelector('button').onclick=()=>c.remove()"),
   '/jobs': page('Jobs', `<h1>Jobs</h1><form onsubmit="return false"><button onclick="out.textContent='wrong Apply'">Apply now</button></form>
     <section><button aria-expanded="false" onclick="this.setAttribute('aria-expanded','true');setTimeout(()=>{panel.hidden=false},300)">Job type</button>
     <div id=panel hidden><label><input type=checkbox id=t> Temporary (9)</label><label><input type=checkbox id=p> Permanent (12)</label><label><input type=checkbox id=u> Under 50</label><label><input type=checkbox id=v> Under 25</label><button onclick="out.textContent=(p.checked?'Permanent':'')+(t.checked?'Temporary':'')+(u.checked?'Under 50':'')+(v.checked?'Under 25':'')+' jobs: 12'">Apply</button></div></section><p id=out>All jobs: 21</p>`),
@@ -804,6 +806,15 @@ try {
     async run => {
       await until(async () => (await shown()).includes('The most helpful come first'));
       check('a sort menu is set, and its own label is taken as the proof', (await siteText()).includes('By: Most helpful') && run.requests.some(r => /chose "Most helpful"\. It shows as chosen/.test(r.all)), run.requests.at(-1)?.all.slice(-500));
+    },
+  );
+  await scenario(
+    'sealed-notice',
+    { planner: [plan('Show black ones'), finish('Black ones are shown.')], navigator: [go('/sealed'), click(/Show black/), click(/>Agree to all/), click(/Show black/), act('done', { text: 'ok', success: true })] },
+    `Show black ones on ${SITE}/sealed`,
+    async run => {
+      await until(async () => (await shown()).includes('Black ones are shown'));
+      check('a notice whose buttons the page hides from scripts is named with them, and is not waited for', run.requests.some(r => /covered by <shop-consent>[^\n]*Agree to all/.test(r.all)) && !run.requests.some(r => /loading screen over/.test(r.all)) && (await siteText()).includes('Pressed'), run.requests.at(-1)?.all.slice(-900));
     },
   );
   await scenario(

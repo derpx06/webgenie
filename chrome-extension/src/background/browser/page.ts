@@ -808,7 +808,10 @@ export function coverBlocker(
     .slice(0, 6);
   const what = `${kind}${name ? `"${name}"` : ''}`.trim();
   const barred = bar && !isDialog(bar) && !openDialog;
-  if (barred && !name && buttons.length === 0) {
+  // A site's own element may keep its words and buttons where a page script cannot see them (live, <ikea-cookie-consent>):
+  // that is a notice to answer, not something to wait for.
+  const sealed = tag(layer).includes('-') && !/load|spin/.test(tag(layer));
+  if (barred && !sealed && !name && buttons.length === 0) {
     const box = bar.getBoundingClientRect();
     if (box.width >= innerWidth * 0.8 && box.height >= innerHeight * 0.8) {
       return { covered: true, loading: true, message: `The element is covered by <${tag(layer)}>, a loading screen over the whole page` };
