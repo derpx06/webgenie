@@ -1147,6 +1147,17 @@ export function loadingSigns(sparse: boolean): { spinner: boolean; chars: number
       ...Array.from(el.children).slice(0, 5).map(child => getComputedStyle(child)),
     ].some(style => style.animationName !== 'none' && style.animationIterationCount.includes('infinite'));
   const any = (selector: string, test: (el: Element) => boolean) => Array.from(document.querySelectorAll(selector)).slice(0, 50).some(test);
+  // "Loading..." as a line of its own where a list will be, on a page whose menus and filters are already there: each one
+  // cost the agent a step of wait_for (live, four in one job search).
+  const saysLoading = () => {
+    const words = /^(?:loading|please wait|cargando|carregando|chargement|laden|wird geladen|caricamento|загрузка|読み込み中|加载中|載入中)[\s.…]*$/i;
+    const walker = document.createTreeWalker(document.body ?? document, NodeFilter.SHOW_TEXT);
+    for (let i = 0; i < 6000 && walker.nextNode(); i++) {
+      const value = walker.currentNode.nodeValue ?? '';
+      if (value.length < 40 && words.test(value.trim()) && walker.currentNode.parentElement && shown(walker.currentNode.parentElement)) return true;
+    }
+    return false;
+  };
   const text = sparse ? (document.body?.innerText ?? '').trim() : '';
   const spinner =
     any('[aria-busy="true"], [role="progressbar"]:not([aria-valuenow]), progress:not([value])', shown) ||
@@ -1155,7 +1166,8 @@ export function loadingSigns(sparse: boolean): { spinner: boolean; chars: number
       // A spinner or skeleton holds no words of its own: a button with a shimmer effect is not one.
       el => !(el.textContent ?? '').replace(/loading|please wait|[.…\s]/gi, '') && shown(el) && endless(el),
     ) ||
-    (sparse && text.length < 200 && /^\s*(loading|please wait)\b/im.test(text));
+    (sparse && text.length < 200 && /^\s*(loading|please wait)\b/im.test(text)) ||
+    saysLoading();
   return { spinner, chars: text.length };
 }
 

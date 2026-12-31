@@ -49,6 +49,12 @@ const pages = {
     `<div class=list>${['France', 'Italy', 'Spain', 'Chile', 'United States'].map((c, i) => `<div><input class=sr type=checkbox id=c${i} value="${c}"><label for=c${i}>${c} (${90 + i})</label></div>`).join('')}</div><p id=out>Showing 500 wines</p>`,
     "document.querySelectorAll('input').forEach(i=>i.onchange=()=>{out.textContent='Showing wines from '+[...document.querySelectorAll('input:checked')].map(x=>x.value)})",
   ),
+  // Menus and filters are there at once; the list says "Loading..." for two seconds.
+  '/late': page(
+    'Job search',
+    `<nav>${Array.from({ length: 12 }, (_, i) => `<a href="/mug?${i}">Section ${i}</a> `).join('')}</nav><p id=list>Loading...</p>`,
+    "setTimeout(()=>{list.innerHTML='<a href=\"/mug\">Night baker, 12 miles</a>'},2000)",
+  ),
   // Controls that were got wrong: "No" on a radio, an option that cannot be chosen, a field that cuts what is typed, and
   // a button inside a frame that only the keyboard reaches.
   '/form': page(
@@ -784,6 +790,15 @@ try {
     async run => {
       await until(async () => (await shown()).includes('The form is not sent') || run.requests.length > 12, 40_000);
       check('setting a filter never sends an application', (await siteText()).includes('Not sent'), await siteText());
+    },
+  );
+  await scenario(
+    'list-still-loading',
+    { planner: [plan('Open the job list'), finish('The first job is a night baker.')], navigator: [go('/late'), act('done', { text: 'Night baker', success: true })] },
+    `What is the first job at ${SITE}/late`,
+    async run => {
+      await until(async () => (await shown()).includes('The first job is'));
+      check('a list still loading is waited for, without a step for it', run.requests.some(r => /Section 3/.test(r.all) && /Night baker, 12 miles/.test(r.all)), run.requests.at(-1)?.all.slice(-500));
     },
   );
   await scenario(
