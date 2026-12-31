@@ -295,7 +295,9 @@ export function unbackedValues(context: AgentContext, answer: string, reportedFa
 function holds(text: string, value: string): boolean {
   const escaped = value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const edge = '[\\p{Script=Latin}\\p{N}]';
-  return new RegExp(`(?<!${edge}|\\p{N}[.,])${escaped}(?!${edge}|[.,]\\p{N})`, 'u').test(text);
+  // "#result" starts with its own boundary: in an address a letter stands before it.
+  const start = /^[#?&/=]/.test(value) ? '' : `(?<!${edge}|\\p{N}[.,])`;
+  return new RegExp(`${start}${escaped}(?!${edge}|[.,]\\p{N})`, 'u').test(text);
 }
 
 /** What an applied requirement's evidence names that a page can be searched for: double-quoted text and URL parameters. */
@@ -777,8 +779,8 @@ export function unopenedSections(context: AgentContext): string[] {
     if (node.attributes?.['aria-expanded'] !== 'false' || node.tagName?.toLowerCase() === 'input' || inPageFrame(node)) return [];
     const label = (node.attributes['aria-label'] || node.getAllTextTillNextClickableElement(2)).replace(/\s+/g, ' ').trim();
     const opened = context.recentActions.some(action => action.toLowerCase().includes(label.toLowerCase()));
-    // A question is an entry of a page's FAQ, never a filter.
-    return !label || label.length > 40 || opened || /\?$/.test(label) || /^(?:show|see|view|read) (?:\d+ )?(?:more|less)\b/i.test(label) || ACCOUNT_ACTION.test(label) ? [] : [label];
+    // A question is an entry of a page's FAQ, and an article's sources are no filter either.
+    return !label || label.length > 40 || opened || /\?$|^(?:sources?|references?|footnotes?|faqs?|disclaimers?|citations?)$/i.test(label) || /^(?:show|see|view|read) (?:\d+ )?(?:more|less)\b/i.test(label) || ACCOUNT_ACTION.test(label) ? [] : [label];
   });
   return [...new Set(labels)].slice(0, 12);
 }
@@ -1233,13 +1235,21 @@ function inAddress(context: AgentContext, item: PlannerRequirement): boolean {
 }
 
 /**
- * Whether the task only opened pages and read them, and the one in front offers no filter or sort: what an article says
- * is then the evidence, and there is no filter to ask for (live, a list of cities on an eclipse page, sent back twice).
+ * Whether the task never searched and no page of it offers a filter or sort: what an article says, or a calculator shows
+ * for the values sent to it, is then the evidence, and there is no filter to ask for (live, a list of cities on an
+ * eclipse page and a baby's percentiles, each sent back twice).
  */
-function onlyRead(context: AgentContext): boolean {
+function nothingToFilter(context: AgentContext): boolean {
   const steps = context.history?.history ?? [];
-  const typed = steps.some(step => /"(?:input_text|fill_form|select_dropdown_option|apply_filter|search_\w+)":/.test(step.modelOutput ?? ''));
-  return steps.length > 0 && !typed && !(context.promptState?.url ?? '').includes('?') && noSortOffered(context) && unopenedSections(context).length === 0;
+  const searched = steps.some(step => {
+    const actions: Record<string, unknown>[] = step.modelOutput ? JSON.parse(step.modelOutput).action : [];
+    return actions.some((action, i) => {
+      if ('search_web' in action || 'apply_filter' in action) return true;
+      const box = step.result[i]?.interactedElement?.attributes;
+      return 'input_text' in action && (!box || box.type === 'search' || box.role === 'searchbox' || /search/i.test(`${box.placeholder} ${box['aria-label']} ${box.name}`));
+    });
+  });
+  return steps.length > 0 && !searched && !(context.promptState?.url ?? '').includes('?') && noSortOffered(context);
 }
 
 function problemOn(context: AgentContext, page: string | null, choices: string[], item: PlannerRequirement): RequirementProblem | null {
@@ -1249,7 +1259,7 @@ function problemOn(context: AgentContext, page: string | null, choices: string[]
   if (page !== null && isGone(context, page, item)) return 'stale';
   if (wasChosen(choices, item)) return null;
   if (isSelfWritten(context, item)) return 'self-written';
-  if (isSearchOnly(item) && !onlyRead(context) && !inAddress(context, item)) return 'search-only';
+  if (isSearchOnly(item) && !(nothingToFilter(context) && !controlFor(context, item) && unopenedSections(context).length === 0) && !inAddress(context, item)) return 'search-only';
   if (isInexact(item) && !(wantsExtreme(item.requirement) && (noSortOffered(context) || sortPressed(context, item)))) return 'inexact';
   if (isSelfFiltered(item)) return 'unquoted';
   // Gate 1's `unconfirmed` goes here, last: a requirement with any of the problems above reports that one instead.

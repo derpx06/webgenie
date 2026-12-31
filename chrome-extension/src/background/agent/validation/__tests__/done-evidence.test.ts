@@ -1301,6 +1301,22 @@ describe('answers that were right and used to be sent back (live runs)', () => {
     expect(requirementProblem(context, total)).toBe('search-only');
     context.history.history.push(new AgentStepRecord(JSON.stringify({ action: [{ go_to_url: { url: 'https://site.test/eclipse/2027-august-2' } }] }), [new ActionResult({ executed: true })], { url: 'about:blank', title: '', tabs: [], interactedElements: [] }));
     expect(requirementProblem(context, total)).toBeNull();
+    // A calculator's values were typed into its own fields; a search box is another matter.
+    const typed = (attributes: Record<string, string>) => {
+      const result = new ActionResult({ executed: true });
+      result.interactedElement = { tagName: 'input', attributes } as never;
+      return new AgentStepRecord(JSON.stringify({ action: [{ input_text: { index: 1, text: '7' } }] }), [result], { url: 'about:blank', title: '', tabs: [], interactedElements: [] });
+    };
+    context.history.history.push(typed({ 'aria-label': 'Pounds' }));
+    expect(requirementProblem(context, total)).toBeNull();
+    context.history.history.push(typed({ type: 'search' }));
+    expect(requirementProblem(context, total)).toBe('search-only');
+  });
+
+  it('finds the part of an address after its # as evidence', () => {
+    const context = contextOnPage(['55th']);
+    Object.assign(context.promptState as BrowserState, { url: 'https://site.test/calculator#result', selectorMap: new Map() });
+    expect(staleRequirements(context, [applied('date Dec 1', 'URL ends "#result"')])).toEqual([]);
   });
 
   it('takes a filter the address holds, never the search words in it', () => {
