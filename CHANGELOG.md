@@ -20,6 +20,9 @@ update needs a higher number than the last one.
 - A list that says "Loading..." is waited for by itself, without spending a step on it.
 - A cookie notice whose buttons a page hides from scripts is answered; it was taken for a loading screen and waited for.
 - Answers of a slow model are no longer cut off seconds before they arrive.
+- Answers read the way a person would write them, and what could not be applied is a short list, one line per reason.
+- Typing follows the cursor when a field opens a panel with its own box, as "From" and "To" do on travel sites.
+- An open filter panel is used instead of closed, a narrowed list counts as the same list, and links of a site's menu are no longer held back for an unused filter.
 - A price slider with two handles is set by keys. On some sites setting the highest price moved the lowest one instead, so the wrong range was searched.
 - A sort or filter list whose real control is a hidden box opens with a click. It was refused as "collapsed", and "cheapest" was then judged by eye.
 - A task in dollars is no longer searched on a site showing another country and currency: it switches to a matching place first, or asks which one.
