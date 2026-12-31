@@ -635,7 +635,7 @@
     }
   },
   "act_goToUrl_start": {
-    "message": "正在前往 $URL$",
+    "message": "正在開啟 $URL$",
     "placeholders": {
       "url": {
         "content": "$1",

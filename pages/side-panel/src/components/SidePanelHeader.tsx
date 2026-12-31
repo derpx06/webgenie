@@ -136,7 +136,7 @@ const SidePanelHeader = ({
           <span className="wg-menu-title min-w-0 flex-1" style={{ fontWeight: 400, color: 'var(--wg-text-2)' }}>
             {t('mode_useForNew')}
           </span>
-          <span className="wg-switch" aria-checked={defaultMode === mode} />
+          <span className="wg-switch" data-on={defaultMode === mode} />
         </button>
       </Menu>
 

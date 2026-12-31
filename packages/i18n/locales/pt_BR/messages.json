@@ -635,7 +635,7 @@
     }
   },
   "act_goToUrl_start": {
-    "message": "Navegando para $URL$",
+    "message": "Abrindo $URL$",
     "placeholders": {
       "url": {
         "content": "$1",

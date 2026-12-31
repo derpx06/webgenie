@@ -40,6 +40,9 @@ update needs a higher number than the last one.
 - Headings are set in the website's serif. The starting points on the first screen are one clean list.
 - Settings are calmer: plain headings and one surface per group, without coloured icon boxes or cards inside cards.
 - Opening the settings at the address of Help no longer shows an empty page.
+- A long question in a research plan wraps instead of being cut off.
+- A step that opens a page names the site ("Opening example.com") instead of its whole address.
+- The default-mode switch in the menu is announced properly by screen readers.
 
 ### Changed: panel and page, 31 December
 - In a narrow panel the mode switch stays and the name makes room. The first screen's button is always in sight.

@@ -581,10 +581,10 @@ button.wg-brand:hover {
   background: var(--wg-text-3);
   transition: transform var(--wg-dur-2) var(--wg-ease-out), background var(--wg-dur-2) var(--wg-ease);
 }
-.wg-switch[aria-checked='true'] {
+.wg-switch:is([aria-checked='true'], [data-on='true']) {
   background: var(--wg-primary);
 }
-.wg-switch[aria-checked='true']::after {
+.wg-switch:is([aria-checked='true'], [data-on='true'])::after {
   transform: translateX(14px);
   background: var(--wg-on-primary);
 }
@@ -1606,7 +1606,12 @@ button.wg-brand:hover {
   font-size: var(--wg-fs-micro);
   font-weight: var(--wg-w-semibold);
 }
-.wg-plan-q input {
+.wg-plan-q textarea {
+  /* As tall as the question, so none is cut off. */
+  field-sizing: content;
+  resize: none;
+  padding: 0;
+  line-height: var(--wg-lh-base);
   flex: 1;
   min-width: 0;
   border: 0;

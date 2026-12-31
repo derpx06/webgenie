@@ -50,7 +50,7 @@ export default function ResearchPlanCard({
   const listRef = useRef<HTMLOListElement>(null);
   const addRow = () => {
     setRows(prev => [...prev, '']);
-    requestAnimationFrame(() => listRef.current?.querySelector<HTMLInputElement>('li:last-child input')?.focus());
+    requestAnimationFrame(() => listRef.current?.querySelector<HTMLTextAreaElement>('li:last-child textarea')?.focus());
   };
   const setRow = (i: number, value: string) => setRows(prev => prev.map((q, j) => (j === i ? value : q)));
 
@@ -66,7 +66,13 @@ export default function ResearchPlanCard({
             <label htmlFor={`wg-q-${i}`} className="sr-only">
               {t('research_question', [String(i + 1)])}
             </label>
-            <input id={`wg-q-${i}`} value={q} onChange={e => setRow(i, e.target.value)} />
+            <textarea
+              id={`wg-q-${i}`}
+              rows={1}
+              value={q}
+              onChange={e => setRow(i, e.target.value.replace(/\n/g, ' '))}
+              onKeyDown={e => e.key === 'Enter' && !e.nativeEvent.isComposing && e.preventDefault()}
+            />
             <button
               type="button"
               className="wg-icon-btn"

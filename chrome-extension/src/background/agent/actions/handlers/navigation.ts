@@ -193,7 +193,10 @@ export class NavigationHandler extends BaseHandler {
   async handleGoToUrl(input: z.infer<typeof goToUrlActionSchema.schema>): Promise<ActionResult> {
     const url = input.url.trim();
     const newTab = input.new_tab === true;
-    this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_START, t(newTab ? 'act_openTab_start' : 'act_goToUrl_start', [url]));
+    // A person reads the site's name, not its whole address.
+    const site = url.replace(/^https?:\/\/(www\.)?/i, '').replace(/[?#].*$/, '').replace(/\/$/, '');
+    const shown = site.length > 60 ? `${site.slice(0, 59)}…` : site || url;
+    this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_START, t(newTab ? 'act_openTab_start' : 'act_goToUrl_start', [shown]));
     if (newTab && (!url || url.toLowerCase().startsWith('chrome://'))) {
       const error = `go_to_url opens web addresses only; "${url}" cannot be opened. Open an https:// address, or use search_web to search.`;
       this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_FAIL, error);

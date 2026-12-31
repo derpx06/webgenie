@@ -635,7 +635,7 @@
     }
   },
   "act_goToUrl_start": {
-    "message": "Navigating to $URL$",
+    "message": "Opening $URL$",
     "placeholders": {
       "url": {
         "content": "$1",
@@ -775,7 +775,7 @@
     }
   },
   "act_openTab_start": {
-    "message": "Opening $URL$ in new tab",
+    "message": "Opening $URL$ in a new tab",
     "placeholders": {
       "url": {
         "content": "$1",
