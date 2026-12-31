@@ -158,7 +158,8 @@ export const AnswerRow: FC<AnswerRowProps> = ({ messages, since, until, onFollow
           // Links open in a new tab: inside the panel they would replace the panel itself.
           a: ({ href, children }) => <a href={href} target="_blank" rel="noreferrer noopener">{children}</a>,
           // A wide table scrolls on its own; squeezed into the panel, its columns broke words letter by letter.
-          table: ({ children }) => <div className="wg-table"><table>{children}</table></div>,
+          // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a wide table is scrolled with the arrow keys
+          table: ({ children }) => <div className="wg-table" tabIndex={0}><table>{children}</table></div>,
           // An image in an answer is a link, never fetched: a page could make the agent write one whose address carries
           // what it read, and loading it would send that out without a click.
           img: ({ src, alt }) => <a href={src} target="_blank" rel="noreferrer noopener">{alt || src}</a>,

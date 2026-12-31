@@ -224,6 +224,7 @@ const SidePanel = () => {
         />
       )}
 
+      <main className="contents">
       {showHistory ? (
         <div className="wg-scroll">
           <ChatHistoryList
@@ -262,6 +263,7 @@ const SidePanel = () => {
         </EmptyChat>
       ) : (
         <>
+          <h1 className="sr-only">WebGenie</h1>
           <div className="relative flex min-h-0 flex-1 flex-col">
             <div className="wg-scroll" ref={scrollRef}>
               <MessageList
@@ -300,6 +302,7 @@ const SidePanel = () => {
           </div>
         </>
       )}
+      </main>
     </div>
   );
 };
