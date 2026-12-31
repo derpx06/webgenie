@@ -36,16 +36,16 @@ export interface Viewport {
 
 /**
  * One colour per stage, shared by the cursor, the halo, the caret, the capsule and the ambient border. The working
- * stages default to the Genie theme (gold and rose) and take the chosen theme's colours when the status carries them;
+ * stages default to the Genie theme (violet and saffron) and take the chosen theme's colours when the status carries them;
  * waiting, done, error and idle keep their own colours so they always read the same.
  */
 export const STAGE_COLORS: Record<WorkflowStage, { primary: string; secondary: string; speed: string }> = {
-  researching: { primary: '232, 181, 106', secondary: '244, 210, 156', speed: '4.5s' },
-  typing: { primary: '232, 181, 106', secondary: '232, 143, 168', speed: '2.6s' },
-  clicking: { primary: '232, 181, 106', secondary: '244, 210, 156', speed: '2s' },
+  researching: { primary: '150, 104, 235', secondary: '194, 162, 244', speed: '4.5s' },
+  typing: { primary: '150, 104, 235', secondary: '255, 198, 77', speed: '2.6s' },
+  clicking: { primary: '150, 104, 235', secondary: '194, 162, 244', speed: '2s' },
   waiting: { primary: '255, 186, 66', secondary: '255, 214, 130', speed: '5.5s' },
-  planning: { primary: '232, 143, 168', secondary: '232, 181, 106', speed: '4.5s' },
-  comparing: { primary: '232, 181, 106', secondary: '232, 143, 168', speed: '3.4s' },
+  planning: { primary: '150, 104, 235', secondary: '255, 198, 77', speed: '4.5s' },
+  comparing: { primary: '150, 104, 235', secondary: '255, 198, 77', speed: '3.4s' },
   completed: { primary: '74, 214, 126', secondary: '146, 238, 176', speed: '7s' },
   error: { primary: '255, 94, 94', secondary: '255, 150, 150', speed: '1.6s' },
   idle: { primary: '160, 152, 142', secondary: '196, 188, 178', speed: '8s' },

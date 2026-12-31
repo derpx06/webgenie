@@ -1,7 +1,7 @@
 /*
  * WebGenie side panel: component styles. Colours and scales come from tokens.css (shared with the options page),
  * keyed off data-scheme / data-theme / data-text / data-motion on the root.
- * Primary (gold in the default theme) marks the main action and anything that needs the person; secondary (rose) only
+ * Primary (violet or, in the dark, saffron in the default theme) marks the main action and anything that needs the person; secondary only
  * appears in glows. Each mode keeps its own colour.
  */
 
@@ -246,28 +246,33 @@ a.wg-chip:hover {
   border-color: var(--wg-border-strong);
 }
 
-/* An icon on a softly tinted square, in the colour set by --wg-tile. */
+/* An icon in its own column, in the colour set by --wg-tile. */
 .wg-tile {
-  --wg-tile: var(--wg-primary);
   display: inline-grid;
   place-items: center;
   flex: none;
-  width: 32px;
-  height: 32px;
-  border-radius: 9px;
-  color: var(--wg-tile);
-  background: color-mix(in srgb, var(--wg-tile) 14%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--wg-tile) 24%, transparent);
+  width: 24px;
+  height: 24px;
+  color: var(--wg-tile, var(--wg-primary-ink));
 }
 .wg-tile-sm {
-  width: 26px;
-  height: 26px;
-  border-radius: 7px;
+  width: 20px;
+  height: 20px;
 }
-.wg-tile-lg {
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
+/* The tick of a chat picked in the history. */
+.wg-pick {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--wg-r-full);
+  box-shadow: inset 0 0 0 1.5px var(--wg-text-4);
+  color: var(--wg-on-primary);
+}
+.wg-pick-on {
+  box-shadow: none;
+  background: var(--wg-primary);
 }
 
 /* Site initial on a neutral square. */
@@ -530,7 +535,7 @@ button.wg-brand:hover {
   background: rgb(var(--wg-n-rgb) / 0.05);
   outline: none;
 }
-.wg-menu-item[aria-checked='true'] {
+.wg-menu-item[role='menuitemradio'][aria-checked='true'] {
   background: rgb(var(--wg-n-rgb) / 0.06);
 }
 .wg-menu-title {
@@ -620,6 +625,8 @@ button.wg-brand:hover {
     radial-gradient(closest-side at 62% 45%, rgb(var(--wg-primary-rgb) / 0.24), transparent),
     radial-gradient(closest-side at 50% 70%, rgb(var(--wg-secondary-rgb) / 0.12), transparent);
   filter: blur(26px);
+  /* Faded at the top, where the header would cut it off in a line. */
+  mask-image: linear-gradient(transparent 12px, #000 45%);
   animation: wg-breathe-soft 6s ease-in-out infinite;
 }
 .wg-hero-lamp::after {
@@ -655,10 +662,12 @@ button.wg-brand:hover {
 
 .wg-hero-title {
   margin: 0;
-  font-size: var(--wg-fs-2xl);
-  line-height: var(--wg-lh-2xl);
-  font-weight: var(--wg-w-semibold);
-  letter-spacing: -0.03em;
+  font-family: var(--wg-font-display);
+  font-size: 31px;
+  line-height: 1.12;
+  font-weight: 400;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
 }
 .wg-hero-sub {
   margin: 0;
@@ -666,33 +675,54 @@ button.wg-brand:hover {
   line-height: var(--wg-lh-md);
   color: var(--wg-text-3);
   max-width: 320px;
+  text-wrap: balance;
 }
 
-/* Starting points: a 2×2 grid of cards. */
+/* Starting points: a plain list, each one a sentence away from a task. */
 .wg-sugg {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-}
-.wg-sugg-card {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 12px;
+}
+.wg-sugg-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 11px 10px;
+  border: 0;
   border-radius: var(--wg-r-lg);
-  border: 1px solid var(--wg-border);
-  background: rgb(var(--wg-n-rgb) / 0.025);
+  background: transparent;
   color: inherit;
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: background var(--wg-dur-1) var(--wg-ease), border-color var(--wg-dur-1) var(--wg-ease), transform var(--wg-dur-2) var(--wg-ease-out);
+  transition: background var(--wg-dur-1) var(--wg-ease);
+}
+.wg-sugg-card + .wg-sugg-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 48px;
+  right: 10px;
+  height: 1px;
+  background: var(--wg-border);
 }
 .wg-sugg-card:hover {
-  background: rgb(var(--wg-n-rgb) / 0.05);
-  border-color: var(--wg-border-strong);
-  transform: translateY(-1px);
+  background: rgb(var(--wg-n-rgb) / 0.06);
+}
+.wg-sugg-card:hover::before,
+.wg-sugg-card:hover + .wg-sugg-card::before {
+  opacity: 0;
+}
+.wg-sugg-go {
+  flex: none;
+  color: var(--wg-text-4);
+  transform: rotate(-90deg);
+  transition: transform var(--wg-dur-2) var(--wg-ease-out), color var(--wg-dur-1) var(--wg-ease);
+}
+.wg-sugg-card:hover .wg-sugg-go {
+  color: var(--wg-primary-ink);
+  transform: translateX(3px) rotate(-90deg);
 }
 .wg-sugg-title {
   display: block;
@@ -768,8 +798,7 @@ button.wg-brand:hover {
   max-width: 84%;
   padding: 10px 14px;
   border-radius: 18px 18px 6px 18px;
-  background: var(--wg-surface-2);
-  border: 1px solid var(--wg-border);
+  background: var(--wg-surface-3);
   color: var(--wg-text);
   font-size: var(--wg-fs-md);
   line-height: var(--wg-lh-md);

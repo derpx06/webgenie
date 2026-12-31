@@ -172,12 +172,12 @@ const ChatHistoryList = ({ sessions, onSessionSelect, onSessionDelete, onSession
                         aria-pressed={managing ? isSelected : undefined}
                         onClick={() => (managing ? toggle(session.id) : onSessionSelect(session.id))}>
                         {managing ? (
-                          <span className="wg-tile wg-tile-lg" style={{ '--wg-tile': isSelected ? 'var(--wg-primary)' : 'var(--wg-text-4)' } as CSSProperties}>
-                            {isSelected && <IconCheck size={15} />}
+                          <span className={`wg-pick ${isSelected ? 'wg-pick-on' : ''}`}>
+                            {isSelected && <IconCheck size={14} />}
                           </span>
                         ) : (
-                          <span className="wg-tile wg-tile-lg" style={{ '--wg-tile': tile.color } as CSSProperties}>
-                            <tile.Icon size={15} />
+                          <span className="wg-tile" style={{ '--wg-tile': tile.color } as CSSProperties}>
+                            <tile.Icon size={18} />
                           </span>
                         )}
                         <span className="min-w-0 flex-1">

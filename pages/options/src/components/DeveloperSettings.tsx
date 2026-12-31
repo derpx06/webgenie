@@ -1,14 +1,9 @@
 import { useEffect, useState } from 'react';
 import { type AdvancedSettingsConfig, advancedSettingsStore, DEFAULT_ADVANCED_SETTINGS } from '@extension/storage';
 import { t } from '@extension/i18n';
-import { FiActivity, FiTerminal } from 'react-icons/fi';
 import { DashboardSection } from './shared/DashboardSection';
 import { SettingTextInput, SettingToggle } from './GeneralSettingsComponents';
 import { useGeneralSettings } from './useGeneralSettings';
-
-interface DeveloperSettingsProps {
-  isDarkMode?: boolean;
-}
 
 const TRACE_DB = 'WebGenieTraces';
 
@@ -53,7 +48,7 @@ async function downloadTraces(): Promise<number> {
 const DEFAULT_ENDPOINT = 'https://api.smith.langchain.com';
 
 /** Developer options: stored confirmations, the local trace store, and sending model calls to the user's LangSmith. */
-export const DeveloperSettings = ({ isDarkMode = false }: DeveloperSettingsProps) => {
+export const DeveloperSettings = () => {
   const [status, setStatus] = useState('');
   const [settings, setSettings] = useState<AdvancedSettingsConfig>(DEFAULT_ADVANCED_SETTINGS);
   const { settings: general, update: updateGeneral } = useGeneralSettings();
@@ -99,7 +94,7 @@ export const DeveloperSettings = ({ isDarkMode = false }: DeveloperSettingsProps
 
   return (
     <div className="flex flex-col gap-6">
-      <DashboardSection title={t('dev_title')} subtitle={t('dev_sub')} icon={<FiTerminal size={20} />} isDarkMode={isDarkMode} contentClassName="flex flex-col">
+      <DashboardSection title={t('dev_title')} subtitle={t('dev_sub')} contentClassName="flex flex-col">
         <SettingToggle title={t('dev_enable')} desc={t('dev_enable_desc')} checked={settings.enableDeveloperOptions} onChange={enableDeveloperOptions => update({ enableDeveloperOptions })} />
         {settings.enableDeveloperOptions && (
           <>
@@ -118,7 +113,7 @@ export const DeveloperSettings = ({ isDarkMode = false }: DeveloperSettingsProps
         </p>
       </DashboardSection>
 
-      <DashboardSection title={t('dev_langsmith')} subtitle={t('dev_langsmith_sub')} icon={<FiActivity size={20} />} isDarkMode={isDarkMode} colorTheme="rose" contentClassName="flex flex-col">
+      <DashboardSection title={t('dev_langsmith')} subtitle={t('dev_langsmith_sub')} contentClassName="flex flex-col">
         <SettingToggle title={t('dev_langsmith_enable')} desc={t('dev_langsmith_enable_desc')} checked={general.enableTracing} onChange={value => void updateGeneral('enableTracing', value)} severity="caution" />
         {general.enableTracing && (
           <>

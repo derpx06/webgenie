@@ -1,6 +1,6 @@
 import { t } from '@extension/i18n';
 import React from 'react';
-import { FiCpu, FiShield, FiPlus } from 'react-icons/fi';
+import { FiCpu, FiPlus } from 'react-icons/fi';
 import { AgentNameEnum } from '@extension/storage';
 import { useModelSettings } from './model-settings/useModelSettings';
 import { AgentCalibrationCard } from './model-settings/AgentCalibrationCard';
@@ -66,7 +66,7 @@ export const ModelSettings = ({ isDarkMode = false }: ModelSettingsProps) => {
             <button
               type="button"
               onClick={() => setIsProviderSelectorOpen(!isProviderSelectorOpen)}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-indigo-500 px-3 text-[13px] font-semibold text-slate-950 transition hover:bg-indigo-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-indigo-500 px-3 text-[13px] font-semibold text-[color:var(--wg-on-primary)] transition hover:bg-indigo-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500"
               aria-expanded={isProviderSelectorOpen}>
               <FiPlus size={16} strokeWidth={2.5} />
               {t('models_services_add')}
@@ -81,11 +81,8 @@ export const ModelSettings = ({ isDarkMode = false }: ModelSettingsProps) => {
             />
           </div>
         }
-        icon={<FiCpu size={20} />}
-        isDarkMode={isDarkMode}
-        colorTheme="slate"
         isOverflowVisible={true}
-        contentClassName="grid grid-flow-row-dense grid-cols-1 gap-3 p-4 md:grid-cols-2">
+        contentClassName="grid grid-flow-row-dense grid-cols-1 gap-3 px-7 pb-7 pt-4 max-sm:px-4 md:grid-cols-2">
         {getSortedProviders().length === 0 ? (
           <div className="p-10 text-center md:col-span-2">
             <div className="mb-4 inline-flex size-12 items-center justify-center rounded-full bg-indigo-500/10 text-indigo-500">
@@ -137,13 +134,9 @@ export const ModelSettings = ({ isDarkMode = false }: ModelSettingsProps) => {
         id="roles"
         title={t('models_roles_title')}
         subtitle={t('models_roles_sub')}
-        icon={<FiShield size={20} />}
-        isDarkMode={isDarkMode}
-        colorTheme="indigo"
-        contentClassName="grid grid-cols-1 gap-4 p-5 min-[1700px]:grid-cols-3">
+        contentClassName="grid grid-cols-1 min-[1700px]:grid-cols-3">
         <AgentCalibrationCard
           agentName={AgentNameEnum.Planner}
-          isDarkMode={isDarkMode}
           availableModels={availableModels}
           selectedModels={selectedModels}
           modelParameters={modelParameters}
@@ -155,7 +148,6 @@ export const ModelSettings = ({ isDarkMode = false }: ModelSettingsProps) => {
         />
         <AgentCalibrationCard
           agentName={AgentNameEnum.Navigator}
-          isDarkMode={isDarkMode}
           availableModels={availableModels}
           selectedModels={selectedModels}
           modelParameters={modelParameters}
@@ -167,7 +159,6 @@ export const ModelSettings = ({ isDarkMode = false }: ModelSettingsProps) => {
         />
         <AgentCalibrationCard
           agentName={AgentNameEnum.Fallback}
-          isDarkMode={isDarkMode}
           availableModels={availableModels}
           selectedModels={selectedModels}
           modelParameters={modelParameters}
@@ -180,7 +171,6 @@ export const ModelSettings = ({ isDarkMode = false }: ModelSettingsProps) => {
       </DashboardSection>
 
       <VocalIntelligenceCard
-        isDarkMode={isDarkMode}
         selectedSpeechToTextModel={selectedSpeechToTextModel}
         availableModels={availableModels}
         providers={providers}

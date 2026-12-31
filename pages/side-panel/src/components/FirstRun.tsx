@@ -1,4 +1,4 @@
-import { useState, type CSSProperties, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { t } from '@extension/i18n';
 import { connectProvider, getDefaultDisplayNameFromProviderId, PROVIDER_KEY_PAGES, providerOfKey, ProviderTypeEnum } from '@extension/storage';
 import { POLICY_URL } from '@extension/shared';
@@ -21,25 +21,24 @@ interface FirstRunProps {
 const FirstRun = ({ needsAcceptance, onAccept, onOpenSettings }: FirstRunProps) => {
   if (!needsAcceptance) return <ConnectStep onOpenSettings={onOpenSettings} />;
   const points = [
-    { Icon: IconGlobe, color: 'var(--wg-primary)', title: t('firstrun_worksTitle'), body: t('firstrun_works') },
-    { Icon: IconSummary, color: 'var(--wg-mode-auto)', title: t('disclosure_sendsTitle'), body: `${t('disclosure_sends')} ${t('disclosure_nothing')}` },
-    { Icon: IconShield, color: 'var(--wg-secondary)', title: t('disclosure_doesTitle'), body: t('disclosure_does') },
+    { Icon: IconGlobe, title: t('firstrun_worksTitle'), body: t('firstrun_works') },
+    { Icon: IconSummary, title: t('disclosure_sendsTitle'), body: `${t('disclosure_sends')} ${t('disclosure_nothing')}` },
+    { Icon: IconShield, title: t('disclosure_doesTitle'), body: t('disclosure_does') },
   ];
   return (
     <div className="wg-scroll">
       <div className="mx-auto flex min-h-full max-w-md flex-col gap-7 px-6 pb-8 pt-10">
         <div className="wg-hero">
           <Lamp />
-          <p className="wg-meta">{t('firstrun_step', ['1', '2'])}</p>
           <h1 className="wg-hero-title">{t('firstrun_title')}</h1>
           <p className="wg-hero-sub">{t('firstrun_sub')}</p>
         </div>
 
         <ul className="wg-points">
-          {points.map(({ Icon, color, title, body }) => (
+          {points.map(({ Icon, title, body }) => (
             <li key={title}>
-              <span className="wg-tile" style={{ '--wg-tile': color } as CSSProperties}>
-                <Icon size={16} />
+              <span className="wg-tile">
+                <Icon size={20} />
               </span>
               <div>
                 <strong>{title}</strong>
@@ -53,9 +52,12 @@ const FirstRun = ({ needsAcceptance, onAccept, onOpenSettings }: FirstRunProps) 
           <button type="button" className="wg-btn wg-btn-primary wg-btn-lg" onClick={onAccept}>
             {t('disclosure_accept')}
           </button>
-          <a className="wg-meta self-center underline underline-offset-4" href={POLICY_URL} target="_blank" rel="noreferrer">
-            {t('disclosure_policy')}
-          </a>
+          <p className="wg-meta flex flex-wrap justify-between gap-x-4">
+            <span>{t('firstrun_step', ['1', '2'])}</span>
+            <a className="underline underline-offset-4" href={POLICY_URL} target="_blank" rel="noreferrer">
+              {t('disclosure_policy')}
+            </a>
+          </p>
         </div>
       </div>
     </div>
@@ -114,7 +116,6 @@ const ConnectStep = ({ onOpenSettings }: { onOpenSettings: () => void }) => {
       <form className="mx-auto flex min-h-full max-w-md flex-col gap-6 px-6 pb-8 pt-10" onSubmit={submit}>
         <div className="wg-hero">
           <Lamp />
-          <p className="wg-meta">{t('firstrun_step', ['2', '2'])}</p>
           <h1 className="wg-hero-title">{t('connect_title')}</h1>
           <p className="wg-hero-sub">{t('connect_sub')}</p>
         </div>
@@ -190,9 +191,12 @@ const ConnectStep = ({ onOpenSettings }: { onOpenSettings: () => void }) => {
               {t('connect_saveAnyway')}
             </button>
           )}
-          <button type="button" className="wg-meta self-center py-1.5 underline underline-offset-4" onClick={onOpenSettings}>
-            {t('connect_otherService')}
-          </button>
+          <p className="wg-meta flex flex-wrap items-center justify-between gap-x-4">
+            <span>{t('firstrun_step', ['2', '2'])}</span>
+            <button type="button" className="py-1.5 underline underline-offset-4" onClick={onOpenSettings}>
+              {t('connect_otherService')}
+            </button>
+          </p>
         </div>
       </form>
     </div>

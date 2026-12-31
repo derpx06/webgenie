@@ -26,7 +26,7 @@ export const ModelSelect = ({ label, emptyLabel, value, models, nameOf = item =>
     <span className="relative block">
       <select
         aria-label={label}
-        className="w-full cursor-pointer appearance-none truncate rounded-lg bg-transparent py-1 pr-8 text-sm font-medium outline-none disabled:cursor-default disabled:opacity-60"
+        className="wg-select w-full cursor-pointer appearance-none truncate disabled:cursor-default disabled:opacity-60"
         disabled={models.length === 0 && !value}
         value={value}
         onChange={event => onChange(event.target.value)}>
@@ -44,7 +44,7 @@ export const ModelSelect = ({ label, emptyLabel, value, models, nameOf = item =>
           </optgroup>
         ))}
       </select>
-      <FiChevronDown className="pointer-events-none absolute right-0 top-1/2 -translate-y-1/2 opacity-50" />
+      <FiChevronDown className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 opacity-50" />
     </span>
   );
 };

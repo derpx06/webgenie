@@ -29,7 +29,7 @@ export const DEFAULT_APPEARANCE_SETTINGS: AppearanceSettingsConfig = {
 
 /** Primary and secondary colour of each theme as RGB triplets, for the on-page overlay (which cannot read the CSS). */
 export const THEME_RGB: Record<AppearanceTheme, { primary: [number, number, number]; secondary: [number, number, number] }> = {
-  genie: { primary: [232, 181, 106], secondary: [232, 143, 168] },
+  genie: { primary: [150, 104, 235], secondary: [255, 198, 77] },
   lamplight: { primary: [232, 181, 106], secondary: [244, 210, 156] },
   ember: { primary: [240, 163, 94], secondary: [226, 125, 110] },
   dusk: { primary: [232, 143, 168], secondary: [242, 184, 176] },

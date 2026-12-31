@@ -1,18 +1,14 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { firewallStore, parseSiteRule } from '@extension/storage';
 import { t } from '@extension/i18n';
-import { FiPlus, FiShield, FiTrash2 } from 'react-icons/fi';
+import { FiPlus, FiTrash2 } from 'react-icons/fi';
 import { DashboardSection } from './shared/DashboardSection';
 import { SettingToggle, radioArrows } from './GeneralSettingsComponents';
-
-interface FirewallSettingsProps {
-  isDarkMode: boolean;
-}
 
 type RuleKind = 'allow' | 'deny';
 
 /** Which sites the agent may open: a switch, the rules, and a field that takes a name or a pasted address. */
-export const FirewallSettings = ({ isDarkMode }: FirewallSettingsProps) => {
+export const FirewallSettings = () => {
   const [isEnabled, setIsEnabled] = useState(true);
   const [allowList, setAllowList] = useState<string[]>([]);
   const [denyList, setDenyList] = useState<string[]>([]);
@@ -62,7 +58,7 @@ export const FirewallSettings = ({ isDarkMode }: FirewallSettingsProps) => {
 
   return (
     <div id="sites" className="flex flex-col gap-6 pb-10">
-      <DashboardSection title={t('sites_rules_title')} subtitle={t('sites_rules_sub')} icon={<FiShield size={20} />} isDarkMode={isDarkMode} colorTheme="slate">
+      <DashboardSection title={t('sites_rules_title')} subtitle={t('sites_rules_sub')}>
         <SettingToggle
           title={t('sites_toggle')}
           desc={summary}
@@ -93,7 +89,7 @@ export const FirewallSettings = ({ isDarkMode }: FirewallSettingsProps) => {
             <button
               type="submit"
               disabled={!draft.trim()}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-indigo-500 px-4 text-[13px] font-semibold text-slate-950 transition-colors hover:bg-indigo-400 disabled:opacity-40">
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-indigo-500 px-4 text-[13px] font-semibold text-[color:var(--wg-on-primary)] transition-colors hover:bg-indigo-400 disabled:opacity-40">
               <FiPlus size={14} />
               {t('options_firewall_btnAdd')}
             </button>
@@ -128,7 +124,7 @@ export const FirewallSettings = ({ isDarkMode }: FirewallSettingsProps) => {
         </div>
       </DashboardSection>
 
-      <DashboardSection title={t('sites_how_title')} subtitle={t('sites_how_sub')} icon={<FiShield size={20} />} isDarkMode={isDarkMode} colorTheme="teal">
+      <DashboardSection title={t('sites_how_title')} subtitle={t('sites_how_sub')}>
         <ul className="flex list-disc flex-col gap-2 py-5 pl-12 pr-7 text-[13px] leading-relaxed" style={{ color: 'var(--wg-text-2)' }}>
           {t('sites_how')
             .split('\n')

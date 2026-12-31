@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { t } from '@extension/i18n';
-import { FiClock, FiCompass, FiGrid, FiLayers, FiMessageCircle, FiTrash2, FiUser, FiX } from 'react-icons/fi';
+import { FiX } from 'react-icons/fi';
 import { DashboardSection } from './shared/DashboardSection';
 import { SettingChoice, SettingToggle } from './GeneralSettingsComponents';
 import { WebSearchSettings } from './WebSearchSettings';
@@ -43,7 +43,7 @@ export const GeneralSettings = ({ isDarkMode = false }: GeneralSettingsProps) =>
 
   return (
     <div className="flex flex-col gap-6 pb-10">
-      <DashboardSection title={t('options_ask_title')} subtitle={t('options_ask_sub')} icon={<FiMessageCircle size={20} />} isDarkMode={isDarkMode} {...section}>
+      <DashboardSection title={t('options_ask_title')} subtitle={t('options_ask_sub')} {...section}>
         <SettingChoice
           id="asking"
           title={t('options_ask_choices')}
@@ -71,7 +71,7 @@ export const GeneralSettings = ({ isDarkMode = false }: GeneralSettingsProps) =>
         />
       </DashboardSection>
 
-      <DashboardSection title={t('options_answers_title')} subtitle={t('options_answers_sub')} icon={<FiCompass size={20} />} isDarkMode={isDarkMode} {...section}>
+      <DashboardSection title={t('options_answers_title')} subtitle={t('options_answers_sub')} {...section}>
         <SettingChoice
           id="answer-detail"
           title={t('options_detail_title')}
@@ -100,7 +100,7 @@ export const GeneralSettings = ({ isDarkMode = false }: GeneralSettingsProps) =>
         />
       </DashboardSection>
 
-      <DashboardSection title={t('options_length_title')} subtitle={t('options_length_sub')} icon={<FiClock size={20} />} isDarkMode={isDarkMode} {...section}>
+      <DashboardSection title={t('options_length_title')} subtitle={t('options_length_sub')} {...section}>
         <SettingChoice
           id="length"
           title={t('options_length_choice')}
@@ -117,7 +117,7 @@ export const GeneralSettings = ({ isDarkMode = false }: GeneralSettingsProps) =>
         />
       </DashboardSection>
 
-      <DashboardSection title={t('options_tabsec_title')} subtitle={t('options_tabsec_sub')} icon={<FiLayers size={20} />} isDarkMode={isDarkMode} {...section}>
+      <DashboardSection title={t('options_tabsec_title')} subtitle={t('options_tabsec_sub')} {...section}>
         <SettingToggle
           id="grouping"
           title={t('options_grouping_title')}
@@ -142,7 +142,7 @@ export const GeneralSettings = ({ isDarkMode = false }: GeneralSettingsProps) =>
         />
       </DashboardSection>
 
-      <DashboardSection title={t('options_parts_title')} subtitle={t('options_parts_sub')} icon={<FiGrid size={20} />} isDarkMode={isDarkMode} {...section}>
+      <DashboardSection title={t('options_parts_title')} subtitle={t('options_parts_sub')} {...section}>
         <SettingChoice
           id="parts"
           title={t('options_parts_choice')}
@@ -159,7 +159,7 @@ export const GeneralSettings = ({ isDarkMode = false }: GeneralSettingsProps) =>
       </div>
 
       <div id="personal-memory">
-        <DashboardSection title={t('options_personal_title')} subtitle={t('options_personal_sub')} icon={<FiUser size={20} />} isDarkMode={isDarkMode} {...section}>
+        <DashboardSection title={t('options_personal_title')} subtitle={t('options_personal_sub')} {...section}>
           <SettingToggle
             id="personal-memory-toggle"
             title={t('options_personal_toggle')}
@@ -175,10 +175,6 @@ export const GeneralSettings = ({ isDarkMode = false }: GeneralSettingsProps) =>
         <DashboardSection
           title={t('options_memory_title')}
           subtitle={t('options_memory_subtitle')}
-          icon={<FiTrash2 size={20} />}
-          isDarkMode={isDarkMode}
-          colorTheme="indigo"
-          headerClassName="py-5 px-[18px] min-[641px]:px-7"
           contentClassName="flex flex-col"
         >
           <div className={`flex flex-wrap items-center justify-between gap-6 px-8 py-6 ${isDarkMode ? 'text-slate-300' : 'text-slate-600'}`}>

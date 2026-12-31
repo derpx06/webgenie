@@ -167,7 +167,7 @@ export const ProviderCard: React.FC<ProviderCardProps> = ({
               type="button"
               disabled={busy || !canSave}
               onClick={() => handleSave(providerId)}
-              className="rounded-lg bg-indigo-500 px-3 py-1.5 text-[12px] font-semibold text-slate-950 transition-colors hover:bg-indigo-400 disabled:opacity-30">
+              className="rounded-lg bg-indigo-500 px-3 py-1.5 text-[12px] font-semibold text-[color:var(--wg-on-primary)] transition-colors hover:bg-indigo-400 disabled:opacity-30">
               {t('options_models_providers_btnSave')}
             </button>
           ) : (

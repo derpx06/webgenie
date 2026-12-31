@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { t } from '@extension/i18n';
 import { advancedSettingsStore } from '@extension/storage';
-import { FiActivity, FiAlertTriangle, FiClock, FiList, FiRefreshCw } from 'react-icons/fi';
+import { FiRefreshCw } from 'react-icons/fi';
 import type { Health, StepSummary, TaskOverview, WallClock } from '@trace-summary';
 import { formatDuration, formatTokens } from '@trace-summary';
 import type { TaskDetailResult } from './traces/reader';
@@ -240,10 +240,7 @@ export const TraceDashboard = ({ isDarkMode = false }: TraceDashboardProps) => {
       {tasks !== null && tasks.length === 0 && (
         <DashboardSection
           title={t('traces_empty_title')}
-          subtitle={captureOn ? t('traces_empty_capturing') : t('traces_empty_off')}
-          icon={<FiActivity />}
-          isDarkMode={isDarkMode}
-          colorTheme="slate">
+          subtitle={captureOn ? t('traces_empty_capturing') : t('traces_empty_off')}>
           <p className="p-5 text-[12px] font-medium leading-relaxed opacity-70">{t('traces_empty_how')}</p>
         </DashboardSection>
       )}
@@ -251,10 +248,7 @@ export const TraceDashboard = ({ isDarkMode = false }: TraceDashboardProps) => {
       {tasks !== null && tasks.length > 0 && (
         <DashboardSection
           title={t('traces_tasks_title')}
-          subtitle={t('traces_tasks_subtitle')}
-          icon={<FiList />}
-          isDarkMode={isDarkMode}
-          colorTheme="indigo">
+          subtitle={t('traces_tasks_subtitle')}>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-[11px]">
               <thead className={`border-b text-[11px] font-semibold opacity-75 ${cardBorder}`}>
@@ -324,10 +318,7 @@ export const TraceDashboard = ({ isDarkMode = false }: TraceDashboardProps) => {
         <>
           <DashboardSection
             title={t('traces_detail_title')}
-            subtitle={detail.detail.overview.task ?? detail.detail.overview.taskId}
-            icon={<FiClock />}
-            isDarkMode={isDarkMode}
-            colorTheme="teal">
+            subtitle={detail.detail.overview.task ?? detail.detail.overview.taskId}>
             <div className="space-y-5 p-5">
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                 <Stat label={t('traces_col_duration')} value={formatDuration(detail.detail.wallClock.totalMs)} isDarkMode={isDarkMode} />
@@ -353,10 +344,7 @@ export const TraceDashboard = ({ isDarkMode = false }: TraceDashboardProps) => {
 
           <DashboardSection
             title={t('traces_health_title')}
-            subtitle={t('traces_health_subtitle')}
-            icon={<FiAlertTriangle />}
-            isDarkMode={isDarkMode}
-            colorTheme="amber">
+            subtitle={t('traces_health_subtitle')}>
             <ul className="grid grid-cols-2 gap-x-6 gap-y-1 p-5 sm:grid-cols-3">
               {HEALTH_ROWS.map(row => (
                 <li key={row.key} className="flex items-baseline justify-between gap-3 text-[11px] font-medium">
@@ -372,10 +360,7 @@ export const TraceDashboard = ({ isDarkMode = false }: TraceDashboardProps) => {
 
           <DashboardSection
             title={t('traces_timeline_title')}
-            subtitle={t('traces_timeline_subtitle')}
-            icon={<FiActivity />}
-            isDarkMode={isDarkMode}
-            colorTheme="indigo">
+            subtitle={t('traces_timeline_subtitle')}>
             <ul>
               {detail.detail.steps.map(step => (
                 <StepRow key={step.step} step={step} isDarkMode={isDarkMode} />

@@ -7,7 +7,6 @@ import { radioArrows } from '../GeneralSettingsComponents';
 
 interface AgentCalibrationCardProps {
   agentName: AgentNameEnum;
-  isDarkMode: boolean;
   availableModels: Array<{ provider: string; providerName: string; model: string }>;
   selectedModels: Record<AgentNameEnum, string>;
   modelParameters: Record<AgentNameEnum, { temperature: number; topP: number }>;
@@ -43,7 +42,6 @@ const getFriendlyBedrockName = (modelId: string): string => {
 
 export const AgentCalibrationCard: React.FC<AgentCalibrationCardProps> = ({
   agentName,
-  isDarkMode,
   availableModels,
   selectedModels,
   modelParameters,
@@ -55,7 +53,6 @@ export const AgentCalibrationCard: React.FC<AgentCalibrationCardProps> = ({
 }) => {
   const isPlanner = agentName === AgentNameEnum.Planner;
   const isFallback = agentName === AgentNameEnum.Fallback;
-  const isDark = isDarkMode;
 
   const currentSelectedValue = selectedModels[agentName] || '';
   const isBedrock = currentSelectedValue.startsWith('bedrock>');
@@ -65,19 +62,18 @@ export const AgentCalibrationCard: React.FC<AgentCalibrationCardProps> = ({
   // Reasoning models (OpenAI o-series and GPT-5, Claude 5 and later) refuse sampling parameters and Gemini 4 ignores them, so none is offered.
   const samplingAllowed = Boolean(currentSelectedValue) && !isOpenAIReasoningModel(currentSelectedValue) && !isEffortClaude(model) && !/^gemini-([4-9]|[a-z])/.test(model);
   const name = isPlanner ? t('models_role_planner') : isFallback ? t('models_role_fallback') : t('models_role_navigator');
-  const panel = 'rounded-xl border p-4 ' + (isDark ? 'border-white/5 bg-black/20' : 'border-slate-200 bg-slate-50');
 
   return (
-    <div className={`flex flex-col rounded-2xl border p-5 ${isDark ? 'border-white/5 bg-white/[0.02]' : 'border-slate-200 bg-white'}`}>
+    <div className="wg-role">
       <div className="mb-4">
-        <h3 className="text-[15px] font-semibold">{name}</h3>
+        <h3 className="text-[15.5px] font-semibold">{name}</h3>
         <p className="mt-0.5 text-[13px]" style={{ color: 'var(--wg-text-3)' }}>
           {getAgentDescription(agentName)}
         </p>
       </div>
 
-      <div className="grid grid-cols-1 gap-3">
-        <label className={`group/field relative block ${panel}`}>
+      <div className="grid grid-cols-1 gap-5">
+        <label className={"group/field relative block"}>
           <span className="mb-1.5 block text-[12px] font-medium" style={{ color: 'var(--wg-text-3)' }}>
             {t('models_field_model')}
           </span>
@@ -95,8 +91,8 @@ export const AgentCalibrationCard: React.FC<AgentCalibrationCardProps> = ({
         </label>
 
         {samplingAllowed && (
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 min-[1700px]:grid-cols-1">
-            <label className={`block ${panel}`}>
+          <div className="grid grid-cols-1 gap-x-8 gap-y-5 md:grid-cols-2 min-[1700px]:grid-cols-1">
+            <label className="block">
               <span className="mb-2 flex items-center justify-between text-[12px] font-medium" style={{ color: 'var(--wg-text-3)' }}>
                 {t('models_field_temperature')}
                 <span className="wg-num" style={{ color: 'var(--wg-primary-ink)' }}>
@@ -114,7 +110,7 @@ export const AgentCalibrationCard: React.FC<AgentCalibrationCardProps> = ({
               />
             </label>
             {!isAnthropicModel(currentSelectedValue) && (
-              <label className={`block ${panel}`}>
+              <label className="block">
                 <span className="mb-2 flex items-center justify-between text-[12px] font-medium" style={{ color: 'var(--wg-text-3)' }}>
                   {t('models_field_topP')}
                   <span className="wg-num" style={{ color: 'var(--wg-primary-ink)' }}>
@@ -136,7 +132,7 @@ export const AgentCalibrationCard: React.FC<AgentCalibrationCardProps> = ({
         )}
 
         {reasoningSupported[agentName] && (
-          <div className={panel}>
+          <div>
             <span className="mb-2 block text-[12px] font-medium" style={{ color: 'var(--wg-text-3)' }}>
               {t('models_field_reasoning')}
             </span>

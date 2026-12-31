@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { type SearchProvider, type SearchSettingsConfig, searchSettingsStore, DEFAULT_SEARCH_SETTINGS } from '@extension/storage';
 import { t } from '@extension/i18n';
-import { FiSearch } from 'react-icons/fi';
 import { DashboardSection } from './shared/DashboardSection';
 
 const SERVICES: { value: SearchProvider; label: () => string; keyField?: 'brave' | 'tavily' | 'exa'; signup?: string }[] = [
@@ -40,10 +39,6 @@ export const WebSearchSettings = ({ isDarkMode = false }: { isDarkMode?: boolean
     <DashboardSection
       title={t('options_search_title')}
       subtitle={t('options_search_subtitle')}
-      icon={<FiSearch size={20} />}
-      isDarkMode={isDarkMode}
-      colorTheme="indigo"
-      headerClassName="py-5 px-[18px] min-[641px]:px-7"
       contentClassName="flex flex-col gap-4 px-[18px] py-6 min-[641px]:px-7"
     >
       <label htmlFor="wg-search-provider" className={text}>

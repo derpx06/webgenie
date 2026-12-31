@@ -34,6 +34,13 @@ update needs a higher number than the last one.
 - When a choice makes a shop drop a filter set earlier, the agent is told and can set it again.
 - On very long pages, something found with the page search can be clicked straight away.
 
+### Changed: a new look, 1 January
+- The panel, the settings and the agent on the page now wear the lamp's own colours, as the website does: violet on pale
+  lilac in the light, saffron on deep violet in the dark. The former gold look is still there as the Lamplight theme.
+- Headings are set in the website's serif. The starting points on the first screen are one clean list.
+- Settings are calmer: plain headings and one surface per group, without coloured icon boxes or cards inside cards.
+- Opening the settings at the address of Help no longer shows an empty page.
+
 ### Changed: panel and page, 31 December
 - In a narrow panel the mode switch stays and the name makes room. The first screen's button is always in sight.
 - Wide tables show that there is more to the side, long codes wrap, and menus no longer darken the panel.

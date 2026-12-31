@@ -117,7 +117,7 @@ const SidePanelHeader = ({
               setMenuOpen(false);
             }}>
             <span className="wg-tile" style={{ '--wg-tile': `var(--wg-mode-${id})` } as CSSProperties}>
-              <Icon size={17} />
+              <Icon size={19} />
             </span>
             <span className="min-w-0 flex-1">
               <span className="wg-menu-title">{label()}</span>

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { t } from '@extension/i18n';
 import { ISSUES_URL, REPO_URL } from '@extension/shared';
 import { firewallStore } from '@extension/storage';
@@ -132,9 +132,7 @@ export const OptionsSidebar = ({ activeTab, onTabClick, onJump }: OptionsSidebar
             title={item.label}
             aria-current={activeTab === item.id ? 'page' : undefined}
             className="wg-options-nav">
-            <span className="wg-tile wg-tile-sm" style={{ '--wg-tile': item.color } as CSSProperties}>
-              <item.icon size={15} />
-            </span>
+            <item.icon size={18} />
             <span className="flex min-w-0 flex-1 flex-col text-left max-md:hidden">
               <span>{item.label}</span>
               {item.hint && <span className="wg-nav-hint">{item.hint}</span>}
@@ -163,7 +161,7 @@ export const OptionsSidebar = ({ activeTab, onTabClick, onJump }: OptionsSidebar
 
 export const OptionsHeader = ({ title, subtitle }: { title: string; subtitle: string }) => (
   <header className="mb-8 flex flex-col gap-1.5">
-    <h1 className="text-[28px] font-semibold leading-tight tracking-[-0.02em]">{title}</h1>
+    <h1 className="wg-options-title">{title}</h1>
     {subtitle && <p className="max-w-2xl text-pretty text-[15px] leading-relaxed" style={{ color: 'var(--wg-text-3)' }}>{subtitle}</p>}
   </header>
 );

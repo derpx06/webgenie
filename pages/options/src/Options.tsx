@@ -17,13 +17,13 @@ import { SETTINGS_INDEX, type FoldId, type SettingEntry } from './settingsIndex'
 export type TabTypes = 'models' | 'general' | 'appearance' | 'firewall' | 'advanced' | 'help';
 
 /** Each place in settings, named by what people come to change, with its own tile colour. */
-export const TABS: { id: TabTypes; icon: React.ComponentType<{ className?: string; size?: number }>; label: string; hint: string; color: string }[] = [
-  { id: 'models', icon: FiCpu, label: t('options_tabs_models'), hint: t('options_tabhint_models'), color: 'var(--wg-primary)' },
-  { id: 'general', icon: FiSettings, label: t('options_tabs_general'), hint: t('options_tabhint_general'), color: 'var(--wg-mode-auto)' },
-  { id: 'appearance', icon: FiDroplet, label: t('options_tabs_appearance'), hint: t('options_tabhint_appearance'), color: 'var(--wg-secondary)' },
-  { id: 'firewall', icon: FiShield, label: t('options_tabs_sites'), hint: t('options_tabhint_firewall'), color: 'var(--wg-ok)' },
-  { id: 'advanced', icon: FiSliders, label: t('options_tabs_advanced'), hint: t('options_tabhint_advanced'), color: 'var(--wg-mode-swarm)' },
-  { id: 'help', icon: FiHelpCircle, label: t('options_tabs_help'), hint: t('options_tabhint_help'), color: 'var(--wg-text-3)' },
+export const TABS: { id: TabTypes; icon: React.ComponentType<{ className?: string; size?: number }>; label: string; hint: string }[] = [
+  { id: 'models', icon: FiCpu, label: t('options_tabs_models'), hint: t('options_tabhint_models') },
+  { id: 'general', icon: FiSettings, label: t('options_tabs_general'), hint: t('options_tabhint_general') },
+  { id: 'appearance', icon: FiDroplet, label: t('options_tabs_appearance'), hint: t('options_tabhint_appearance') },
+  { id: 'firewall', icon: FiShield, label: t('options_tabs_sites'), hint: t('options_tabhint_firewall') },
+  { id: 'advanced', icon: FiSliders, label: t('options_tabs_advanced'), hint: t('options_tabhint_advanced') },
+  { id: 'help', icon: FiHelpCircle, label: t('options_tabs_help'), hint: t('options_tabhint_help') },
 ];
 
 const SUBTITLES: Record<TabTypes, string> = {
@@ -35,9 +35,9 @@ const SUBTITLES: Record<TabTypes, string> = {
   help: '',
 };
 
-/** Old addresses (#analytics, #traces, #developer) still open the tab that now holds them. */
+/** Old addresses (#analytics, #traces, #developer) still open the tab that now holds them. Help is a link, not a tab. */
 const tabFromHash = (hash: string): TabTypes | null =>
-  TABS.some(tab => tab.id === hash) ? (hash as TabTypes) : ['analytics', 'traces', 'developer'].includes(hash) ? 'advanced' : null;
+  hash !== 'help' && TABS.some(tab => tab.id === hash) ? (hash as TabTypes) : ['analytics', 'traces', 'developer'].includes(hash) ? 'advanced' : null;
 
 /** `#general/after-task` → the tab and, when it names one, the setting to show. */
 const readHash = (): { tab: TabTypes | null; entry?: SettingEntry } => {
@@ -125,10 +125,10 @@ const Options = () => {
       case 'appearance':
         return <AppearanceSettings appearance={appearance} />;
       case 'firewall':
-        return <FirewallSettings isDarkMode={isDarkMode} />;
+        return <FirewallSettings />;
       case 'advanced':
         return (
-          <div className="flex flex-col gap-3">
+          <div className="wg-folds">
             <Fold id="tune" title={t('options_fold_tune')} hint={t('options_foldhint_tune')}>
               <FineTuning isDarkMode={isDarkMode} />
             </Fold>
@@ -136,10 +136,10 @@ const Options = () => {
               <AdvancedSettings isDarkMode={isDarkMode} />
             </Fold>
             <Fold id="usage" title={t('options_fold_usage')} hint={t('options_foldhint_usage')}>
-              <AnalyticsSettings isDarkMode={isDarkMode} />
+              <AnalyticsSettings />
             </Fold>
             <Fold id="developer" title={t('options_fold_developer')} hint={t('options_foldhint_developer')}>
-              <DeveloperSettings isDarkMode={isDarkMode} />
+              <DeveloperSettings />
             </Fold>
             <Fold id="traces" title={t('options_tabs_traces')} hint={t('options_foldhint_traces')}>
               <TraceDashboard isDarkMode={isDarkMode} />

@@ -28,6 +28,13 @@ body {
   padding: 22px 12px 18px;
   border-right: 1px solid var(--wg-border);
 }
+.wg-options-title {
+  font-family: var(--wg-font-display);
+  font-size: 38px;
+  line-height: 1.1;
+  font-weight: 400;
+  letter-spacing: -0.02em;
+}
 @media (max-width: 767px) {
   .wg-options-side {
     width: 64px;
@@ -54,10 +61,12 @@ body {
   color: var(--wg-text);
 }
 .wg-options-nav[aria-current='page'] {
-  background: rgb(var(--wg-n-rgb) / 0.07);
+  background: rgb(var(--wg-n-rgb) / 0.09);
   color: var(--wg-text);
   font-weight: 500;
 }
+.wg-options-nav > svg { flex: none; color: var(--wg-text-3); }
+.wg-options-nav[aria-current='page'] > svg { color: var(--wg-primary-ink); }
 @media (max-width: 767px) {
   .wg-options-nav {
     justify-content: center;
@@ -73,7 +82,7 @@ body {
   overflow-x: hidden;
 }
 .wg-options-main::before {
-  /* One soft glow behind the page title, in the theme's colours. */
+  /* One soft glow behind the page title. */
   content: '';
   position: absolute;
   top: -260px;
@@ -81,19 +90,20 @@ body {
   width: 720px;
   height: 520px;
   pointer-events: none;
-  background:
-    radial-gradient(closest-side, rgb(var(--wg-primary-rgb) / 0.1), transparent),
-    radial-gradient(closest-side at 30% 60%, rgb(var(--wg-secondary-rgb) / 0.07), transparent);
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--wg-mode-auto) 14%, transparent), transparent);
 }
 .wg-options-body {
   position: relative;
   animation: wg-rise 0.4s var(--wg-ease-out) both;
 }
-.wg-fold {
-  border: 1px solid var(--wg-border);
-  border-radius: 16px;
+/* Parts under each other in one surface, a line between them. */
+.wg-folds {
+  overflow: hidden;
+  border-radius: 20px;
   background: var(--wg-surface);
+  box-shadow: 0 0 0 1px var(--wg-border), var(--wg-sh-1);
 }
+.wg-folds > * + * { border-top: 1px solid var(--wg-border); }
 .wg-fold > summary {
   display: flex;
   align-items: center;
@@ -103,8 +113,8 @@ body {
   border-radius: inherit;
   cursor: pointer;
   user-select: none;
-  padding: 16px 20px;
-  font-size: 15px;
+  padding: 20px 28px;
+  font-size: 15.5px;
   font-weight: 500;
 }
 .wg-fold > summary::-webkit-details-marker { display: none; }
@@ -117,17 +127,37 @@ body {
 .wg-fold[open] > summary > svg { transform: rotate(180deg); }
 .wg-options ::placeholder { color: var(--wg-text-3); opacity: 1; }
 .wg-unit-input input { min-height: 28px; }
-.wg-tile {
-  --wg-tile: var(--wg-primary);
-  display: inline-grid;
-  place-items: center;
-  flex: none;
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
-  color: var(--wg-tile);
-  background: color-mix(in srgb, var(--wg-tile) 14%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--wg-tile) 22%, transparent);
+/* One group of settings: a plain heading over its rows. */
+.wg-section {
+  border-radius: 20px;
+  background: var(--wg-surface);
+  box-shadow: 0 0 0 1px var(--wg-border), var(--wg-sh-1);
+}
+.wg-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+  padding: 24px 28px 8px;
+}
+.wg-section-head h2 {
+  font-size: 18px;
+  line-height: 1.3;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+.wg-section-head p {
+  margin-top: 2px;
+  font-size: 13.5px;
+  color: var(--wg-text-3);
+}
+/* A section inside a folded part is that part's content, not a card in a card. */
+.wg-fold .wg-section {
+  background: none;
+  box-shadow: none;
+}
+@media (max-width: 640px) {
+  .wg-section-head { padding: 20px 18px 6px; }
 }
 .wg-meta {
   font-size: 12px;
@@ -557,3 +587,23 @@ body {
   color: var(--wg-text);
   text-decoration: underline;
 }
+
+/* The jobs a model is picked for: one under the other with a line between, side by side on a wide screen. */
+.wg-role { padding: 22px 28px 26px; }
+.wg-role + .wg-role { border-top: 1px solid var(--wg-border); }
+@media (min-width: 1700px) {
+  .wg-role + .wg-role { border-top: 0; border-left: 1px solid var(--wg-border); }
+}
+@media (max-width: 640px) { .wg-role { padding: 18px; } }
+.wg-select {
+  height: 42px;
+  padding: 0 38px 0 14px;
+  border-radius: 12px;
+  border: 1px solid var(--wg-border-strong);
+  background: var(--wg-bg);
+  color: var(--wg-text);
+  font-size: 14px;
+  font-weight: 500;
+  transition: border-color 120ms, box-shadow 120ms;
+}
+.wg-select:hover:not(:disabled) { border-color: rgb(var(--wg-primary-rgb) / 0.45); }

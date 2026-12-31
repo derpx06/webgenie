@@ -1,19 +1,14 @@
 import { useEffect, useState } from 'react';
 import { analyticsSettingsStore, chatHistoryStore, DEFAULT_ANALYTICS_SETTINGS } from '@extension/storage';
 import { t } from '@extension/i18n';
-import { FiActivity, FiShield } from 'react-icons/fi';
 import { DashboardSection } from './shared/DashboardSection';
 import { SettingToggle } from './GeneralSettingsComponents';
-
-interface AnalyticsSettingsProps {
-  isDarkMode: boolean;
-}
 
 const MONTH_MS = 30 * 24 * 60 * 60 * 1000;
 const short = new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 });
 
 /** What this browser has used, counted here from the services' own answers, and the usage report, off until turned on. */
-export const AnalyticsSettings = ({ isDarkMode }: AnalyticsSettingsProps) => {
+export const AnalyticsSettings = () => {
   const [settings, setSettings] = useState(DEFAULT_ANALYTICS_SETTINGS);
   const [chats, setChats] = useState({ total: 0, recent: 0, messages: 0 });
 
@@ -42,7 +37,7 @@ export const AnalyticsSettings = ({ isDarkMode }: AnalyticsSettingsProps) => {
 
   return (
     <div className="flex flex-col gap-6">
-      <DashboardSection title={t('usage_title')} subtitle={t('usage_sub')} icon={<FiActivity size={20} />} isDarkMode={isDarkMode}>
+      <DashboardSection title={t('usage_title')} subtitle={t('usage_sub')}>
         <dl className="grid grid-cols-2 gap-x-6 gap-y-5 px-7 py-5 max-sm:px-4 sm:grid-cols-3">
           {stats.map(([label, value]) => (
             <div key={label} className="flex flex-col-reverse gap-0.5">
@@ -56,7 +51,7 @@ export const AnalyticsSettings = ({ isDarkMode }: AnalyticsSettingsProps) => {
         <p className="wg-meta px-7 pb-5 max-sm:px-4">{t('usage_note')}</p>
       </DashboardSection>
 
-      <DashboardSection title={t('usage_report_title')} subtitle={t('usage_report_sub')} icon={<FiShield size={20} />} isDarkMode={isDarkMode}>
+      <DashboardSection title={t('usage_report_title')} subtitle={t('usage_report_sub')}>
         <SettingToggle
           title={t('usage_report_toggle')}
           desc={t('usage_report_toggle_desc')}

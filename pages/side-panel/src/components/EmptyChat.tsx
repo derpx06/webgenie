@@ -3,7 +3,7 @@ import { t } from '@extension/i18n';
 import { REPO_URL } from '@extension/shared';
 import type { ChatSessionMetadata } from '@extension/storage';
 import type { FavoritePrompt } from '@extension/storage/lib/prompt/favorites';
-import { IconBookmark, IconClose, IconForm, IconModeResearch, IconPrice, IconSummary } from './icons';
+import { IconBookmark, IconChevron, IconClose, IconForm, IconModeResearch, IconPrice, IconSummary } from './icons';
 import { relativeTime } from './time';
 
 interface EmptyChatProps {
@@ -19,12 +19,12 @@ interface EmptyChatProps {
   children?: ReactNode;
 }
 
-/** Starting points, phrased as the tasks a person would type; each tile takes one of the theme's colours. */
+/** Starting points, phrased as the tasks a person would type. */
 const SUGGESTIONS = [
-  { Icon: IconSummary, title: () => t('empty_s1_title'), sub: () => t('empty_s1_sub'), prompt: () => t('empty_s1_prompt'), color: 'var(--wg-primary)' },
-  { Icon: IconPrice, title: () => t('empty_s2_title'), sub: () => t('empty_s2_sub'), prompt: () => t('empty_s2_prompt'), color: 'var(--wg-mode-auto)' },
-  { Icon: IconForm, title: () => t('empty_s3_title'), sub: () => t('empty_s3_sub'), prompt: () => t('empty_s3_prompt'), color: 'var(--wg-mode-swarm)' },
-  { Icon: IconModeResearch, title: () => t('empty_s4_title'), sub: () => t('empty_s4_sub'), prompt: () => t('empty_s4_prompt'), color: 'var(--wg-secondary)' },
+  { Icon: IconSummary, title: () => t('empty_s1_title'), sub: () => t('empty_s1_sub'), prompt: () => t('empty_s1_prompt') },
+  { Icon: IconPrice, title: () => t('empty_s2_title'), sub: () => t('empty_s2_sub'), prompt: () => t('empty_s2_prompt') },
+  { Icon: IconForm, title: () => t('empty_s3_title'), sub: () => t('empty_s3_sub'), prompt: () => t('empty_s3_prompt') },
+  { Icon: IconModeResearch, title: () => t('empty_s4_title'), sub: () => t('empty_s4_sub'), prompt: () => t('empty_s4_prompt') },
 ];
 
 /** Motes rising from the lamp: left %, bottom px, size px, drift px, duration s, delay s, colour. */
@@ -88,15 +88,16 @@ const EmptyChat = ({ onSelectPrompt, recentSessions = [], onSelectSession, saved
 
         <div className="flex flex-col gap-5 px-4 pb-6 pt-4">
           <div className="wg-sugg">
-            {SUGGESTIONS.map(({ Icon, title, sub, prompt, color }) => (
+            {SUGGESTIONS.map(({ Icon, title, sub, prompt }) => (
               <button key={title()} type="button" className="wg-sugg-card" onClick={() => onSelectPrompt(prompt())}>
-                <span className="wg-tile wg-tile-sm" style={{ '--wg-tile': color } as CSSProperties}>
-                  <Icon size={15} />
+                <span className="wg-tile">
+                  <Icon size={19} />
                 </span>
-                <span>
+                <span className="min-w-0 flex-1">
                   <span className="wg-sugg-title">{title()}</span>
                   <span className="wg-sugg-sub">{sub()}</span>
                 </span>
+                <IconChevron size={15} className="wg-sugg-go" />
               </button>
             ))}
           </div>
