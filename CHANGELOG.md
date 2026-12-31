@@ -34,6 +34,10 @@ update needs a higher number than the last one.
 - When a choice makes a shop drop a filter set earlier, the agent is told and can set it again.
 - On very long pages, something found with the page search can be clicked straight away.
 
+### Fixed: 1 January
+- On a list that says it holds nothing ("0 products"), another link can be opened at once; WebGenie was told to use the
+  filter first.
+
 ### Changed: a new look, 1 January
 - The panel, the settings and the agent on the page now wear the lamp's own colours, as the website does: violet on pale
   lilac in the light, saffron on deep violet in the dark. The former gold look is still there as the Lamplight theme.

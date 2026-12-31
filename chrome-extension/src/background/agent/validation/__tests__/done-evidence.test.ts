@@ -1027,6 +1027,22 @@ describe('unusedControls with a closed filter panel', () => {
   });
 });
 
+describe('unusedControls on an empty list', () => {
+  it('lets another link be opened when the list says it holds nothing', () => {
+    const filter = { tagName: 'button', attributes: {}, getAllTextTillNextClickableElement: () => 'Filters (3)' };
+    const named = (text: string) => {
+      const context = contextOnPage([text]);
+      Object.assign(context.promptState as BrowserState, { selectorMap: new Map([[34, filter]]) });
+      context.requirements = [{ requirement: '256 GB storage', status: 'pending', evidence: '' }];
+      return unusedControls(context, 'iPhone 15').length;
+    };
+    expect(named('0 products')).toBe(0);
+    expect(named('10 products')).toBe(1);
+    expect(named('0 items in your basket, 24 products')).toBe(1);
+    expect(named('Phones')).toBe(1);
+  });
+});
+
 describe('a requirement that is something to do', () => {
   it('is not judged as a filter, and its button is never named as the control to use', () => {
     const context = contextOnPage(['Your order']);

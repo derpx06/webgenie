@@ -644,6 +644,9 @@ export function inPageFrame(node: DOMElementNode): boolean {
 export function unusedControls(context: AgentContext, link: string): string[] {
   const pressed = [...informationWords(link)];
   if (PANEL_APPLY.test(link) || /^\W*(?:reset|clear|remove|undo)\b/i.test(link)) return [];
+  // A list with nothing in it has nothing to filter: another link is the way on (live, "iPhone 15" refused twice beside "0 products").
+  const counts = [...(context.promptState ? visibleText(context.promptState) : '').matchAll(/(\d[\d,.]*)\+?\s+(?:results?|items|products|matches|listings)\b/gi)];
+  if (counts.length > 0 && counts.every(([, count]) => Number(count) === 0)) return [];
   const pending = (context.requirements ?? []).filter(item => item.status === 'pending');
   if (pressed.length > 0 && pending.some(item => pressed.every(word => informationWords(item.requirement).has(word)))) return [];
   // Opening an item past a closed filter panel (live, homes were opened with "garden" and "unfurnished" pending beside
