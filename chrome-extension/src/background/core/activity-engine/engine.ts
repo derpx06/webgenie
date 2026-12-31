@@ -103,6 +103,8 @@ export class ActivityEngine {
   private _settings: GeneralSettingsConfig | null = null;
   /** Tabs told the agent is at work; null until this service worker has cleared what an earlier one left lit. */
   private _lit: Set<number> | null = null;
+  /** What the running action said when it began, in words for a person. */
+  private _doing = '';
 
   constructor(registry: TabRegistry, groupManager: TaskGroupManager) {
     this._registry = registry;
@@ -169,7 +171,14 @@ export class ActivityEngine {
     const showBorder = this._settings?.showAmbientBorder ?? true;
     const showCapsule = this._settings?.showStatusCapsule ?? true;
     // A task's start carries its id, which says nothing to a person.
-    const statusText = event.state === ExecutionState.TASK_START ? t('overlay_starting') : event.data?.details || t('overlay_working');
+    // An action's result is written for the model ("Clicked button with index 0"), so its end keeps the words it began with.
+    if (event.state === ExecutionState.ACT_START) this._doing = event.data?.details ?? '';
+    const statusText =
+      event.state === ExecutionState.TASK_START
+        ? t('overlay_starting')
+        : event.state === ExecutionState.ACT_FAIL
+          ? t('overlay_anotherWay')
+          : (event.state === ExecutionState.ACT_OK ? this._doing : event.data?.details) || t('overlay_working');
     // The overlay paints its working stages in the theme chosen in Appearance.
     const theme = THEME_RGB[(await appearanceSettingsStore.getSettings().catch(() => null))?.theme ?? 'genie'] ?? THEME_RGB.genie;
 

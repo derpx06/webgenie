@@ -95,4 +95,19 @@ describe('the on-page status', () => {
     await engine.processEvent({ actor: 'system', state: ExecutionState.TASK_START, data: { taskId: 'a0913ec4', details: 'a0913ec4' } } as unknown as AgentEvent);
     expect(shown).toEqual(['Getting started']);
   });
+
+  it('keeps the words an action began with when it ends, never the result written for the model', async () => {
+    const words: string[] = [];
+    vi.stubGlobal('chrome', { tabs: { query: async () => [], sendMessage: async (_id: number, message: { status?: string }) => void words.push(message.status ?? '') } });
+    const registry = new TabRegistry();
+    registry.register(1, 't', 'work');
+    registry.update(1, { state: TabState.PRIMARY_ACTIVE });
+    const engine = new ActivityEngine(registry, {} as unknown as TaskGroupManager);
+    engine.setCurrentTask('t', 'task', DEFAULT_GENERAL_SETTINGS);
+    const say = (state: ExecutionState, details: string) => engine.processEvent({ actor: 'navigator', state, data: { taskId: 't', details } } as unknown as AgentEvent);
+    await say(ExecutionState.ACT_START, 'Click “Add to basket”');
+    await say(ExecutionState.ACT_OK, 'Clicked button with index 0: Add to basket');
+    await say(ExecutionState.ACT_FAIL, 'Element with index 4 does not exist');
+    expect(words).toEqual(['Click “Add to basket”', 'Click “Add to basket”', "That didn't work, trying another way"]);
+  });
 });

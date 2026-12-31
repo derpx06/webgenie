@@ -2941,6 +2941,9 @@
   "overlay_starting": {
     "message": "Getting started"
   },
+  "overlay_anotherWay": {
+    "message": "That didn't work, trying another way"
+  },
   "overlay_working": {
     "message": "Working"
   },
@@ -2978,7 +2981,7 @@
     "message": "Typing in"
   },
   "doing_filling": {
-    "message": "Filling in"
+    "message": "Filling in the form"
   },
   "doing_attaching": {
     "message": "Attaching to"

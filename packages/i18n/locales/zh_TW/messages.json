@@ -2941,6 +2941,9 @@
   "overlay_starting": {
     "message": "正在開始"
   },
+  "overlay_anotherWay": {
+    "message": "沒有成功，正在換個方法"
+  },
   "overlay_working": {
     "message": "處理中"
   },
@@ -2978,7 +2981,7 @@
     "message": "正在輸入"
   },
   "doing_filling": {
-    "message": "正在填寫"
+    "message": "正在填寫表單"
   },
   "doing_attaching": {
     "message": "正在附加檔案"

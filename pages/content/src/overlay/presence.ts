@@ -502,6 +502,12 @@ export class Presence {
     this.host.style.setProperty('--wg-a', colors.primary);
     this.host.style.setProperty('--wg-b', colors.secondary);
     this.host.style.setProperty('--wg-speed', colors.speed);
+    // The light round the window keeps its theme and pace through the work: turning green, red and back at every small
+    // step it flickered the whole page. Only a wait, for the page or the person, is seen there.
+    const ambient = stageColors(stage === 'waiting' ? 'waiting' : 'comparing', this.theme);
+    this.border.style.setProperty('--wg-a', ambient.primary);
+    this.border.style.setProperty('--wg-b', ambient.secondary);
+    this.border.style.setProperty('--wg-speed', '4s');
   }
 
   /**
@@ -664,6 +670,8 @@ export class Presence {
     // The click goes to `at` when the page says where; the cursor is drawn there, not on the box's centre.
     const landing = at ? exactPoint(at, this.viewport) : point;
     this.glide(landing, CORRECT_MS);
+    // A form is one action with many fields: its words travel along from field to field.
+    if (this.chip.classList.contains('on')) this.placeChip(landing, rect);
     if (this.kind === 'click' && at) this.press(landing, 80);
     this.showHalo(rect, track ? TRAVEL_MS + TYPE_MS : CLICK_HALO_MS);
     // Typing is a walk along the field, already scheduled from where the field used to be: start it again here, or the
