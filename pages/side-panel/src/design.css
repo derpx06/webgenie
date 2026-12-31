@@ -424,11 +424,6 @@ a.wg-chip:hover {
 .wg-brand {
   display: flex;
   align-items: center;
-  /* What does not fit (the mode first, then the name) wraps onto a second line, which is cut off: never half a word, and
-     the buttons on the right are never pushed out of the panel. */
-  flex-wrap: wrap;
-  align-content: flex-start;
-  overflow: hidden;
   gap: var(--wg-s2);
   min-width: 0;
   height: 38px;
@@ -446,6 +441,21 @@ button.wg-brand {
 button.wg-brand:hover {
   background: rgb(var(--wg-n-rgb) / 0.05);
 }
+/* What does not fit (the name first: the mode is a switch) wraps onto a second line, which is cut off: never half a word,
+   and the buttons on the right are never pushed out of the panel. */
+.wg-brand-words {
+  display: flex;
+  flex-flow: row-reverse wrap;
+  justify-content: flex-end;
+  align-content: flex-start;
+  align-items: center;
+  column-gap: var(--wg-s2);
+  min-width: 0;
+  height: 24px;
+  line-height: 24px;
+  overflow: hidden;
+}
+.wg-brand-words > .wg-brand-name { order: 1; line-height: 24px; }
 .wg-brand-mark {
   width: 28px;
   height: 28px;

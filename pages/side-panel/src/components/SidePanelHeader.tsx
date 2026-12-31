@@ -76,11 +76,13 @@ const SidePanelHeader = ({
   const brand = (
     <>
       <img src={chrome.runtime.getURL('icon-128.png')} alt="" className="wg-brand-mark" />
-      <span className="wg-brand-name">WebGenie</span>
-      <span className={`wg-brand-mode wg-mode-${mode}`}>
-        <span className="wg-mode-dot" aria-hidden="true" />
-        {current.label()}
-        {!modeLocked && <IconChevron size={14} />}
+      <span className="wg-brand-words">
+        <span className="wg-brand-name">WebGenie</span>
+        <span className={`wg-brand-mode wg-mode-${mode}`}>
+          <span className="wg-mode-dot" aria-hidden="true" />
+          {current.label()}
+          {!modeLocked && <IconChevron size={14} />}
+        </span>
       </span>
     </>
   );
