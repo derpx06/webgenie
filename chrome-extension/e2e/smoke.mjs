@@ -1001,10 +1001,11 @@ try {
   // address may carry the text of a control to click there: SMOKE_SITES='https://a|Past,https://b' … --only real-pages
   // A third part sets a filter in one step: 'https://a|Job type|Permanent', or 'https://a|Filter|Permanent|Job type' inside a panel.
   // SMOKE_STATES=file keeps what the model was shown of each page.
+  // '=' before the control types into it: 'https://a|=max price|4000'.
   // An entry with no address goes on with the page before it: 'https://a|Accept cookies,|Job type|Permanent'
   const sites = (process.env.SMOKE_SITES ?? '').split(',').filter(Boolean).map(entry => entry.replaceAll('§', ',').split('|')); // § stands for a comma
   if (sites.length) {
-    const moves = sites.flatMap(([url, words, choice, filter]) => [...(url ? [act('go_to_url', { url })] : []), ...(choice ? [act('apply_filter', state => ({ index: at(state, new RegExp(words)), filter, choice }))] : words ? [click(new RegExp(words))] : [])]);
+    const moves = sites.flatMap(([url, words, choice, filter]) => [...(url ? [act('go_to_url', { url })] : []), ...(choice && words.startsWith('=') ? [act('input_text', state => ({ index: at(state, new RegExp(words.slice(1))), text: choice }))] : choice ? [act('apply_filter', state => ({ index: at(state, new RegExp(words)), filter, choice }))] : words ? [click(new RegExp(words))] : [])]);
     const names = sites.flatMap(([url, words, choice]) => [...(url ? [url] : []), ...(words ? [`  ${choice ? `filter ${words}: ${choice}` : `click ${words}`}`] : [])]);
     await scenario(
       'real-pages',
@@ -1017,7 +1018,7 @@ try {
         names.forEach((name, i) => console.log(`  ${String(took[i]?.ms).padStart(6)} ms  ${name}`));
         if (process.env.SMOKE_STATES) fs.writeFileSync(process.env.SMOKE_STATES, run.requests.filter(r => r.actor === 'navigator').map(r => r.state ?? '').join('\n=====\n'));
         check('every page was read', run.requests.filter(r => r.actor === 'navigator').length > moves.length);
-        for (const [, words, choice] of sites) if (choice) check(`${words}: "${choice}" is set`, run.requests.some(r => (r.all.includes(`chose "${choice}`) && !/does not show it as chosen/.test(r.all)) || r.all.includes(`Selected option "${choice}`)) && !run.requests.some(r => r.all.includes('does not show it yet')));
+        for (const [, words, choice] of sites) if (choice && !words.startsWith('=')) check(`${words}: "${choice}" is set`, run.requests.some(r => (r.all.includes(`chose "${choice}`) && !/does not show it as chosen/.test(r.all)) || r.all.includes(`Selected option "${choice}`)) && !run.requests.some(r => r.all.includes('does not show it yet')));
       },
     );
   }
