@@ -123,6 +123,8 @@ q.onkeydown=e=>{if(e.key==='Enter'){const first=list.textContent;out.textContent
   '/library': page('Sizes', `<h1>Sizes</h1><ul><li>Large</li></ul><div id=box style="width:200px;height:32px;border:1px solid" onmousedown="setTimeout(()=>{pop.hidden=false},150)"><span id=now>Small</span><input role=combobox aria-label=Size aria-haspopup=listbox aria-expanded=false aria-controls=none style="width:1px;height:1px;opacity:0;padding:0;border:0"></div>
     <div id=pop hidden><div style="height:0;overflow:hidden">${['small', 'large', 'Large'].map(d => `<div role=option style="height:22px">${d}</div>`).join('')}</div>${['Small', 'Medium', 'Large'].map(d => `<div class="lib-select-item"><div class="lib-select-item-option-content">${d}</div></div>`).join('')}</div><p id=out>All sizes</p>`,
     "document.querySelectorAll('.lib-select-item').forEach(o=>o.onclick=()=>{now.textContent=o.textContent;pop.hidden=true;out.textContent='Only: '+o.textContent})"),
+  // A menu of plain buttons: only the control that opened it shows what was chosen.
+  '/sorted': page('TVs', `<h1>TVs</h1><button id=s aria-expanded=false onclick="m.hidden=!m.hidden">Sort <b id=w>Most relevant</b></button><div id=m hidden>${['Most relevant', 'Most helpful', 'Newest'].map(d => `<button onclick="w.textContent='${d}';m.hidden=true;out.textContent='By: ${d}'">${d}</button>`).join('')}</div><p id=out>By: Most relevant</p>`),
   '/jobs': page('Jobs', `<h1>Jobs</h1><form onsubmit="return false"><button onclick="out.textContent='wrong Apply'">Apply now</button></form>
     <section><button aria-expanded="false" onclick="this.setAttribute('aria-expanded','true');setTimeout(()=>{panel.hidden=false},300)">Job type</button>
     <div id=panel hidden><label><input type=checkbox id=t> Temporary (9)</label><label><input type=checkbox id=p> Permanent (12)</label><label><input type=checkbox id=u> Under 50</label><label><input type=checkbox id=v> Under 25</label><button onclick="out.textContent=(p.checked?'Permanent':'')+(t.checked?'Temporary':'')+(u.checked?'Under 50':'')+(v.checked?'Under 25':'')+' jobs: 12'">Apply</button></div></section><p id=out>All jobs: 21</p>`),
@@ -793,6 +795,15 @@ try {
       await until(async () => (await shown()).includes('Only large ones'));
       check('a list whose control is hidden and whose options have no role is set', (await siteText()).includes('Only: Large'), await siteText());
       check('and it is told so', run.requests.some(r => r.all.includes('Selected option "Large"')), run.requests.at(-1)?.all.slice(-500));
+    },
+  );
+  await scenario(
+    'sort-menu',
+    { planner: [plan('Show the most helpful first'), finish('The most helpful come first.')], navigator: [go('/sorted'), act('apply_filter', state => ({ index: at(state, /Sort/), choice: 'Most helpful' })), act('done', { text: 'ok', success: true })] },
+    `Show the most helpful first on ${SITE}/sorted`,
+    async run => {
+      await until(async () => (await shown()).includes('The most helpful come first'));
+      check('a sort menu is set, and its own label is taken as the proof', (await siteText()).includes('By: Most helpful') && run.requests.some(r => /chose "Most helpful"\. It shows as chosen/.test(r.all)), run.requests.at(-1)?.all.slice(-500));
     },
   );
   await scenario(

@@ -511,7 +511,13 @@ export class InteractionHandler extends BaseHandler {
     if (apply) state = await press(apply);
     const chosen = () => {
       const now = [...state.selectorMap.values()].find(item => item.backendNodeId === id);
-      return !!now && (listed || toggleState(now) === true || now.attributes['aria-selected'] === 'true');
+      if (now && (listed || toggleState(now) === true || now.attributes['aria-selected'] === 'true')) return true;
+      // The control that opened the list now names the choice: "Sort Most relevant" became "Sort Most helpful" (live, told
+      // as not chosen six times in one task).
+      const says = (item: DOMElementNode) => ` ${name(item)} `.toLowerCase().includes(` ${picked.toLowerCase()} `);
+      const opener = [...state.selectorMap.values()].find(item => item.backendNodeId === node.backendNodeId) ??
+        [...state.selectorMap.values()].find(item => item.backendNodeId !== id && !before.has(item.backendNodeId) && item.attributes['aria-expanded'] !== undefined && says(item));
+      return !!opener && opener !== now && !says(node) && says(opener);
     };
     // A list that filters itself shows the choice, in its box or its address, a moment after the press.
     if (!chosen() && page.url() === url) {
