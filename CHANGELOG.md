@@ -20,11 +20,13 @@ update needs a higher number than the last one.
 - A list that says "Loading..." is waited for by itself, without spending a step on it.
 - A cookie notice whose buttons a page hides from scripts is answered; it was taken for a loading screen and waited for.
 - Answers of a slow model are no longer cut off seconds before they arrive.
+- A field that redraws itself when clicked gets every key: a price limit of 4000 could arrive as 0.
 - "Don't add it to the basket" no longer leads to being told to add it.
 
 ### Changed: panel and page, 31 December
 - In a narrow panel the mode switch stays and the name makes room. The first screen's button is always in sight.
 - Wide tables show that there is more to the side, long codes wrap, and menus no longer darken the panel.
+- Every screen passes an automatic accessibility check in light and dark; wide tables scroll from the keyboard.
 - On the page: a calm border, a label that travels with the cursor, and plain words ("That didn't work, trying another way").
 
 ### Added: filters set in one step, and used
