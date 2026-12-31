@@ -374,6 +374,7 @@ export class Executor {
     this.sliderChecked = false;
     this.context.cartPresses = 0;
     this.context.cartPressedOn = null;
+    this.context.cartOthers = new Set();
     this.context.scriptReads = 0;
     this.unseenGiveUpRefused = false;
     this.coverageRefused = false;

@@ -62,6 +62,7 @@ import {
   addressKey,
   userPersonalData,
   inventedPersonalData,
+  wantsInvented,
   personalDataSources,
   requirementsInQuery,
   validateActionOutcome,
@@ -70,7 +71,7 @@ import { ProgressLedger } from '../contracts';
 import { pagePath, inPageFrame, filteredList, plannedControl, unpressedApply, choicesReset, oppositeChosen, noteDropdownChoice, restOfRange, ADD_TO_CART_BUTTON, appliedOnPage, forgetControl, noteSortChosen, sliderHint, sortReset, unusedControls } from '../validation/done-evidence';
 import type { TargetFingerprint } from '../validation/types';
 import { waitForActionSettled } from '../validation/settling';
-import type { DOMElementNode } from '@src/background/browser/dom/views';
+import { DOMElementNode, type DOMTextNode } from '@src/background/browser/dom/views';
 import type { FormCommitInfo } from '@src/background/browser/page';
 
 const logger = createLogger('NavigatorAgent');
@@ -137,6 +138,20 @@ const MAX_SCRIPT_READS = 3;
 
 /** Which "Add to cart" was pressed: the page and the button's words, which name the item on a list. */
 const cartPressKey = (url: string, label: string) => `${url.split(/[?#]/)[0]} ${label}`;
+/** What an "Add to cart" button is for: the words just before it, other buttons left out (the page read has no plain boxes). */
+export function cartItem(button: DOMElementNode): string {
+  const words: string[] = [];
+  for (let node: DOMElementNode | null = button; node?.parent; node = node.parent) {
+    const siblings: DOMElementNode['children'] = node.parent.children;
+    for (const before of siblings.slice(0, siblings.indexOf(node)).reverse()) {
+      if (before instanceof DOMElementNode && before.tagName?.toLowerCase() === 'button') continue;
+      words.unshift(before instanceof DOMElementNode ? before.getAllTextTillNextClickableElement() : (before as DOMTextNode).text);
+      const text = words.join(' ').replace(/\s+/g, ' ').trim();
+      if (text.length > 14) return text.slice(-160);
+    }
+  }
+  return words.join(' ').replace(/\s+/g, ' ').trim();
+}
 
 /** Times one address may be opened with go_to_url in a task; the next open is refused. */
 const MAX_OPENS_PER_ADDRESS = 3;
@@ -951,7 +966,7 @@ export class NavigatorAgent extends BaseAgent<NavigatorResult> {
         // A second press on the same page is refused once; the cart itself says whether the first one counted.
         if (actionName === 'click_element' && this.context.cartPressedOn !== null) {
           const button = beforeState.selectorMap.get((actionArgs as { index?: number }).index ?? -1);
-          if (button && ADD_TO_CART_BUTTON.test(elementLabel(button)) && cartPressKey(beforeState.url, elementLabel(button)) === this.context.cartPressedOn) {
+          if (button && ADD_TO_CART_BUTTON.test(elementLabel(button)) && cartPressKey(beforeState.url, elementLabel(button)) === this.context.cartPressedOn && !this.context.cartOthers.has(cartItem(button))) {
             this.context.cartPressedOn = null;
             refuse('cart-again', 'Not pressed: "Add to cart" was already pressed on this page, and shops often show nothing when it worked, so pressing again may put the item in twice. Open the cart and read what it holds. If the item is not there, or this is a different item, send the same click again.');
             break;
@@ -1572,7 +1587,8 @@ export class NavigatorAgent extends BaseAgent<NavigatorResult> {
           .map(field => field.value)
           .join('\n');
         if (personalText) {
-          const invented = inventedPersonalData(personalText, personalDataSources(this.context, beforeState));
+          const cardLike = (value: string) => value.replace(/\D/g, '').length >= 13;
+          const invented = inventedPersonalData(personalText, personalDataSources(this.context, beforeState)).filter(value => cardLike(value) || !wantsInvented(this.context));
           if (invented.length > 0) {
             const msg = `Not typed: ${invented.map(value => JSON.stringify(value)).join(', ')} appears nowhere in the user's messages or on the pages you read. Never make up personal details (phone numbers, email addresses, card numbers): ask_human for them.`;
             traceGuard('invented-data', 'refused', actionName, msg);
@@ -1942,7 +1958,13 @@ export class NavigatorAgent extends BaseAgent<NavigatorResult> {
             noteSortChosen(this.context, filter || this.context.lastAct.label, choice);
           }
           if (actionName === 'click_element' && ADD_TO_CART_BUTTON.test(this.context.lastAct.label)) {
-            if (++this.context.cartPresses === 1) this.context.cartPressedOn = cartPressKey(beforeState.url, this.context.lastAct.label);
+            if (++this.context.cartPresses === 1) {
+              this.context.cartPressedOn = cartPressKey(beforeState.url, this.context.lastAct.label);
+              // The other items this list offered: the second thing asked for is one of them (live, "the two cheapest" was held back).
+              const items = [...beforeState.selectorMap.values()].filter(item => ADD_TO_CART_BUTTON.test(elementLabel(item))).map(cartItem);
+              const pressed = indexedNode ? cartItem(indexedNode) : '';
+              this.context.cartOthers = new Set(pressed ? items.filter(item => item && item !== pressed) : []);
+            }
           }
         }
         if (!UNCOUNTED_REPEATS.has(actionName)) {

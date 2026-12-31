@@ -20,6 +20,7 @@ import {
   normalizeQuestion,
   taskEntriesWith,
   inventedPersonalData,
+  wantsInvented,
   commitQuestion,
   handoverNotice,
   commitTarget,
@@ -919,6 +920,20 @@ describe('inventedPersonalData', () => {
     expect(inventedPersonalData('(555) 0100', known)).toEqual([]);
     expect(inventedPersonalData('WEB@genie.test', known)).toEqual([]);
     expect(inventedPersonalData('Flat 12', known)).toEqual([]);
+  });
+});
+
+describe('wantsInvented', () => {
+  const said = (...messages: [string, string][]) =>
+    wantsInvented({ messageManager: { getTranscript: () => messages.map(([type, content]) => ({ type, message: { content } })) } } as unknown as Parameters<typeof wantsInvented>[0]);
+
+  it('is true only when the user asks for invented details', () => {
+    expect(said(['task', 'fill this form with made up details for a test customer and submit it'])).toBe(true);
+    expect(said(['task', 'Fill in the form'], ['human_answer', 'just use fake info'])).toBe(true);
+    expect(said(['task', 'Sign up with test data'])).toBe(true);
+    expect(said(['task', "Book the delivery. Don't make up any phone numbers"])).toBe(false);
+    expect(said(['task', 'Book a blood test and give my phone number'])).toBe(false);
+    expect(said(['tool', 'use made up details'])).toBe(false);
   });
 });
 

@@ -211,6 +211,8 @@ export class AgentContext {
   cartPresses = 0;
   /** The page (address without its query) of the last "Add to cart" press, null once a second press there was refused. */
   cartPressedOn: string | null = null;
+  /** What the other "Add to cart" buttons of that page were for. */
+  cartOthers = new Set<string>();
   /** How many times in a row the page was read by script (eval_js), with nothing done on it in between. */
   scriptReads = 0;
   /** Executed actions in a row that changed nothing on the page. */

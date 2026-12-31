@@ -139,6 +139,9 @@ q.onkeydown=e=>{if(e.key==='Enter'){const first=list.textContent;out.textContent
   // A list whose series menu starts the search over and drops the colour.
   '/series': page('Shelves', `<h1>Shelves</h1><button id=s aria-haspopup=listbox aria-expanded=false>Series</button><ul id=pan role=listbox hidden><li role=option id=o>Billy</li></ul><p id=out></p>`,
     "out.textContent='Now '+location.search;s.onclick=()=>{pan.hidden=!pan.hidden;s.ariaExpanded=String(!pan.hidden)};o.onclick=()=>{location.href='/series?q=billy'}"),
+  // Two items of a list, each with its own button, and a contact form of a demo.
+  '/two': page('Two', `<h1>Two</h1><div><p>Striped wool socks</p><button class=b>Add to cart</button></div><div><p>Plain cotton scarf</p><button class=b>Add to cart</button></div><label>Email <input type=email id=m></label><p id=out>0 in cart</p>`,
+    "let n=0;for(const b of document.querySelectorAll('.b'))b.onclick=()=>{b.textContent='Remove';out.textContent=++n+' in cart'}"),
   // A two-handle price slider that takes a jump for the other handle, as a real one did.
   '/budget': page('Rooms', `<h1>Rooms</h1><div><input type=range aria-label="lowest price" min=0 max=2280 step=60 value=0><input type=range aria-label="highest price" min=0 max=2280 step=60 value=2280></div><p id=out></p>`,
     "const [a,b]=document.querySelectorAll('input');let l=0,h=2280;const show=()=>{a.value=l;b.value=h;out.textContent='Budget '+l+' to '+h};b.oninput=()=>{const v=+b.value;if(h-v>400)l=v;else h=v;show()};a.oninput=()=>{const v=+a.value;if(v-l>400)h=v;else l=v;show()};show()"),
@@ -875,6 +878,15 @@ try {
     async run => {
       await until(async () => (await shown()).includes('The Billy series is shown'));
       check('a choice that drops an earlier one says so', run.requests.some(r => /The address had \\?"color\\?" before and no longer has/.test(r.all)), run.requests.at(-1)?.all.slice(-600));
+    },
+  );
+  await scenario(
+    'two-items-and-demo-form',
+    { planner: [plan('Add both'), finish('Both are in the cart.')], navigator: [go('/two'), click(/Add to cart/), click(/Add to cart/), act('input_text', state => ({ index: at(state, /<input/), text: 'test.customer@example.com' })), act('done', { text: 'ok', success: true })] },
+    `Put both items in the cart and fill in the email with made up details on ${SITE}/two`,
+    async run => {
+      await until(async () => (await shown()).includes('Both are in the cart'));
+      check('a second, different item is added, and details the user asked to invent are typed', (await siteText()).includes('2 in cart') && !run.requests.some(r => /Not typed:|Not pressed:/.test(r.all)), `${await siteText()} ${run.requests.at(-1)?.all.match(/Not (?:typed|pressed).{0,120}/)?.[0]}`);
     },
   );
   await scenario(

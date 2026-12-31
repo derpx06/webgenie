@@ -402,6 +402,23 @@ export function personalDataSources(context: AgentContext, page: BrowserState | 
   ].join('\n');
 }
 
+const MADE_UP =
+  /\b(?:made[- ]?up|make up|invent(?:ed)?|fake|dummy|fictional|placeholder)\b[^.?!\n]{0,40}\b(?:details?|data|info(?:rmation)?|names?|e-?mails?|phones?|numbers?|values?|customers?|persons?|address(?:es)?|users?)\b|\b(?:test|sample|random) (?:data|users?|customers?|accounts?|values?)\b/gi;
+
+/**
+ * Whether the user asked for invented details in so many words ("fill it with made up details for a test customer"): only
+ * their own messages count, never a page. Live, a demo form was left without its phone and email. Card numbers stay refused.
+ */
+export function wantsInvented(context: AgentContext): boolean {
+  return context.messageManager
+    .getTranscript()
+    .filter(entry => entry.type === 'task' || entry.type === 'human_answer')
+    .some(entry => {
+      const said = String(entry.message.content);
+      return [...said.matchAll(MADE_UP)].some(found => !/\b(?:don'?t|do not|never|not|no|without|avoid)\s+(?:[\w']+\s+){0,2}$/i.test(said.slice(0, found.index)));
+    });
+}
+
 /**
  * Email addresses and phone or card numbers (7+ digits) in an action's arguments that appear nowhere in `knownText` (see
  * personalDataSources): values the model made up. Numbers are compared by their digits, so a
