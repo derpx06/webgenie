@@ -191,6 +191,13 @@ describe('slow calls', () => {
     expect(Date.now() - startedAt).toBeLessThan(1_000);
   });
 
+  it('gives the duplicate a whole limit, not the seconds left of the first call', async () => {
+    const answersAfter = (ms: number, content: string) => () => new Promise<AIMessage>(resolve => setTimeout(() => resolve(new AIMessage({ content })), ms));
+    const { chatModel, stub } = stubModel([hang, answersAfter(150, 'in its own time')]);
+    expect((await invokeLLM(chatModel, packet, { component: 'test', timeoutMs: 200, hedgeAfterMs: 120, retryDelaysMs: [] } as never)).text).toBe('in its own time');
+    expect(stub.invoke).toHaveBeenCalledTimes(2);
+  });
+
   it('sends no duplicate while the model was rate limited in the last minute', async () => {
     const options = { component: 'test', model: 'limited-model', timeoutMs: 5_000, hedgeAfterMs: 30, rateLimitDelaysMs: [1] };
     const slow = () => new Promise<AIMessage>(resolve => setTimeout(() => resolve(new AIMessage({ content: 'slow answer' })), 120));
@@ -212,6 +219,9 @@ describe('slow calls', () => {
   it('ends a stalled call on time even when the client ignores the signal', async () => {
     const stalled = { invoke: () => new Promise(() => {}) } as never;
     await expect(invokeLLM(stalled, packet, { component: 'test', model: 'stalled-model', timeoutMs: 40, hedge: 'off', retryDelaysMs: [] } as never)).rejects.toThrow(/timed out/);
+    // Each cut-off is a call that needed at least that long, so the learned limit can grow back.
+    for (let i = 0; i < 8; i++) await invokeLLM(stalled, packet, { component: 'test', model: 'cut-off', timeoutMs: 5, hedge: 'off', retryDelaysMs: [] } as never).catch(() => undefined);
+    expect(callLatencyQuantile('cut-off|small', 0.99)).toBeGreaterThanOrEqual(5);
     const stop = new AbortController();
     const call = invokeLLM(stalled, packet, { component: 'test', model: 'stalled-model', timeoutMs: 60_000, hedge: 'off', signal: stop.signal } as never);
     stop.abort();

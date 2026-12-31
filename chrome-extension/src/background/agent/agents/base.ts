@@ -917,7 +917,6 @@ function invokeHedged(model: InvokableModel, messages: BaseMessage[], options: I
   const hedgeAfterMs = options.hedgeAfterMs ?? HEDGE_AFTER_MS;
   if (hedgeAfterMs <= 0 || hedgeAfterMs >= timeoutMs) return invokeOnce(model, messages, options);
 
-  const startedAt = Date.now();
   const controllers: AbortController[] = [];
   return new Promise<AIMessage>((resolve, reject) => {
     let running = 0;
@@ -957,9 +956,11 @@ function invokeHedged(model: InvokableModel, messages: BaseMessage[], options: I
         msg: 'slow call; sending a duplicate request',
         data: { model: options.model, afterMs: hedgeAfterMs },
       });
-      launch(Math.max(1_000, timeoutMs - (Date.now() - startedAt)));
+      launch(timeoutMs);
     }, hedgeAfterMs);
-    launch(timeoutMs);
+    // The duplicate gets a whole limit and the first call as long as it: with only the time left, both were cut off seconds
+    // before the answer, and paid for (live, five times in one task, at 16.6 s for a model that takes up to 22 s).
+    launch(hedgeAfterMs + timeoutMs);
   });
 }
 
@@ -1022,6 +1023,8 @@ async function invokeOnce(
     return response;
   } catch (error) {
     const finalError = timedOut && !options.signal?.aborted ? new Error(`LLM call timed out after ${timeoutMs}ms`) : error;
+    // A call cut off took at least this long: learned from finished calls alone, the limit never grew back.
+    if (timedOut) recordCallLatency(options.latencyKey ?? options.model ?? 'default', timeoutMs);
     // The duplicate of this call answered first: not a failure.
     const superseded = options.signal?.reason === SUPERSEDED;
     record({
