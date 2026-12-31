@@ -1345,7 +1345,7 @@ describe('answers that were right and used to be sent back (live runs)', () => {
 
   it('asks for no filter for what is a deed, names no search button as a choice, and remembers earlier pages', () => {
     const context = withControls(control({ role: 'button' }, 'Filters 4'), control({ role: 'button' }, 'FIND JOBS'));
-    for (const deed of ['open first two results', 'skip promoted results']) expect(requirementProblem(context, applied(deed, 'Listing pages shown'))).toBeNull();
+    for (const deed of ['open first two results', 'skip promoted results', 'take a weight management quiz', 'fill in the form']) expect(requirementProblem(context, applied(deed, 'Listing pages shown'))).toBeNull();
     expect(requirementProblem(context, applied('open now', 'all shown are open'))).not.toBeNull();
     expect(controlFor(context, { requirement: 'permanent job type', status: 'pending' })).toBeNull();
     const list = contextOnPage(['Lamp $40.00', 'Newest first']);

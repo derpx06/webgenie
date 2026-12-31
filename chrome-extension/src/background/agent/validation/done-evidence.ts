@@ -1197,7 +1197,7 @@ function sortPressed(context: AgentContext, item: PlannerRequirement): boolean {
  * "Item added to cart dialog visible" was sent back as no filter, naming the page's "Add to cart" button as the control to
  * use, and the item was nearly bought twice. Whether it happened is for the checks of the cart and of claimed actions.
  */
-const DEED = /^(?:open\b(?! (?:now|today|tomorrow|until|till|late|to|on|at|for|source|air|\d))|visit|click|go to|skip|ignore|add|put|buy|purchase|send|submit|delete|remove|upload|subscribe|calculate|compute|sign (?:in|up|out)|log (?:in|out))\b/i;
+const DEED = /^(?:open\b(?! (?:now|today|tomorrow|until|till|late|to|on|at|for|source|air|\d))|visit|click|go to|skip|ignore|add|put|buy|purchase|send|submit|delete|remove|upload|subscribe|calculate|compute|sign (?:in|up|out)|log (?:in|out)|fill (?:in|out)|(?:take|complete|answer|play|watch|create|write|start|finish|download|post) (?:a|an|the|all|my|your|it|this|that))\b/i;
 
 /**
  * Whether the page itself shows a control of that name set: a ticked box, a chosen radio button, a pressed button, or a
