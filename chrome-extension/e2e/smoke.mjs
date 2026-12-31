@@ -142,6 +142,9 @@ q.onkeydown=e=>{if(e.key==='Enter'){const first=list.textContent;out.textContent
   // Two items of a list, each with its own button, and a contact form of a demo.
   '/two': page('Two', `<h1>Two</h1><div><p>Striped wool socks</p><button class=b>Add to cart</button></div><div><p>Plain cotton scarf</p><button class=b>Add to cart</button></div><label>Email <input type=email id=m></label><p id=out>0 in cart</p>`,
     "let n=0;for(const b of document.querySelectorAll('.b'))b.onclick=()=>{b.textContent='Remove';out.textContent=++n+' in cart'}"),
+  // A page far too long to list whole, with the wanted button near its end.
+  '/endless': page('Endless', `<h1>Endless</h1><div id=l></div><button id=z>Zebra special offer</button><p id=out></p>`,
+    "l.innerHTML=Array.from({length:900},(_,i)=>'<p><a href=\"#n'+i+'\">Listing '+i+' with a long descriptive title that fills the whole list of elements</a></p>').join('');z.onclick=()=>{out.textContent='Zebra opened'}"),
   // A two-handle price slider that takes a jump for the other handle, as a real one did.
   '/budget': page('Rooms', `<h1>Rooms</h1><div><input type=range aria-label="lowest price" min=0 max=2280 step=60 value=0><input type=range aria-label="highest price" min=0 max=2280 step=60 value=2280></div><p id=out></p>`,
     "const [a,b]=document.querySelectorAll('input');let l=0,h=2280;const show=()=>{a.value=l;b.value=h;out.textContent='Budget '+l+' to '+h};b.oninput=()=>{const v=+b.value;if(h-v>400)l=v;else h=v;show()};a.oninput=()=>{const v=+a.value;if(v-l>400)h=v;else l=v;show()};show()"),
@@ -887,6 +890,15 @@ try {
     async run => {
       await until(async () => (await shown()).includes('Both are in the cart'));
       check('a second, different item is added, and details the user asked to invent are typed', (await siteText()).includes('2 in cart') && !run.requests.some(r => /Not typed:|Not pressed:/.test(r.all)), `${await siteText()} ${run.requests.at(-1)?.all.match(/Not (?:typed|pressed).{0,120}/)?.[0]}`);
+    },
+  );
+  await scenario(
+    'found-then-clicked',
+    { planner: [plan('Open the zebra offer'), finish('The zebra offer is open.')], navigator: [go('/endless'), act('find_in_page', { query: 'Zebra special offer' }), act('click_element', state => ({ index: Number(/element \[(\d+)\][^\n]*Zebra/.exec(state)?.[1] ?? 999), target: 'Zebra special offer', commits: 'none' })), act('done', { text: 'ok', success: true })] },
+    `Open the zebra offer on ${SITE}/endless`,
+    async run => {
+      await until(async () => (await shown()).includes('The zebra offer is open'));
+      check('an element the page search named can be clicked', !run.requests.some(r => /is not in the element list you were given/.test(r.all)) && (await siteText()).includes('Zebra opened'), run.requests.at(-1)?.all.slice(-700));
     },
   );
   await scenario(

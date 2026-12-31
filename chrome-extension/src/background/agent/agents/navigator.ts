@@ -811,7 +811,9 @@ export class NavigatorAgent extends BaseAgent<NavigatorResult> {
           const args = actionArgs as { index: number; drop_on?: number };
           // An index the read did not show (quoted by an earlier error, or remembered from another read) names whatever
           // element has that number now: a live run clicked an unrelated link that way.
-          const unshown = [indexArg, args.drop_on].find(index => typeof index === 'number' && this.context.promptIndexes && !this.context.promptIndexes.has(index));
+          const unshown = [indexArg, args.drop_on].find(index => typeof index === 'number' && this.context.promptIndexes && !this.context.promptIndexes.has(index)
+            // Named by find_in_page on a page too long to list whole, and still that element (live, refused right after it was given).
+            && !(this.context.foundNodes.has(index) && this.context.foundNodes.get(index) === this.context.promptState?.selectorMap.get(index)?.backendNodeId));
           if (unshown !== undefined) {
             const msg = `Element index ${unshown} is not in the element list you were given (it may come from an earlier read or message); use an index from the current list. If what you want is not listed, bring it into the list first (open the section, menu or dialog that holds it, or scroll), then use the index the new list gives it.`;
             this.context.ledger.refused(actionName, `element index ${unshown} was not in the list you were given`);

@@ -575,6 +575,7 @@ export class ContentHandler extends BaseHandler {
         const range = ranges.find(([at]) => at >= span.start && at <= span.end) ?? ranges[0];
         const index = elementForText(selectorMap, markdown.slice(range[0], range[1]));
         listed ||= index !== null;
+        if (index !== null) this.context.foundNodes.set(index, selectorMap.get(index)?.backendNodeId);
         return `[at character ${span.start}]${index === null ? '' : ` element [${index}]`} ${passageLine(markdown, span)}`;
       });
       const more = spans.length > limit ? `\n[${spans.length - limit} more matches; narrow the query or raise max_snippets]` : '';

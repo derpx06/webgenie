@@ -211,6 +211,8 @@ export class AgentContext {
   cartPresses = 0;
   /** The page (address without its query) of the last "Add to cart" press, null once a second press there was refused. */
   cartPressedOn: string | null = null;
+  /** Elements find_in_page named, by index: the list in the prompt may have left them out. */
+  foundNodes = new Map<number, number | undefined>();
   /** What the other "Add to cart" buttons of that page were for. */
   cartOthers = new Set<string>();
   /** How many times in a row the page was read by script (eval_js), with nothing done on it in between. */
