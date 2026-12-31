@@ -20,6 +20,10 @@ update needs a higher number than the last one.
 - A list that says "Loading..." is waited for by itself, without spending a step on it.
 - A cookie notice whose buttons a page hides from scripts is answered; it was taken for a loading screen and waited for.
 - Answers of a slow model are no longer cut off seconds before they arrive.
+- A price slider with two handles is set by keys. On some sites setting the highest price moved the lowest one instead, so the wrong range was searched.
+- A sort or filter list whose real control is a hidden box opens with a click. It was refused as "collapsed", and "cheapest" was then judged by eye.
+- A task in dollars is no longer searched on a site showing another country and currency: it switches to a matching place first, or asks which one.
+- "Cheapest" is not decided by a limit the task never set, and an item must be the kind of thing asked for.
 - A field that redraws itself when clicked gets every key: a price limit of 4000 could arrive as 0.
 - "Don't add it to the basket" no longer leads to being told to add it.
 
