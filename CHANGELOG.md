@@ -10,6 +10,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 WebGenie is in beta, and its version numbers now say so. This release follows 1.1.0; browsers list it as 1.1.2.0, because an
 update needs a higher number than the last one.
 
+### Fixed: found with a real AI doing real tasks, 31 December
+- Right answers are no longer sent back for another look when the proof is there: a chosen radio button, a calculator's
+  result, an article read as it is, a date for "latest", what the chosen item's own page says, or evidence from an earlier
+  page of the task.
+- Lists built with common web libraries (React Select, Ant Design) and price menus that write "4,000" for "$4,000" are set
+  in one step. A button the page has redrawn is found again before the click.
+- A sort button that now names the choice counts as proof that the sort was set.
+- A list that says "Loading..." is waited for by itself, without spending a step on it.
+- A cookie notice whose buttons a page hides from scripts is answered; it was taken for a loading screen and waited for.
+- Answers of a slow model are no longer cut off seconds before they arrive.
+- "Don't add it to the basket" no longer leads to being told to add it.
+
+### Changed: panel and page, 31 December
+- In a narrow panel the mode switch stays and the name makes room. The first screen's button is always in sight.
+- Wide tables show that there is more to the side, long codes wrap, and menus no longer darken the panel.
+- On the page: a calm border, a label that travels with the cursor, and plain words ("That didn't work, trying another way").
+
 ### Added: filters set in one step, and used
 - A filter or sort is set in a single action: it opens the filter panel and the section in it, picks the choice, presses that
   panel's Apply and reads back what the page shows. Tried on real shop, job, course and government sites with a scripted
