@@ -1,5 +1,10 @@
-// Follow the system light/dark setting, like the panel's default.
+// The theme and light/dark setting chosen in the settings; the system's until they are read, and when nothing was chosen.
 document.documentElement.dataset.scheme = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+void chrome.storage.local.get('appearance-settings').then(({ 'appearance-settings': chosen }) => {
+  const root = document.documentElement.dataset;
+  if (chosen?.scheme === 'light' || chosen?.scheme === 'dark') root.scheme = chosen.scheme;
+  if (chosen?.theme) root.theme = chosen.theme;
+});
 
 document.addEventListener('DOMContentLoaded', () => {
   // Set up i18n text content

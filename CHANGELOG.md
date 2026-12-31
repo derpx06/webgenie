@@ -42,6 +42,7 @@ update needs a higher number than the last one.
 - Opening the settings at the address of Help no longer shows an empty page.
 - A long question in a research plan wraps instead of being cut off.
 - A step that opens a page names the site ("Opening example.com") instead of its whole address.
+- The microphone page follows the theme and the light or dark setting you chose.
 - The default-mode switch in the menu is announced properly by screen readers.
 
 ### Changed: panel and page, 31 December
