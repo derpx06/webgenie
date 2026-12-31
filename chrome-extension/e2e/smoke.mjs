@@ -120,7 +120,7 @@ q.onkeydown=e=>{if(e.key==='Enter'){const first=list.textContent;out.textContent
     "document.querySelectorAll('li').forEach(o=>o.onclick=()=>{o.setAttribute('aria-selected',o.getAttribute('aria-selected')!=='true');out.textContent='Only: '+[...document.querySelectorAll('[aria-selected=true]')].map(x=>x.textContent)})"),
   // As two much used libraries build it: the control is an input of one pixel, the options on screen carry no role, and the
   // ones that do are a hidden copy.
-  '/library': page('Sizes', `<h1>Sizes</h1><ul><li>Large</li></ul><div id=box style="width:200px;height:32px;border:1px solid" onmousedown="setTimeout(()=>{pop.hidden=false},150)"><span id=now>Small</span><input role=combobox aria-label=Size aria-haspopup=listbox aria-expanded=false aria-controls=none style="width:1px;height:1px;opacity:0;padding:0;border:0"></div>
+  '/library': page('Sizes', `<h1>Sizes</h1><ul><li>Large</li></ul><div id=box style="width:200px;height:32px;border:1px solid" onmousedown="setTimeout(()=>{pop.hidden=false},150)"><div style="overflow:hidden;height:30px;position:relative"><span id=now>Small</span><input role=combobox aria-label=Size aria-haspopup=listbox aria-expanded=false aria-controls=none style="width:1px;opacity:0;padding:0;border:0;position:relative;left:-100px;transform:scale(.01)"></div></div>
     <div id=pop hidden><div style="height:0;overflow:hidden">${['small', 'large', 'Large'].map(d => `<div role=option style="height:22px">${d}</div>`).join('')}</div>${['Small', 'Medium', 'Large'].map(d => `<div class="lib-select-item"><div class="lib-select-item-option-content">${d}</div></div>`).join('')}</div><p id=out>All sizes</p>`,
     "document.querySelectorAll('.lib-select-item').forEach(o=>o.onclick=()=>{now.textContent=o.textContent;pop.hidden=true;out.textContent='Only: '+o.textContent})"),
   // A menu of plain buttons: only the control that opened it shows what was chosen.
@@ -803,6 +803,15 @@ try {
       await until(async () => (await shown()).includes('Only large ones'));
       check('a list whose control is hidden and whose options have no role is set', (await siteText()).includes('Only: Large'), await siteText());
       check('and it is told so', run.requests.some(r => r.all.includes('Selected option "Large"')), run.requests.at(-1)?.all.slice(-500));
+    },
+  );
+  await scenario(
+    'library-list-clicked',
+    { planner: [plan('Show large ones'), finish('Only large ones are shown.')], navigator: [go('/library'), click(/role="combobox"/), click(/>Large|Large \/>/), act('done', { text: 'ok', success: true })] },
+    `Show large ones on ${SITE}/library by clicking`,
+    async run => {
+      await until(async () => (await shown()).includes('Only large ones'));
+      check('a hidden dropdown box opens with a plain click', (await siteText()).includes('Only: Large') && !run.requests.some(r => /inside a collapsed section|It has no visible area/.test(r.all)), await siteText());
     },
   );
   await scenario(

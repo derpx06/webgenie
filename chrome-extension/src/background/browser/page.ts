@@ -567,9 +567,12 @@ export function pointerTarget(el: Element): Element {
   const scroll = typeof window === 'undefined' ? { x: 0, y: 0 } : { x: window.scrollX || 0, y: window.scrollY || 0 };
   if (own.width > 1 && own.height > 1 && !(own.right + scroll.x <= 0 || own.bottom + scroll.y <= 0)) return el;
 
+  // A dropdown library's hidden input: the box drawn around it opens the list, its label only gives it the focus (live, a
+  // travel site's "Sorted by" was refused as sitting in a closed panel, and the cheapest was looked for by eye).
+  const drawnAround = el.tagName === 'INPUT' && el.getAttribute('role') === 'combobox';
   const label = Array.from((el as HTMLInputElement).labels ?? []).find(hasBox);
-  if (label) return label;
-  if (hasBox(el)) return el;
+  if (label && !drawnAround) return label;
+  if (hasBox(el) && !drawnAround) return el;
 
   // Inside the element: an inline wrapper around positioned content (a link wrapping an absolutely placed image).
   const descendant = Array.from(el.querySelectorAll('*')).find(hasBox);
@@ -598,7 +601,7 @@ export function pointerTarget(el: Element): Element {
   // on inert wrappers, prefer an ancestor whose computed `cursor` is `pointer`.
   for (let node = el.parentElement, depth = 0; node && depth < 5; node = node.parentElement, depth++) {
     if (holdsOtherControl(node) || tooLarge(node)) break;
-    if (hasBox(node)) return node;
+    if (hasBox(node) && !(drawnAround && (boxOf(node).width < 8 || boxOf(node).height < 8))) return node;
   }
   const sibling = [el.nextElementSibling, el.previousElementSibling].find(
     candidate => candidate && hasBox(candidate) && !tooLarge(candidate) && !holdsOtherControl(candidate),

@@ -200,6 +200,14 @@ describe('pointerTarget on a visually hidden input', () => {
     expect(pointerTarget(plain.el)).toBe(plain.el);
   });
 
+  it('aims at the box a dropdown library draws around its hidden input, not at its label', () => {
+    const around = { getBoundingClientRect: () => box(40, 40, 200, 32), querySelectorAll: () => [], parentElement: null };
+    const thin = { getBoundingClientRect: () => box(50, 50, 2, 20), querySelectorAll: () => [], parentElement: around };
+    const labelled = { getBoundingClientRect: () => box(40, 10, 80, 20) };
+    const el = { tagName: 'INPUT', getAttribute: () => 'combobox', labels: [labelled], getBoundingClientRect: () => box(50, 50, 1, 1), querySelectorAll: () => [], parentElement: thin };
+    expect(pointerTarget(el as unknown as Element)).toBe(around);
+  });
+
   it('does not aim elsewhere when the label is hidden too', () => {
     const { el } = input(box(50, 50, 1, 1), box(0, 0, 0, 0));
     expect(pointerTarget(el)).toBe(el);
