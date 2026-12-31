@@ -49,6 +49,12 @@ describe('absenceUnread', () => {
 });
 
 describe('inexactFilterEvidence', () => {
+  it('takes a date as the proof of what is latest, and still asks for the sort when a sort was asked for', () => {
+    const of = (requirement: string) => inexactFilterEvidence([{ requirement, status: 'applied', evidence: '"Most recent update:" "Sep 2026"' }]).length;
+    expect(of('2026 data, latest available')).toBe(0);
+    expect(of('sorted by newest')).toBe(1);
+  });
+
   it('refuses a range or a superlative whose evidence names neither the bounds nor the sort', () => {
     const inexact = inexactFilterEvidence([
       { requirement: 'built between 2004 and 2012', status: 'applied', evidence: 'Year filter applied' },

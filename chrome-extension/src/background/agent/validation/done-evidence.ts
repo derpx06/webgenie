@@ -882,7 +882,11 @@ function isInexact(item: PlannerRequirement): boolean {
   if (item.status !== 'applied') return false;
   const evidence = item.evidence ?? '';
   if (URL_EVIDENCE.test(evidence)) return false;
-  if (wantsExtreme(item.requirement)) return !SORT_EVIDENCE.test(evidence);
+  if (wantsExtreme(item.requirement)) {
+    // How recent something is shows in its date: "Most recent update: Sep 2026" was sent back for want of a sort (live).
+    const dated = /\b(?:latest|newest|most recent|recent)\b/i.test(item.requirement) && !/\b(?:sort|order)/i.test(item.requirement) && /\b20\d\d\b/.test(evidence);
+    return !dated && !SORT_EVIDENCE.test(evidence);
+  }
   const bounds = [...numbersIn(item.requirement)];
   if (bounds.length === 0) return false;
   const named = numbersIn(evidence);
