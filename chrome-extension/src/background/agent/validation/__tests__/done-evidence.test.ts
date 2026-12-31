@@ -1303,6 +1303,17 @@ describe('answers that were right and used to be sent back (live runs)', () => {
     expect(requirementProblem(context, total)).toBeNull();
   });
 
+  it('takes a filter the address holds, never the search words in it', () => {
+    const winter = applied('Winter quarter', '"Currently searching winter courses."');
+    const at = (query: string) => {
+      const context = contextOnPage(['Currently searching winter courses.', 'Filter by term']);
+      Object.assign(context.promptState as BrowserState, { url: `https://site.test/search?${query}`, selectorMap: new Map() });
+      return requirementProblem(context, winter);
+    };
+    expect(at('q=CHEM&filter-term-Winter=on')).toBeNull();
+    expect(at('q=winter+CHEM')).toBe('search-only');
+  });
+
   it('reads $100.00 as $100, and the top three results as no sort', () => {
     expect(inexactFilterEvidence([applied('price $100-$199.99', '"Remove filter by $100.00 - 199.99"'), applied('top three results', '"Portal 2", "Handshakes"')])).toEqual([]);
     expect(inexactFilterEvidence([applied('top rated', 'the first one'), applied('price $100-$199.99', '"$10.00 - 199.99"')])).toHaveLength(2);

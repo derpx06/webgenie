@@ -49,7 +49,7 @@ const FirstRun = ({ needsAcceptance, onAccept, onOpenSettings }: FirstRunProps) 
           ))}
         </ul>
 
-        <div className="mt-auto flex flex-col items-stretch gap-3">
+        <div className="wg-next mt-auto flex flex-col items-stretch gap-3">
           <button type="button" className="wg-btn wg-btn-primary wg-btn-lg" onClick={onAccept}>
             {t('disclosure_accept')}
           </button>
@@ -181,7 +181,7 @@ const ConnectStep = ({ onOpenSettings }: { onOpenSettings: () => void }) => {
           )}
         </div>
 
-        <div className="mt-auto flex flex-col items-stretch gap-3">
+        <div className="wg-next mt-auto flex flex-col items-stretch gap-3">
           <button type="submit" className="wg-btn wg-btn-primary wg-btn-lg" disabled={!key.trim() || state === 'checking'}>
             {state === 'checking' ? t('connect_checking') : t('connect_action')}
           </button>

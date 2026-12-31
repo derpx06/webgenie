@@ -499,9 +499,6 @@ button.wg-brand:hover {
 .wg-menu:popover-open {
   animation: wg-pop var(--wg-dur-2) var(--wg-ease-out);
 }
-.wg-menu::backdrop {
-  background: var(--wg-scrim);
-}
 .wg-menu-item {
   display: flex;
   align-items: flex-start;
@@ -1001,11 +998,13 @@ button.wg-brand:hover {
   color: var(--wg-text);
   word-break: break-word;
 }
-.wg-answer > :first-child {
-  animation: wg-words 0.7s var(--wg-ease-out) both;
+/* An answer appears from its first line down; the later blocks never before the earlier ones. */
+.wg-answer > * {
+  animation: wg-words 0.45s var(--wg-ease-out) var(--wg-after, 0.24s) both;
 }
-.wg-answer > :nth-child(2) { animation: wg-words 0.7s var(--wg-ease-out) 0.15s both; }
-.wg-answer > :nth-child(3) { animation: wg-words 0.7s var(--wg-ease-out) 0.3s both; }
+.wg-answer > :first-child { --wg-after: 0s; }
+.wg-answer > :nth-child(2) { --wg-after: 0.08s; }
+.wg-answer > :nth-child(3) { --wg-after: 0.16s; }
 .wg-answer p {
   margin: 0 0 10px;
 }
@@ -1060,7 +1059,9 @@ button.wg-brand:hover {
   border-radius: var(--wg-r-md);
   background: var(--wg-surface);
   border: 1px solid var(--wg-border);
-  overflow-x: auto;
+  /* A long code or address wraps: scrolled sideways in a narrow panel, its end was never seen. */
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .wg-answer pre code {
   padding: 0;
@@ -1087,9 +1088,22 @@ button.wg-brand:hover {
   border: 0;
   border-top: 1px solid var(--wg-border);
 }
-.wg-table {
+@property --wg-more {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+/* A table wider than the panel fades at the side that hides more; the fade goes as its end is reached. */
+.wg-answer > .wg-table {
   margin: 0 0 12px;
   overflow-x: auto;
+  mask-image: linear-gradient(to right, #000 calc(100% - var(--wg-more)), transparent);
+  animation: wg-words 0.45s var(--wg-ease-out) var(--wg-after, 0.24s) both, wg-more linear;
+  animation-timeline: auto, scroll(self inline);
+}
+@keyframes wg-more {
+  0%, 60% { --wg-more: 44px; }
+  100% { --wg-more: 0px; }
 }
 .wg-answer table {
   width: 100%;
@@ -1103,15 +1117,20 @@ button.wg-brand:hover {
   background: var(--wg-surface);
 }
 .wg-answer th {
-  padding: 9px 12px;
+  padding: 9px 10px;
   text-align: left;
   font-weight: var(--wg-w-medium);
   font-size: var(--wg-fs-sm);
   color: var(--wg-text-3);
 }
+/* A table scrolls sideways instead of breaking its words. */
+.wg-answer :is(th, td) {
+  word-break: normal;
+  overflow-wrap: break-word;
+}
 .wg-answer td {
-  min-width: 88px;
-  padding: 10px 12px;
+  min-width: 72px;
+  padding: 10px;
   border-top: 1px solid var(--wg-border);
   vertical-align: top;
 }
@@ -1740,4 +1759,13 @@ button.wg-brand:hover {
 .wg-foot-link:focus-visible {
   color: var(--wg-text-2);
   text-decoration: underline;
+}
+
+/* The one next step of the first screens, in sight however short the panel is. */
+.wg-next {
+  position: sticky;
+  bottom: 0;
+  margin-inline: -24px;
+  padding: 24px 24px 12px;
+  background: linear-gradient(to top, var(--wg-bg) 80%, transparent);
 }

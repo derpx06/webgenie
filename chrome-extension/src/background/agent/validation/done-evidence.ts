@@ -1215,6 +1215,20 @@ function setOnPage(context: AgentContext, item: PlannerRequirement): boolean {
   }));
 }
 
+const QUERY_PARAM = /^(?:q|query|s|k|kw|keywords?|search\w*|text|term|_nkw|field-keywords)$/i;
+
+/**
+ * Whether the address in front carries, outside its search words, what both the requirement and its evidence name: a
+ * quote "Currently searching winter courses" beside "filter-term-Winter=on" is the site's filter at work (live).
+ */
+function inAddress(context: AgentContext, item: PlannerRequirement): boolean {
+  const address = context.promptState?.url ?? '';
+  if (!URL.canParse(address)) return false;
+  const set = [...new URL(address).searchParams].filter(([name]) => !QUERY_PARAM.test(name)).map(pair => pair.join(' ').replace(/[-_.]/g, ' ')).join(' ');
+  const [has, said] = [informationWords(set), informationWords(item.evidence ?? '')];
+  return [...informationWords(item.requirement)].some(word => has.has(word) && said.has(word)) && [...numbersIn(item.requirement)].every(number => numbersIn(set).has(number));
+}
+
 /**
  * Whether the task only opened pages and read them, and the one in front offers no filter or sort: what an article says
  * is then the evidence, and there is no filter to ask for (live, a list of cities on an eclipse page, sent back twice).
@@ -1232,7 +1246,7 @@ function problemOn(context: AgentContext, page: string | null, choices: string[]
   if (page !== null && isGone(context, page, item)) return 'stale';
   if (wasChosen(choices, item)) return null;
   if (isSelfWritten(context, item)) return 'self-written';
-  if (isSearchOnly(item) && !onlyRead(context)) return 'search-only';
+  if (isSearchOnly(item) && !onlyRead(context) && !inAddress(context, item)) return 'search-only';
   if (isInexact(item) && !(wantsExtreme(item.requirement) && (noSortOffered(context) || sortPressed(context, item)))) return 'inexact';
   if (isSelfFiltered(item)) return 'unquoted';
   // Gate 1's `unconfirmed` goes here, last: a requirement with any of the problems above reports that one instead.
