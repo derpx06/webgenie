@@ -283,7 +283,9 @@ export function unbackedValues(context: AgentContext, answer: string, reportedFa
   const page = evidenceHaystack(context);
   if (page === null) return [];
   const typed = [...context.typedValues.values()].join('\n').toLowerCase();
-  return reportedValues(answer).filter(value => !page.includes(value) && !typed.includes(value));
+  // Any page of the task: what a listing showed is still true on the item opened from it.
+  const pages = [page, ...(pagesSeen.get(context)?.values() ?? [])];
+  return reportedValues(answer).filter(value => !typed.includes(value) && !pages.some(text => text.includes(value)));
 }
 
 /**
@@ -808,7 +810,8 @@ export function controlFor(context: AgentContext, item: PlannerRequirement): str
     const label = (node.attributes['aria-label'] || node.getAllTextTillNextClickableElement(2)).replace(/\s+/g, ' ').trim();
     // A native select has no text of its own: its choices say whether it sorts.
     if (!label && tag === 'select' && wantsExtreme(item.requirement) && SORT_EVIDENCE.test(`${node.attributes.value ?? ''} ${node.attributes.options ?? ''}`)) return `[${index}] "${(node.attributes.value ?? 'sort').slice(0, 30)}"`;
-    if (!label || label.length > 30 || ACCOUNT_ACTION.test(label)) continue;
+    // "FIND JOBS" sends a search; it is no choice of "permanent job type".
+    if (!label || label.length > 30 || ACCOUNT_ACTION.test(label) || /^\W*(?:find|search|browse|see|view)\b/i.test(label)) continue;
     const has = [...labelWords(label)];
     // A tab named "Reviews" is a part of the page, not a rating filter (live, it was named as one in three runs).
     if ((has.length > 0 && has.every(word => wanted.has(word))) || (role !== 'tab' && sameKind(item.requirement, label)) || (wantsExtreme(item.requirement) && SORT_CONTROL.test(label))) return `[${index}] "${label}"`;
@@ -1192,7 +1195,7 @@ function sortPressed(context: AgentContext, item: PlannerRequirement): boolean {
  * "Item added to cart dialog visible" was sent back as no filter, naming the page's "Add to cart" button as the control to
  * use, and the item was nearly bought twice. Whether it happened is for the checks of the cart and of claimed actions.
  */
-const DEED = /^(?:open (?:the|each|every|both|it|its|a)\b|visit|click|go to|add|put|buy|purchase|send|submit|delete|remove|upload|subscribe|calculate|compute|sign (?:in|up|out)|log (?:in|out))\b/i;
+const DEED = /^(?:open\b(?! (?:now|today|tomorrow|until|till|late|to|on|at|for|source|air|\d))|visit|click|go to|skip|ignore|add|put|buy|purchase|send|submit|delete|remove|upload|subscribe|calculate|compute|sign (?:in|up|out)|log (?:in|out))\b/i;
 
 /**
  * Whether the page itself shows a control of that name set: a ticked box, a chosen radio button, a pressed button, or a

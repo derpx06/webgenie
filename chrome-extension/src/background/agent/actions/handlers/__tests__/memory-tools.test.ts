@@ -144,7 +144,7 @@ describe('assert', () => {
 
   it('sends back once a success stating a value no page showed and no assert passed', async () => {
     const { prompts } = await finishOn(['The Blue Widget costs $42.00'], [], 'The Blue Widget costs $19.00');
-    expect(prompts).toContain('the answer states "19.00", which the current page does not show');
+    expect(prompts).toContain('the answer states "19.00", which no page of this task has shown');
   });
 
   it('accepts the same answer once a claim is backed', async () => {
@@ -153,13 +153,13 @@ describe('assert', () => {
       [call('assert', { claim: 'The widget costs $42.00', evidence: 'The Blue Widget costs $42.00' })],
       'The Blue Widget costs $42.00',
     );
-    expect(prompts).not.toContain('which the current page does not show');
+    expect(prompts).not.toContain('which no page of this task has shown');
     expect(answer).toBe('The Blue Widget costs $42.00');
   });
 
   it('does not ask an answer of absence for evidence it cannot have', async () => {
     const { prompts } = await finishOn(['Nothing here'], [], 'No widget under 19 dollars was found on the site.');
-    expect(prompts).not.toContain('which the current page does not show');
+    expect(prompts).not.toContain('which no page of this task has shown');
   });
 });
 
@@ -176,7 +176,7 @@ describe('save_findings with a source', () => {
     expect(context.findings).toEqual(['Widget price $42.00 — "The Blue Widget costs $42.00" — https://shop.test/item']);
     expect(prompts).toContain('Not saved: the quote is not on the current page');
     expect(context.assertions).toMatchObject([{ claim: 'Widget price $42.00', passed: true, url: 'https://shop.test/item' }]);
-    expect(prompts).not.toContain('which the current page does not show');
+    expect(prompts).not.toContain('which no page of this task has shown');
     expect(answer).toBe('The Blue Widget costs $42.00');
   });
 

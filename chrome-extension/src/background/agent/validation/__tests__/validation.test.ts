@@ -1312,7 +1312,8 @@ describe('a number shown with other zero padding', () => {
     expect(samePaddedNumber('3', '03')).toBe(true);
     expect(samePaddedNumber('03', '3')).toBe(true);
     expect(samePaddedNumber('3', '3.00')).toBe(true);
-    for (const [typed, shown] of [['3', '30'], ['10', '1'], ['02134', '2134'], ['12345678901234567', '12345678901234568'], ['3', ''], ['a3', '03']]) {
+    for (const [typed, shown] of [['200', '$200'], ['1500', '1,500.00'], ['5551234567', '(555) 123-4567']]) expect(samePaddedNumber(typed, shown), shown).toBe(true);
+    for (const [typed, shown] of [['5', '-5'], ['1.5', '15'], ['1,5', '15'], ['3', '30'], ['10', '1'], ['02134', '2134'], ['12345678901234567', '12345678901234568'], ['3', ''], ['a3', '03']]) {
       expect(samePaddedNumber(typed, shown), `${typed} ${shown}`).toBe(false);
     }
   });

@@ -516,6 +516,10 @@ export class NavigatorAgent extends BaseAgent<NavigatorResult> {
     if (atBoundary(carriesQuery ? exact.toLowerCase() : path)) return true;
     if (this.context.visitedUrls.has(carriesQuery ? exact : path)) return true;
     if (this.context.offeredUrls?.has(carriesQuery ? exact : path)) return true;
+    // The same address with its parameters in another order carries nothing new (a run was refused the list it had just
+    // left, retyped in its own order).
+    const inOrder = (key: string) => [...new URLSearchParams(key.slice(key.indexOf('?')))].map(pair => pair.join('=')).sort().join('&');
+    if (carriesQuery && [...this.context.visitedUrls, ...(this.context.offeredUrls ?? [])].some(seen => seen.startsWith(`${path}?`) && inOrder(seen) === inOrder(exact))) return true;
     // The home page of a site this task has been on: it carries nothing and does nothing (a run was refused the home page
     // of the very site it was reading).
     const host = path.split('/')[0];

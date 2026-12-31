@@ -1327,6 +1327,19 @@ describe('answers that were right and used to be sent back (live runs)', () => {
     expect(saysAbsent('There is no such model.')).toBe(true);
   });
 
+  it('asks for no filter for what is a deed, names no search button as a choice, and remembers earlier pages', () => {
+    const context = withControls(control({ role: 'button' }, 'Filters 4'), control({ role: 'button' }, 'FIND JOBS'));
+    for (const deed of ['open first two results', 'skip promoted results']) expect(requirementProblem(context, applied(deed, 'Listing pages shown'))).toBeNull();
+    expect(requirementProblem(context, applied('open now', 'all shown are open'))).not.toBeNull();
+    expect(controlFor(context, { requirement: 'permanent job type', status: 'pending' })).toBeNull();
+    const list = contextOnPage(['Lamp $40.00', 'Newest first']);
+    Object.assign(list.promptState as BrowserState, { url: 'https://site.test/list' });
+    notePageSeen(list);
+    list.nSteps = 4;
+    list.promptState = { ...contextOnPage(['Lamp']).promptState, url: 'https://site.test/lamp' } as BrowserState;
+    expect(unbackedValues(list, 'The lamp costs $40.00, not $55.00.', false)).toEqual(['55.00']);
+  });
+
   it('takes no question of a page for a filter section', () => {
     const context = withControls({ tagName: 'button', attributes: { 'aria-expanded': 'false' }, getAllTextTillNextClickableElement: () => 'What is a good percentile?' });
     context.recentActions = [];

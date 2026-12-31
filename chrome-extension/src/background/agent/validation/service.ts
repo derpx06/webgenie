@@ -1093,9 +1093,12 @@ export interface ValidateActionOutcomeInput {
   result: ActionResult;
 }
 
-/** The same number with other zero padding: "3" shown as "03" or "3.00". Never "3" and "30". */
+/**
+ * The same number as the field writes it: "3" shown as "03" or "3.00", "200" as "$200", "1500" as "1,500", a phone number
+ * with its brackets and dashes. Never "3" and "30".
+ */
 export function samePaddedNumber(typed: string, shown: string | null | undefined): boolean {
-  const [a, b] = [typed.trim(), (shown ?? '').trim()];
+  const [a, b] = [typed, shown ?? ''].map(value => value.replace(/[\p{Sc}\s()%]/gu, '').replace(/(?<=\d)-(?=\d)|,(?=\d{3}(?!\d))/g, ''));
   if (![a, b].every(value => /^\d+(\.\d+)?$/.test(value))) return false;
   // Compared as text: long numbers lose digits as floats.
   const plain = (value: string) => value.replace(/^0+(?=\d)/, '').replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '');

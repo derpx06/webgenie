@@ -688,7 +688,7 @@ export class Executor {
     const unbacked = this.unevidencedRefused ? [] : unbackedValues(context, answer, this.doneReportedFailure, this.tasks.join('\n'));
     if (unbacked.length > 0) {
       this.unevidencedRefused = true;
-      return this.refuseCompletion(planOutput, `Not done: the answer states ${unbacked.slice(0, 5).map(value => JSON.stringify(value)).join(', ')}, which the current page does not show, and no claim in this task was ever checked against a page. Go to the page that shows each value, read it (read_page or find_in_page) and call assert with the claim and the page's own words for it; report nothing an assert did not pass.`);
+      return this.refuseCompletion(planOutput, `Not done: the answer states ${unbacked.slice(0, 5).map(value => JSON.stringify(value)).join(', ')}, which no page of this task has shown, and no claim in this task was ever checked against a page. Go to the page that shows each value, read it (read_page or find_in_page) and call assert with the claim and the page's own words for it; report nothing an assert did not pass.`);
     }
     return this.acceptCompletion(answer, requirements);
   }
