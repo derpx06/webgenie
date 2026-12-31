@@ -213,7 +213,8 @@ describe('searchOnlyEvidence', () => {
     const field = applied('under $40', 'The max price field shows 40');
     const url = applied('under $40', 'URL has price=0-40');
     const selected = applied('blue', '"Blue (167)" selected in color facet');
-    expect(searchOnlyEvidence([shown, visible, filter, field, url, selected])).toEqual([shown, visible]);
+    const own = applied('MP4 format', 'File page shows "MP4"');
+    expect(searchOnlyEvidence([shown, visible, filter, field, url, selected, own])).toEqual([shown, visible]);
   });
 });
 

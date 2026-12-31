@@ -846,6 +846,8 @@ export function searchOnlyEvidence(requirements: PlannerRequirement[]): PlannerR
 
 /** Evidence that describes what the page's items look like (values seen in them), which says nothing about a control. */
 const DESCRIBES_ITEMS = /\b(search(es|ed|ing)?|results?|listings?|matches|titles?|shown|showing|shows|displayed|visible|listed|appear(s|ing)?|e\.g\.|for example|all (the )?(items|prices|products|listings))\b/i;
+/** The page of the one item chosen: 'File page shows "MP4"' settles it for that item, whatever the list was filtered by (live). */
+const ITEM_PAGE = /\b(?:file|item|product|details?|article|recipe|job|property|event|course|profile|paper|book|movie|hotel|vehicle)(?:'s)?(?: own)? page\b/i;
 /** Evidence that names a control or its state: a filter, sort, selection, field, slider or an address parameter. */
 const NAMES_CONTROL =
   /\b(filter(s|ed)?|sort(ed)?|selected|checked|chip|facet|option|toggle|refine(d|ment)?|url|parameter|field|input|slider|dropdown|menu|control|button|checkbox|radio|min(imum)?|max(imum)?|set to|applied)\b|[\w-]+=\S/i;
@@ -856,7 +858,7 @@ const NAMES_CONTROL =
  * ceiling was set. Values read off the results are not a filter the site applied.
  */
 function isSearchOnly(item: PlannerRequirement): boolean {
-  return item.status === 'applied' && !!item.evidence && DESCRIBES_ITEMS.test(item.evidence) && !NAMES_CONTROL.test(item.evidence);
+  return item.status === 'applied' && !!item.evidence && DESCRIBES_ITEMS.test(item.evidence) && !NAMES_CONTROL.test(item.evidence) && !ITEM_PAGE.test(item.evidence);
 }
 
 /** A requirement naming a range: a number with a bound word, or two numbers with a dash between them. */
