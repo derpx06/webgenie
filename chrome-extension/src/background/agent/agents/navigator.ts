@@ -67,7 +67,7 @@ import {
   validateActionOutcome,
 } from '../validation/service';
 import { ProgressLedger } from '../contracts';
-import { pagePath, filteredList, plannedControl, unpressedApply, choicesReset, oppositeChosen, noteDropdownChoice, restOfRange, ADD_TO_CART_BUTTON, appliedOnPage, forgetControl, noteSortChosen, sliderHint, sortReset, unusedControls } from '../validation/done-evidence';
+import { pagePath, inPageFrame, filteredList, plannedControl, unpressedApply, choicesReset, oppositeChosen, noteDropdownChoice, restOfRange, ADD_TO_CART_BUTTON, appliedOnPage, forgetControl, noteSortChosen, sliderHint, sortReset, unusedControls } from '../validation/done-evidence';
 import type { TargetFingerprint } from '../validation/types';
 import { waitForActionSettled } from '../validation/settling';
 import type { DOMElementNode } from '@src/background/browser/dom/views';
@@ -991,7 +991,8 @@ export class NavigatorAgent extends BaseAgent<NavigatorResult> {
         if (picked && this.context.unusedControlsRefused < 2) {
           const link = picked;
           // Putting an item in the cart commits to it as opening it does (live, a sofa went in with "cheapest" and "leather" unapplied).
-          const picksItem = link && ((link.tagName?.toLowerCase() === 'a' && !/^(#|\/?$)/.test(link.attributes.href ?? '#')) || ADD_TO_CART_BUTTON.test(elementLabel(link)));
+          // Not a link of the site's menu: "iPhone" there opens the list, it is no item of it (live, refused twice in a phone shop).
+          const picksItem = link && !inPageFrame(link) && link.attributes.role !== 'menuitem' && ((link.tagName?.toLowerCase() === 'a' && !/^(#|\/?$)/.test(link.attributes.href ?? '#')) || ADD_TO_CART_BUTTON.test(elementLabel(link)));
           const unused = picksItem ? unusedControls(this.context, elementLabel(link)) : [];
           const goal = (this.context.currentContract?.goal ?? '').toLowerCase();
           const planned = unused.some(item => goal.includes(item.slice(item.lastIndexOf('] "') + 3, -1).toLowerCase()));

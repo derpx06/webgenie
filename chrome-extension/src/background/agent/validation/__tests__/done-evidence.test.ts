@@ -10,7 +10,7 @@ import { DOMElementNode, DOMTextNode } from '../../../browser/dom/views';
 import type MessageManager from '../../messages/service';
 import type { EventManager } from '../../event/manager';
 import type { NextStepContract } from '../../contracts';
-import { saysAbsent, unopenedSections, partOfSlider, linkNotOpened, countAgainstAnswer, asksVisual, restOfRange, noteDropdownChoice, choicesReset, oppositeChosen, plansControl, plansMove, filteredList, untickedChoices, siteLoadedElsewhere, linksLikeTask, quoteContext, unopenedWays, cartLines, datesOutsideTaskPeriod, unusedControls, saidNotGiven, savedBefore, conditionCues, endsOnUnsubmittedChoice, endsOnOpenedPanel, endsOnBlockedPage, pricesOutsideTaskRange, absenceUnderexplored, absenceUnread, answerAnchors, answerGaps, appliedOnPage, doneEvidence, mergeRequirements, requirementKey, userChanges, requirementProblem, requirementProblems, searchOnlyEvidence, inexactFilterEvidence, staleRequirements, unmatchedRequirements, reportsRefusal, notePageSeen, unbackedValues, cartUnseen, controlFor, unpressedApply, ADD_TO_CART_BUTTON, rememberControls, forgetControl, skippedControls, noteSortChosen, sortReset, unsortedExtreme } from '../done-evidence';
+import { inPageFrame, saysAbsent, unopenedSections, partOfSlider, linkNotOpened, countAgainstAnswer, asksVisual, restOfRange, noteDropdownChoice, choicesReset, oppositeChosen, plansControl, plansMove, filteredList, untickedChoices, siteLoadedElsewhere, linksLikeTask, quoteContext, unopenedWays, cartLines, datesOutsideTaskPeriod, unusedControls, saidNotGiven, savedBefore, conditionCues, endsOnUnsubmittedChoice, endsOnOpenedPanel, endsOnBlockedPage, pricesOutsideTaskRange, absenceUnderexplored, absenceUnread, answerAnchors, answerGaps, appliedOnPage, doneEvidence, mergeRequirements, requirementKey, userChanges, requirementProblem, requirementProblems, searchOnlyEvidence, inexactFilterEvidence, staleRequirements, unmatchedRequirements, reportsRefusal, notePageSeen, unbackedValues, cartUnseen, controlFor, unpressedApply, ADD_TO_CART_BUTTON, rememberControls, forgetControl, skippedControls, noteSortChosen, sortReset, unsortedExtreme } from '../done-evidence';
 import { linksLike, noteLinksSeen, noteMissing } from '../seen-links';
 import { AgentStepRecord } from '../../history';
 import { titleFromTask } from '../../../core/task-groups/manager';
@@ -1004,6 +1004,13 @@ describe('unusedControls after a choice was made in a menu', () => {
 });
 
 describe('unusedControls with a closed filter panel', () => {
+  it('knows a link of the site menu, which is no item of a list', () => {
+    const nav = { tagName: 'nav', attributes: {}, parent: null };
+    const link = (parent: unknown) => ({ tagName: 'a', attributes: {}, parent: { tagName: 'ul', attributes: {}, parent } }) as unknown as Parameters<typeof inPageFrame>[0];
+    expect(inPageFrame(link(nav))).toBe(true);
+    expect(inPageFrame(link(null))).toBe(false);
+  });
+
   it('names the panel for a condition no control in view applies, until the panel was opened', () => {
     const context = contextOnPage(['Homes to rent']);
     const button = (label: string, attributes = {}) => ({ tagName: 'button', attributes, getAllTextTillNextClickableElement: () => label });

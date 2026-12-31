@@ -629,7 +629,7 @@ export function unmatchedRequirements(context: AgentContext, requirements: Plann
 }
 
 /** Whether an element sits in the page's menu, header or footer: a "Cards" menu there filters nothing. */
-function inPageFrame(node: DOMElementNode): boolean {
+export function inPageFrame(node: DOMElementNode): boolean {
   for (let up = node.parent; up; up = up.parent) {
     if (/^(nav|header|footer)$/i.test(up.tagName ?? '') || /^(navigation|banner|contentinfo)$/.test(up.attributes?.role ?? '')) return true;
   }
