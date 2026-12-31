@@ -3398,6 +3398,25 @@ export default class Page {
     }
     const same = (value: string) => value.replace(/\s+/g, ' ').trim() === expected.replace(/\s+/g, ' ').trim();
     let actual = await readBack();
+    // A field that opens a panel with a search box of its own hands the typing over: that box has the text, or takes it now
+    // (live, "From" and "To" of a travel site were called empty with the airports already listed under the panel's box).
+    if (actual.trim() === '' && expected.trim() && field.mode === 'insert' && !field.secret) {
+      const taken = (
+        await handle.evaluateHandle(el => {
+          let active = el.ownerDocument.activeElement;
+          while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+          const box = active?.getBoundingClientRect();
+          const text = active instanceof HTMLTextAreaElement || (active instanceof HTMLInputElement && /^(text|search|tel|email|url|number)$/.test(active.type));
+          return text && active !== el && box && box.width > 8 && box.height > 8 && !(active as HTMLInputElement).readOnly ? active : null;
+        })
+      ).asElement() as ElementHandle<HTMLInputElement> | null;
+      if (taken) {
+        const value = () => taken.evaluate(el => el.value);
+        if ((await value()) === '') await withTimeout(this._puppeteerPage!.keyboard.type(text, { delay: typingDelayMs(text.length) }), 2000 + text.length * 70, 'typing');
+        const now = await value();
+        if (same(now)) return { matched: true, secret: false, actualLength: now.length, actual: now };
+      }
+    }
     // Only a field the text never reached: one that shortened or formatted it (a limit, a phone mask) has it already.
     if (!same(actual) && field.mode === 'insert' && (actual.trim() === '' || actual === shownBefore)) {
       // Some pages swallow inserted text; set the value directly once and let the page's listeners see it.

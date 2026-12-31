@@ -643,7 +643,7 @@ function inPageFrame(node: DOMElementNode): boolean {
  */
 export function unusedControls(context: AgentContext, link: string): string[] {
   const pressed = [...informationWords(link)];
-  if (PANEL_APPLY.test(link)) return [];
+  if (PANEL_APPLY.test(link) || /^\W*(?:reset|clear|remove|undo)\b/i.test(link)) return [];
   const pending = (context.requirements ?? []).filter(item => item.status === 'pending');
   if (pressed.length > 0 && pending.some(item => pressed.every(word => informationWords(item.requirement).has(word)))) return [];
   // Opening an item past a closed filter panel (live, homes were opened with "garden" and "unfurnished" pending beside

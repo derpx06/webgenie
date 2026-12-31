@@ -1011,6 +1011,7 @@ describe('unusedControls with a closed filter panel', () => {
     context.requirements = ['garden', 'newest first', 'add to cart'].map(requirement => ({ requirement, status: 'pending' as const, evidence: '' }));
     show(button('Filters (3)'));
     expect(unusedControls(context, 'Hazel Grove')).toEqual(['"garden": [62] "Filters (3)"']);
+    expect(unusedControls(context, 'reset filters')).toEqual([]);
     show(button('Filters (3)', { 'aria-expanded': 'true' }));
     expect(unusedControls(context, 'Hazel Grove')).toEqual([]);
     show(button('Filters (3)'));

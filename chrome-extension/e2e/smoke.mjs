@@ -130,6 +130,9 @@ q.onkeydown=e=>{if(e.key==='Enter'){const first=list.textContent;out.textContent
   // The price box redraws itself while the first keys arrive, and takes its value when it is left.
   '/redraw': page('Flats', `<h1>Flats</h1><input aria-label="max price" value="No Max"><p id=out>All flats</p>`,
     "const f=document.querySelector('input');let until=0;f.onfocus=()=>{until=Date.now()+70};f.onkeydown=()=>{if(Date.now()<until)f.select()};f.onblur=()=>{out.textContent='Up to '+f.value}"),
+  // An airport field that opens a panel whose own box takes the typing, a moment after the click.
+  '/fly': page('Fly', `<h1>Fly</h1><input aria-label="From" id=f><div id=pan hidden><input aria-label="City or airport" id=c style="width:200px;height:24px"><button id=pick hidden>LaGuardia</button></div><p id=out>No airport</p>`,
+    "f.onfocus=()=>{f.value='';pan.hidden=false;c.focus()};f.oninput=()=>{f.value=''};c.oninput=()=>{pick.hidden=c.value!=='New York'};pick.onclick=()=>{out.textContent='From LaGuardia';pan.hidden=true}"),
   // A two-handle price slider that takes a jump for the other handle, as a real one did.
   '/budget': page('Rooms', `<h1>Rooms</h1><div><input type=range aria-label="lowest price" min=0 max=2280 step=60 value=0><input type=range aria-label="highest price" min=0 max=2280 step=60 value=2280></div><p id=out></p>`,
     "const [a,b]=document.querySelectorAll('input');let l=0,h=2280;const show=()=>{a.value=l;b.value=h;out.textContent='Budget '+l+' to '+h};b.oninput=()=>{const v=+b.value;if(h-v>400)l=v;else h=v;show()};a.oninput=()=>{const v=+a.value;if(v-l>400)h=v;else l=v;show()};show()"),
@@ -839,6 +842,15 @@ try {
     async run => {
       await until(async () => (await shown()).includes('Flats up to 4000'));
       check('a field that redraws on focus gets every key', (await siteText()).includes('Up to 4000'), await siteText());
+    },
+  );
+  await scenario(
+    'field-opens-panel',
+    { planner: [plan('Set the airport'), finish('Flying from LaGuardia.')], navigator: [go('/fly'), act('input_text', state => ({ index: at(state, /"From"/), text: 'New York' })), click(/LaGuardia/), act('done', { text: 'ok', success: true })] },
+    `Set the airport to New York LaGuardia on ${SITE}/fly`,
+    async run => {
+      await until(async () => (await shown()).includes('Flying from LaGuardia'));
+      check('typing follows the cursor into the panel a field opens', (await siteText()).includes('From LaGuardia') && !run.requests.some(r => r.all.includes('still empty after typing')), await siteText());
     },
   );
   await scenario(
