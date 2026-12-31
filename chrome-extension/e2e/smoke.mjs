@@ -136,6 +136,9 @@ q.onkeydown=e=>{if(e.key==='Enter'){const first=list.textContent;out.textContent
   // A filter panel that opens over the button that opened it, its choices in closed sections.
   '/drawer': page('Sofas', `<h1>Sofas</h1><button id=all aria-haspopup=menu>All filters</button><p id=out>All sofas</p><div id=pan hidden style="position:fixed;inset:0;background:#fff"><h2>Filter and sort</h2><button>Close</button><button id=col aria-expanded=false>Color</button><div id=cs hidden><label><input type=checkbox id=gray>Gray</label></div></div>`,
     "all.onclick=()=>{pan.hidden=false};col.onclick=()=>{cs.hidden=!cs.hidden;col.ariaExpanded=String(!cs.hidden)};gray.onchange=()=>{out.textContent='Gray sofas'}"),
+  // A list whose series menu starts the search over and drops the colour.
+  '/series': page('Shelves', `<h1>Shelves</h1><button id=s aria-haspopup=listbox aria-expanded=false>Series</button><ul id=pan role=listbox hidden><li role=option id=o>Billy</li></ul><p id=out></p>`,
+    "out.textContent='Now '+location.search;s.onclick=()=>{pan.hidden=!pan.hidden;s.ariaExpanded=String(!pan.hidden)};o.onclick=()=>{location.href='/series?q=billy'}"),
   // A two-handle price slider that takes a jump for the other handle, as a real one did.
   '/budget': page('Rooms', `<h1>Rooms</h1><div><input type=range aria-label="lowest price" min=0 max=2280 step=60 value=0><input type=range aria-label="highest price" min=0 max=2280 step=60 value=2280></div><p id=out></p>`,
     "const [a,b]=document.querySelectorAll('input');let l=0,h=2280;const show=()=>{a.value=l;b.value=h;out.textContent='Budget '+l+' to '+h};b.oninput=()=>{const v=+b.value;if(h-v>400)l=v;else h=v;show()};a.oninput=()=>{const v=+a.value;if(v-l>400)h=v;else l=v;show()};show()"),
@@ -863,6 +866,15 @@ try {
     async run => {
       await until(async () => (await shown()).includes('Gray sofas are shown'));
       check('an open filter panel is used, not closed', (await siteText()).includes('Gray sofas') && !run.requests.some(r => /covered by <div> "Filter and sort"/.test(r.all.split('Current browser state').at(0))), await siteText());
+    },
+  );
+  await scenario(
+    'filter-dropped',
+    { planner: [plan('Show the series'), finish('The Billy series is shown.')], navigator: [go('/series?q=shelf&color=black'), act('apply_filter', state => ({ index: at(state, />Series/), choice: 'Billy' })), act('done', { text: 'ok', success: true })] },
+    `Show black Billy shelves on ${SITE}/series`,
+    async run => {
+      await until(async () => (await shown()).includes('The Billy series is shown'));
+      check('a choice that drops an earlier one says so', run.requests.some(r => /The address had \\?"color\\?" before and no longer has/.test(r.all)), run.requests.at(-1)?.all.slice(-600));
     },
   );
   await scenario(

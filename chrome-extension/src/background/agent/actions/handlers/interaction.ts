@@ -538,8 +538,12 @@ export class InteractionHandler extends BaseHandler {
     const [from, to] = [url, page.url()].map(address => new URL(address).pathname.replace(/\/$/, ''));
     const left = moved && to !== from && !(from && to.startsWith(`${from}/`));
     const passed = !leftAlone && !left && (set || moved || !!pressed);
+    // Some choices start the list over (live, picking a series on a furniture shop dropped the colour and the sort).
+    const kept = new URL(page.url()).searchParams;
+    const lost = moved ? [...new URL(url).searchParams.keys()].filter(key => !kept.has(key) && !/^(?:p|pg|page|start|offset|cursor)$/i.test(key)) : [];
+    const dropped = lost.length > 0 && !left ? ` The address had ${lost.map(key => `"${key}"`).join(', ')} before and no longer has: what was set there may be gone, so look and set it again.` : '';
     return finish(
-      `Filter "${filter}": chose "${picked}"${pressed ? ` and pressed "${pressed}"` : ''}.${set ? ' It shows as chosen.' : ''}${moved ? ` The address is now ${page.url()}.` : ''}${leftAlone ? ` "${leftAlone}" was not pressed, because it may send a form: if it only applies the filter, press it with click_element.` : left ? ' That is another page than the list this started from: check that what was searched for and set before still holds there; if not, go_back and use the filter of the list itself.' : passed ? ' Check that the list changed; this wording is evidence for the requirement.' : ' The page does not show it as chosen yet: look for it before going on.'}`,
+      `Filter "${filter}": chose "${picked}"${pressed ? ` and pressed "${pressed}"` : ''}.${set ? ' It shows as chosen.' : ''}${moved ? ` The address is now ${page.url()}.` : ''}${leftAlone ? ` "${leftAlone}" was not pressed, because it may send a form: if it only applies the filter, press it with click_element.` : left ? ' That is another page than the list this started from: check that what was searched for and set before still holds there; if not, go_back and use the filter of the list itself.' : passed ? ' Check that the list changed; this wording is evidence for the requirement.' : ' The page does not show it as chosen yet: look for it before going on.'}${dropped}`,
       passed,
     );
   }
