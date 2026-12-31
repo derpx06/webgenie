@@ -133,6 +133,9 @@ q.onkeydown=e=>{if(e.key==='Enter'){const first=list.textContent;out.textContent
   // An airport field that opens a panel whose own box takes the typing, a moment after the click.
   '/fly': page('Fly', `<h1>Fly</h1><input aria-label="From" id=f><div id=pan hidden><input aria-label="City or airport" id=c style="width:200px;height:24px"><button id=pick hidden>LaGuardia</button></div><p id=out>No airport</p>`,
     "f.onfocus=()=>{f.value='';pan.hidden=false;c.focus()};f.oninput=()=>{f.value=''};c.oninput=()=>{pick.hidden=c.value!=='New York'};pick.onclick=()=>{out.textContent='From LaGuardia';pan.hidden=true}"),
+  // A filter panel that opens over the button that opened it, its choices in closed sections.
+  '/drawer': page('Sofas', `<h1>Sofas</h1><button id=all aria-haspopup=menu>All filters</button><p id=out>All sofas</p><div id=pan hidden style="position:fixed;inset:0;background:#fff"><h2>Filter and sort</h2><button>Close</button><button id=col aria-expanded=false>Color</button><div id=cs hidden><label><input type=checkbox id=gray>Gray</label></div></div>`,
+    "all.onclick=()=>{pan.hidden=false};col.onclick=()=>{cs.hidden=!cs.hidden;col.ariaExpanded=String(!cs.hidden)};gray.onchange=()=>{out.textContent='Gray sofas'}"),
   // A two-handle price slider that takes a jump for the other handle, as a real one did.
   '/budget': page('Rooms', `<h1>Rooms</h1><div><input type=range aria-label="lowest price" min=0 max=2280 step=60 value=0><input type=range aria-label="highest price" min=0 max=2280 step=60 value=2280></div><p id=out></p>`,
     "const [a,b]=document.querySelectorAll('input');let l=0,h=2280;const show=()=>{a.value=l;b.value=h;out.textContent='Budget '+l+' to '+h};b.oninput=()=>{const v=+b.value;if(h-v>400)l=v;else h=v;show()};a.oninput=()=>{const v=+a.value;if(v-l>400)h=v;else l=v;show()};show()"),
@@ -851,6 +854,15 @@ try {
     async run => {
       await until(async () => (await shown()).includes('Flying from LaGuardia'));
       check('typing follows the cursor into the panel a field opens', (await siteText()).includes('From LaGuardia') && !run.requests.some(r => r.all.includes('still empty after typing')), await siteText());
+    },
+  );
+  await scenario(
+    'filters-open-already',
+    { planner: [plan('Show gray ones'), finish('Gray sofas are shown.')], navigator: [go('/drawer'), click(/All filters/), act('apply_filter', state => ({ index: at(state, /All filters/), choice: 'Gray' })), act('apply_filter', state => ({ index: at(state, />Color/), choice: 'Gray' })), act('done', { text: 'ok', success: true })] },
+    `Show gray sofas on ${SITE}/drawer`,
+    async run => {
+      await until(async () => (await shown()).includes('Gray sofas are shown'));
+      check('an open filter panel is used, not closed', (await siteText()).includes('Gray sofas') && !run.requests.some(r => /covered by <div> "Filter and sort"/.test(r.all.split('Current browser state').at(0))), await siteText());
     },
   );
   await scenario(

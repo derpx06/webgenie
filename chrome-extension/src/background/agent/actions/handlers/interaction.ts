@@ -450,7 +450,14 @@ export class InteractionHandler extends BaseHandler {
     // A closed section shows none of its choices: what matches now belongs to another one.
     if (anchor.attributes['aria-expanded'] !== 'false') option ??= look();
     if (!option && !section() && node.attributes['aria-expanded'] !== 'true') {
-      state = await press(node);
+      try {
+        state = await press(node);
+      } catch (error) {
+        // Its own panel is open over the button: told to close what covers it, the model shut the filters it had come for (live, a furniture shop).
+        const [, panel, buttons = ''] = /is covered by <[^"]*"([^"]*)"(?:; its buttons: (.*?))?; close or move past/.exec(String(error)) ?? [];
+        if (!panel || !/filter|sort|refine/i.test(panel) || !/filter|sort|refine/i.test(name(node))) throw error;
+        return missing(`"${panel}" is already open, and nothing in it reads "${choice}" yet. Do not close it: use apply_filter on the section of it that holds the choice${buttons ? ` (${buttons})` : ''}.`);
+      }
       option = await lookTwice();
     }
     const inner = option ? undefined : section();
