@@ -20,7 +20,7 @@ import type { IBrowserAdapter } from '../../adapters/IBrowserAdapter';
 
 describe('Page locateElement', () => {
   it('adopts the element by backendNodeId in the frame it was read from', async () => {
-    const handle = { isHidden: vi.fn().mockResolvedValue(true) };
+    const handle = { isHidden: vi.fn().mockResolvedValue(true), evaluate: vi.fn().mockResolvedValue(true) };
     const adoptInFrame = vi.fn().mockResolvedValue(handle);
     const adoptInMain = vi.fn();
     const page = new Page(1, 'https://example.com/', 'Example', {}, {} as IBrowserAdapter);
@@ -57,12 +57,12 @@ describe('Page locateElement', () => {
     await expect(page.locateElement(node)).resolves.toBeNull();
   });
 
-  it('takes one fresh read and follows the element by identity when a re-render detached its node', async () => {
-    const handle = {};
+  it.each(['refused', 'still held by the page'])('takes one fresh read and follows the element by identity when a re-render detached its node (%s)', async how => {
+    const handle = { evaluate: vi.fn().mockResolvedValue(true) };
     // The node the read gave out is gone; the same control is back under a new backendNodeId.
     const adopt = vi.fn(async (id: number) => {
-      if (id === 7) throw new Error('Node is detached from document');
-      return handle;
+      if (id === 7 && how === 'refused') throw new Error('Node is detached from document');
+      return id === 7 ? { evaluate: vi.fn().mockResolvedValue(false) } : handle;
     });
     const page = new Page(1, 'https://example.com/', 'Example', {}, {} as IBrowserAdapter);
     const attributes = { role: 'combobox', 'aria-label': 'Breed' };

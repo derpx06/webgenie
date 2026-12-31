@@ -140,9 +140,13 @@ export function explainAttachFailure(raw: string): string {
 
 /**
  * The one option that says the same with fewer or more words: "2" for "2 bedrooms", "Sat 16 Jan" for "Sat 16 Jan 2027". Null
- * when several do, or when what differs is a bound or a number of its own ("4 stars" is not "4 stars and up").
+ * when several do, or when what differs is a bound or a number of its own ("4 stars" is not "4 stars and up"). An amount is
+ * the same with or without its currency sign and its commas ("$4,000" for "4,000").
  */
 export function closeOption(options: string[], wanted: string): string | null {
+  const plain = (text: string) => text.toLowerCase().replace(new RegExp('\\p{Sc}|(?<=\\d)[,\u00a0\u202f](?=\\d{3}(?!\\d))', 'gu'), '').replace(/\s+/g, ' ').trim();
+  const alike = [...new Set(options)].filter(option => plain(option) === plain(wanted));
+  if (alike.length > 0) return alike.length === 1 ? alike[0] : null;
   const words = (text: string) => text.toLowerCase().split(new RegExp('[^\\p{L}\\p{N}+<>≤≥.,/-]+', 'u')).filter(Boolean);
   const asked = words(wanted);
   const near = [...new Set(options)].filter(option => {

@@ -2680,7 +2680,11 @@ export default class Page {
     }
     const adopt = async (node: DOMElementNode): Promise<ElementHandle> => {
       const frame = node.frame ?? this._puppeteerPage!.mainFrame();
-      return (await frame.mainRealm().adoptBackendNode(node.backendNodeId!)) as unknown as ElementHandle;
+      const handle = (await frame.mainRealm().adoptBackendNode(node.backendNodeId!)) as unknown as ElementHandle;
+      // A node the page has replaced but still holds on to is adopted without complaint, and only the click fails (live, a
+      // rental site's filter bar: four steps lost).
+      if ((await handle.evaluate(el => el.isConnected)) === false) throw new Error('Node is detached from document');
+      return handle;
     };
     try {
       return await adopt(element);
@@ -3594,10 +3598,10 @@ export default class Page {
     if (await option.evaluate(ticked, true)) return { selected: true, confirmed: true, message: `Selected option "${text}" (it was chosen already)` };
     const address = this.url();
     await this._dispatchMouse(option, 'click', { checkCover: false });
-    // A page that re-renders after the choice shows it a moment later: look for up to 600 ms, not once after 100 (a live run
-    // chose the same option eight times because the control had not changed yet when it was read).
+    // A page that re-renders after the choice shows it a moment later: look for up to 2 s, not once after 100 (a live run
+    // chose the same option eight times because the control had not changed yet when it was read, a rental site takes a second).
     let confirmed = false;
-    for (const deadline = Date.now() + 600; !confirmed && Date.now() < deadline; ) {
+    for (const deadline = Date.now() + 2000; !confirmed && Date.now() < deadline; ) {
       await sleep(100);
       confirmed = await handle
         .evaluate((el, wanted) => {

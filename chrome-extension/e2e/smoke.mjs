@@ -952,7 +952,7 @@ try {
   // address may carry the text of a control to click there: SMOKE_SITES='https://a|Past,https://b' … --only real-pages
   // A third part sets a filter in one step: 'https://a|Job type|Permanent', or 'https://a|Filter|Permanent|Job type' inside a panel.
   // An entry with no address goes on with the page before it: 'https://a|Accept cookies,|Job type|Permanent'
-  const sites = (process.env.SMOKE_SITES ?? '').split(',').filter(Boolean).map(entry => entry.split('|'));
+  const sites = (process.env.SMOKE_SITES ?? '').split(',').filter(Boolean).map(entry => entry.replaceAll('§', ',').split('|')); // § stands for a comma
   if (sites.length) {
     const moves = sites.flatMap(([url, words, choice, filter]) => [...(url ? [act('go_to_url', { url })] : []), ...(choice ? [act('apply_filter', state => ({ index: at(state, new RegExp(words)), filter, choice }))] : words ? [click(new RegExp(words))] : [])]);
     const names = sites.flatMap(([url, words, choice]) => [...(url ? [url] : []), ...(words ? [`  ${choice ? `filter ${words}: ${choice}` : `click ${words}`}`] : [])]);
