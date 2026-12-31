@@ -198,12 +198,12 @@ export default memo(function MessageList({
                         {stepCount === 1 ? t('trail_stepOne') : t('trail_steps', [String(stepCount)])}
                       </span>
                     )}
-                    <IconChevron size={14} className={`wg-caret ${isOpen ? 'wg-caret-open' : ''}`} />
+                    {stepCount > 0 && <IconChevron size={14} className={`wg-caret ${isOpen ? 'wg-caret-open' : ''}`} />}
                   </span>
                   <span className="sr-only">{isOpen ? t('trail_detailsHide') : t('trail_detailsShow')}</span>
                 </button>
 
-                {isOpen && (
+                {isOpen && stepCount > 0 && (
                   <div className="wg-run-body">
                     {agentBlocks.map((block, bIdx) => (
                       <ThinkBlock

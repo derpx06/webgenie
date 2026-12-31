@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { t } from '@extension/i18n';
 import {
   appearanceSettingsStore,
@@ -11,13 +11,12 @@ import {
 import type { Appearance } from '../useAppearance';
 import { radioArrows } from './GeneralSettingsComponents';
 
-/** Each theme's own colours, for its preview card (the card shows the theme, not the one in use). */
-const THEMES: { id: AppearanceTheme; name: () => string; desc: () => string; bg: string; s: string; p: string; q: string }[] = [
-  { id: 'genie', name: () => t('appearance_theme_genie'), desc: () => t('appearance_theme_genie_desc'), bg: '#111012', s: '#201f22', p: '#E8B56A', q: '#E88FA8' },
-  { id: 'lamplight', name: () => t('appearance_theme_lamplight'), desc: () => t('appearance_theme_lamplight_desc'), bg: '#111012', s: '#201f22', p: '#E8B56A', q: '#F4D29C' },
-  { id: 'ember', name: () => t('appearance_theme_ember'), desc: () => t('appearance_theme_ember_desc'), bg: '#120f0e', s: '#221d1b', p: '#F0A35E', q: '#E27D6E' },
-  { id: 'dusk', name: () => t('appearance_theme_dusk'), desc: () => t('appearance_theme_dusk_desc'), bg: '#121013', s: '#221f23', p: '#E88FA8', q: '#F2B8B0' },
-  { id: 'graphite', name: () => t('appearance_theme_graphite'), desc: () => t('appearance_theme_graphite_desc'), bg: '#111111', s: '#212121', p: '#D6D0C7', q: '#968F87' },
+const THEMES: { id: AppearanceTheme; name: () => string; desc: () => string }[] = [
+  { id: 'genie', name: () => t('appearance_theme_genie'), desc: () => t('appearance_theme_genie_desc') },
+  { id: 'lamplight', name: () => t('appearance_theme_lamplight'), desc: () => t('appearance_theme_lamplight_desc') },
+  { id: 'ember', name: () => t('appearance_theme_ember'), desc: () => t('appearance_theme_ember_desc') },
+  { id: 'dusk', name: () => t('appearance_theme_dusk'), desc: () => t('appearance_theme_dusk_desc') },
+  { id: 'graphite', name: () => t('appearance_theme_graphite'), desc: () => t('appearance_theme_graphite_desc') },
 ];
 
 const SCHEMES: { id: ColorScheme; label: () => string }[] = [
@@ -98,17 +97,19 @@ export const AppearanceSettings = ({ appearance }: { appearance: Appearance }) =
                 aria-checked={on}
                 tabIndex={on ? 0 : -1} onKeyDown={radioArrows}
                 onClick={() => set({ theme: theme.id })}
-                className="wg-theme-card"
-                style={{ '--c-p': theme.p, '--c-q': theme.q } as CSSProperties}>
-                <span className="wg-theme-preview" style={{ background: theme.bg }} aria-hidden="true">
+                // The card is a root of its own, so it is drawn in its theme's real colours, light or dark as the page is.
+                className="wg-theme-card wg-root"
+                data-theme={theme.id}
+                data-scheme={appearance.isDark ? 'dark' : 'light'}>
+                <span className="wg-theme-preview" aria-hidden="true">
                   <span className="wg-theme-glow" />
-                  <span className="wg-theme-bubble" style={{ background: theme.s }} />
-                  <span className="wg-theme-line" style={{ background: theme.s }} />
-                  <span className="wg-theme-btn" style={{ background: theme.p }} />
+                  <span className="wg-theme-bubble" />
+                  <span className="wg-theme-line" />
+                  <span className="wg-theme-btn" />
                 </span>
                 <span className="flex items-center gap-2 px-3.5 pt-3">
-                  <span className="size-2.5 rounded-full" style={{ background: theme.p }} />
-                  <span className="size-2.5 rounded-full" style={{ background: theme.q }} />
+                  <span className="size-2.5 rounded-full" style={{ background: 'var(--wg-primary)' }} />
+                  <span className="size-2.5 rounded-full" style={{ background: 'var(--wg-secondary)' }} />
                   <span className="text-[14px] font-medium">{theme.name()}</span>
                 </span>
                 <span className="px-3.5 pb-3.5 pt-0.5 text-left text-[12.5px]" style={{ color: 'var(--wg-text-3)' }}>

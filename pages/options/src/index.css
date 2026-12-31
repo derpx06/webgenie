@@ -231,6 +231,7 @@ body {
 .wg-theme-preview {
   position: relative;
   display: block;
+  background: var(--wg-bg);
   height: 92px;
   overflow: hidden;
 }
@@ -239,7 +240,7 @@ body {
   inset: -30px -20px auto auto;
   width: 140px;
   height: 110px;
-  background: radial-gradient(closest-side, color-mix(in srgb, var(--c-p) 35%, transparent), color-mix(in srgb, var(--c-q) 12%, transparent) 60%, transparent);
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--wg-primary) 35%, transparent), color-mix(in srgb, var(--wg-secondary) 12%, transparent) 60%, transparent);
 }
 .wg-theme-bubble {
   position: absolute;
@@ -248,6 +249,7 @@ body {
   width: 46%;
   height: 16px;
   border-radius: 8px;
+  background: var(--wg-surface-3);
 }
 .wg-theme-line {
   position: absolute;
@@ -256,6 +258,7 @@ body {
   width: 60%;
   height: 8px;
   border-radius: 4px;
+  background: var(--wg-surface-3);
   opacity: 0.8;
 }
 .wg-theme-btn {
@@ -265,6 +268,7 @@ body {
   width: 64px;
   height: 18px;
   border-radius: 6px;
+  background: var(--wg-primary);
 }
 
 /* Sliders in the theme colour: a quiet track, the filled part and the thumb in the primary. */
@@ -522,6 +526,8 @@ body {
   .wg-text-input { width: 100%; }
   /* Four choices do not fit side by side: they wrap instead of being cut to "Save to b…". */
   .wg-seg { grid-auto-flow: row; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); }
+  .wg-seg button { white-space: normal; line-height: 1.25; padding-block: 6px; }
+  .wg-seg:has(> :nth-child(2):last-child) { grid-template-columns: 1fr 1fr; }
 }
 
 /* Dropdown lists follow the scheme: a fixed dark ground under the light scheme's dark text could not be read. */

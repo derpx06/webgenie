@@ -1266,7 +1266,7 @@
     "message": "Abra o painel do WebGenie e leia o aviso exibido antes da primeira tarefa. O WebGenie não vai começar até que você o leia."
   },
   "chat_input_steer_placeholder": {
-    "message": "Direcione: “só a Air Portugal”, “sem escalas”…"
+    "message": "Acrescente um detalhe ou mude a tarefa…"
   },
   "chat_buttons_steer": {
     "message": "Enviar à tarefa em andamento"

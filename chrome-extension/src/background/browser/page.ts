@@ -3541,7 +3541,10 @@ export default class Page {
       return { selected: true, confirmed: option.selected, message: `Selected option "${wanted}"` };
     }, text);
     const close = async (offered: string[], failed: { selected: boolean; confirmed: boolean; message: string }) => {
-      const near = closeOption(offered, text);
+      // Lists write how many each option finds beside it ("Vegan (109)"), and their own capitals.
+      const bare = (option: string) => option.replace(/\s*\([\d,.]+\+?\)$/, '').toLowerCase();
+      const same = offered.filter(option => bare(option) === bare(text));
+      const near = same.length === 1 && same[0] !== text ? same[0] : closeOption(offered, text);
       return near === null ? failed : { ...(await this.selectOption(node, near)), message: `Selected option "${near}", the one here for "${text}"` };
     };
     if (native) {
@@ -3566,6 +3569,18 @@ export default class Page {
         message: `Option "${text}" not found${available.length ? `. Available options: ${available.map(o => `"${o}"`).join(', ')}` : ' after opening the dropdown'}`,
       });
     }
+    // In a list with several choices the option carries the tick and the control's own text never changes.
+    const ticked = (el: Element, sure: boolean) => {
+      const now = el.isConnected || !el.id ? el : (el.ownerDocument.getElementById(el.id) ?? el);
+      const box = now.querySelector<HTMLInputElement>('input[type="checkbox"], input[type="radio"]');
+      if (box) return box.checked;
+      if (now.getAttribute('aria-checked') !== null) return now.getAttribute('aria-checked') === 'true';
+      // Single-choice lists also mark the option the pointer is on, so there it says nothing before the press.
+      return now.getAttribute('aria-selected') === 'true' && (!sure || now.closest('[aria-multiselectable="true"]') !== null);
+    };
+    // A second press would take the choice back.
+    if (await option.evaluate(ticked, true)) return { selected: true, confirmed: true, message: `Selected option "${text}" (it was chosen already)` };
+    const address = this.url();
     await this._dispatchMouse(option, 'click', { checkCover: false });
     // A page that re-renders after the choice shows it a moment later: look for up to 600 ms, not once after 100 (a live run
     // chose the same option eight times because the control had not changed yet when it was read).
@@ -3579,6 +3594,7 @@ export default class Page {
           return shows(el) || shows(el.parentElement) || shows(el.parentElement?.parentElement ?? null) || shows(el.parentElement?.parentElement?.parentElement ?? null);
         }, text)
         .catch(() => false);
+      confirmed ||= this.url() !== address || (await option.evaluate(ticked, false).catch(() => false));
     }
     return { selected: true, confirmed, message: `Selected option "${text}"` };
   }

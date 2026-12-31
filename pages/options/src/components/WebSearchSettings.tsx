@@ -43,8 +43,8 @@ export const WebSearchSettings = ({ isDarkMode = false }: { isDarkMode?: boolean
       icon={<FiSearch size={20} />}
       isDarkMode={isDarkMode}
       colorTheme="indigo"
-      headerClassName="py-5 px-8"
-      contentClassName="flex flex-col gap-4 px-8 py-6"
+      headerClassName="py-5 px-[18px] min-[641px]:px-7"
+      contentClassName="flex flex-col gap-4 px-[18px] py-6 min-[641px]:px-7"
     >
       <label htmlFor="wg-search-provider" className={text}>
         {t('options_search_provider')}

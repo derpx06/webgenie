@@ -108,6 +108,10 @@ q.onkeydown=e=>{if(e.key==='Enter'){const first=list.textContent;out.textContent
   '/topics': page('Topics', `<h1>Guides</h1><button aria-expanded="false" onclick="panel.hidden=false;this.setAttribute('aria-expanded','true')">Filter and sort</button>
     <div id="panel" hidden><details><summary><span>Filter by</span> <b>Date</b></summary><input aria-label="After"></details>
     <details><summary><span>Filter by</span> <b>Topic</b></summary><select aria-label="All topics" onchange="out.textContent='Topic '+this.value"><option>All topics</option><option>Money</option><option>Work</option></select></details></div><p id="out">None</p>`),
+  // A drop-down of checkboxes: each option has a count, the tick is on the option, and the control's own text never changes.
+  '/diets': page('Recipes', `<h1>Recipes</h1><div role=combobox aria-label=Diets aria-expanded=false aria-controls=dl tabindex=0 style="width:200px;height:30px" onclick="dl.hidden=!dl.hidden">Diets</div>
+    <ul role=listbox id=dl hidden>${['Vegan (109)', 'Vegetarian (242)', 'Nut-free (34)'].map((d, i) => `<li role=option id=d${i} aria-selected=false style="height:24px">${d}</li>`).join('')}</ul><p id=out>All recipes</p>`,
+    "document.querySelectorAll('li').forEach(o=>o.onclick=()=>{o.setAttribute('aria-selected',o.getAttribute('aria-selected')!=='true');out.textContent='Only: '+[...document.querySelectorAll('[aria-selected=true]')].map(x=>x.textContent)})"),
   '/jobs': page('Jobs', `<h1>Jobs</h1><form onsubmit="return false"><button onclick="out.textContent='wrong Apply'">Apply now</button></form>
     <section><button aria-expanded="false" onclick="this.setAttribute('aria-expanded','true');setTimeout(()=>{panel.hidden=false},300)">Job type</button>
     <div id=panel hidden><label><input type=checkbox id=t> Temporary (9)</label><label><input type=checkbox id=p> Permanent (12)</label><label><input type=checkbox id=u> Under 50</label><label><input type=checkbox id=v> Under 25</label><button onclick="out.textContent=(p.checked?'Permanent':'')+(t.checked?'Temporary':'')+(u.checked?'Under 50':'')+(v.checked?'Under 25':'')+' jobs: 12'">Apply</button></div></section><p id=out>All jobs: 21</p>`),
@@ -567,7 +571,7 @@ try {
       await panel.evaluate(() => window.fromBackground({ type: 'speech_to_text_result', text: 'spoken words' }));
       await sleep(300);
       await openChat(panel, 'Say hello to the grocer');
-      check('words spoken before the history was opened are in the box afterwards', await until(() => panel.evaluate(() => document.querySelector('textarea')?.value.includes('spoken words')), 4000));
+      check('words spoken before the history was opened are in the box afterwards', await until(() => panel.evaluate(() => document.querySelector('textarea')?.value === 'spoken words'), 4000));
       check('a mode picked for one chat stays there', picked === 'research' && (await mode()) === usual, `${usual} -> ${picked} -> ${await mode()}`);
     },
   );
@@ -673,7 +677,16 @@ try {
       const inputs = () => panel.evaluate(() => [...document.querySelectorAll('input, textarea')].map(i => i.value).join('\n'));
       check('the research plan is shown to edit before anything runs', await until(async () => (await inputs()).includes(questions[1])), await shown());
       check('research can be started', await press('start'));
+      const seen = [];
+      const watch = setInterval(() => void shown().then(text => seen.push(text), () => {}), 150);
+      await panel.setViewport({ width: 320, height: 820 });
+      await until(async () => /Working/.test(await shown()));
+      const past = await panel.evaluate(() => Math.max(...[...document.querySelectorAll('.wg-header button')].map(b => b.getBoundingClientRect().right)) - innerWidth);
+      check('every button of the header is inside a narrow panel', past <= 0, `${past} px outside`);
       check('the report reaches the panel', await until(async () => /Joined: /.test(await shown()), 90_000), await shown());
+      clearInterval(watch);
+      await panel.setViewport({ width: 400, height: 820 });
+      check('a part says what it is doing in words for a person', !seen.some(text => /every later step/.test(text)), seen.find(text => /every later step/.test(text)));
     },
   );
   await scenario(
@@ -749,6 +762,16 @@ try {
     async run => {
       await until(async () => (await shown()).includes('The topic is set') || run.requests.length > 12, 40_000);
       check('a section whose heading says more than its name is opened', (await siteText()).includes('Topic Work'), await siteText());
+    },
+  );
+  await scenario(
+    'filter-tick-list',
+    { planner: [plan('Show vegan recipes'), finish('Only vegan recipes are shown.')], navigator: [go('/diets'), act('apply_filter', state => ({ index: at(state, /Diets/), choice: 'vegan' })), act('done', { text: 'ok', success: true })] },
+    `Show vegan recipes on ${SITE}/diets`,
+    async run => {
+      await until(async () => (await shown()).includes('Only vegan recipes'));
+      check('a list of ticks is set by the name without its count', (await siteText()).includes('Only: Vegan (109)'), await siteText());
+      check('and it is told as done, not as unsure', !run.requests.some(r => /control does not show it yet|Option "vegan" not found/.test(r.all)), run.requests.at(-1)?.all.slice(-500));
     },
   );
   await scenario(
@@ -913,21 +936,22 @@ try {
   // Opt-in, and the only part that leaves the machine: how long the extension takes over real pages, with no model. Each
   // address may carry the text of a control to click there: SMOKE_SITES='https://a|Past,https://b' … --only real-pages
   // A third part sets a filter in one step: 'https://a|Job type|Permanent', or 'https://a|Filter|Permanent|Job type' inside a panel.
+  // An entry with no address goes on with the page before it: 'https://a|Accept cookies,|Job type|Permanent'
   const sites = (process.env.SMOKE_SITES ?? '').split(',').filter(Boolean).map(entry => entry.split('|'));
   if (sites.length) {
-    const moves = sites.flatMap(([url, words, choice, filter]) => [act('go_to_url', { url }), ...(choice ? [act('apply_filter', state => ({ index: at(state, new RegExp(words)), filter, choice }))] : words ? [click(new RegExp(words))] : [])]);
-    const names = sites.flatMap(([url, words, choice]) => [url, ...(words ? [`  ${choice ? `filter ${words}: ${choice}` : `click ${words}`}`] : [])]);
+    const moves = sites.flatMap(([url, words, choice, filter]) => [...(url ? [act('go_to_url', { url })] : []), ...(choice ? [act('apply_filter', state => ({ index: at(state, new RegExp(words)), filter, choice }))] : words ? [click(new RegExp(words))] : [])]);
+    const names = sites.flatMap(([url, words, choice]) => [...(url ? [url] : []), ...(words ? [`  ${choice ? `filter ${words}: ${choice}` : `click ${words}`}`] : [])]);
     await scenario(
       'real-pages',
       { planner: [state => (/result 1\/1: All opened/.test(state) ? finish('All opened.') : plan('Open the next page'))(state)], navigator: [...moves, act('done', { text: 'All opened', success: true })] },
-      `Open each of these: ${sites.map(([url]) => url).join(' ')}`,
+      `Open each of these: ${sites.map(([url]) => url).filter(Boolean).join(' ')}`,
       async run => {
         const from = gaps.length;
         await until(async () => (await shown()).includes('All opened'), 180_000);
         const took = gaps.slice(from).filter(gap => ['go_to_url', 'click_element', 'apply_filter'].includes(gap.after));
         names.forEach((name, i) => console.log(`  ${String(took[i]?.ms).padStart(6)} ms  ${name}`));
         check('every page was read', run.requests.filter(r => r.actor === 'navigator').length > moves.length);
-        for (const [url, , choice] of sites) if (choice) check(`${new URL(url).host}: "${choice}" is set`, run.requests.some(r => (r.all.includes(`chose "${choice}`) && !/does not show it as chosen/.test(r.all)) || r.all.includes(`Selected option "${choice}`)));
+        for (const [, words, choice] of sites) if (choice) check(`${words}: "${choice}" is set`, run.requests.some(r => (r.all.includes(`chose "${choice}`) && !/does not show it as chosen/.test(r.all)) || r.all.includes(`Selected option "${choice}`)) && !run.requests.some(r => r.all.includes('does not show it yet')));
       },
     );
   }

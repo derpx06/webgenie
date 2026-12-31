@@ -138,7 +138,7 @@ const SidePanelHeader = ({
         </button>
       </Menu>
 
-      <div className="ml-auto flex min-w-0 items-center gap-1.5">
+      <div className="ml-auto flex shrink-0 items-center gap-1.5">
         {/* Always there: a status that appears together with its text, or goes away at the end, is not read out. */}
         <span role="status" className="sr-only">
           {live === 'working' ? t('header_working') : live === 'waiting' ? t('header_needsYou') : live === 'paused' ? t('header_paused') : ended ? t(`header_${ended}`) : ''}

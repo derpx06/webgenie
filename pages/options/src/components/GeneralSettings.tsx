@@ -15,7 +15,7 @@ const STEP_PRESETS = { short: 25, normal: 50, long: 100 } as const;
 const WAIT_PRESETS = [5, 10, 30, 60] as const;
 type AfterTask = 'tidy' | 'bookmark' | 'ungroup' | 'keep';
 
-const section = { colorTheme: 'indigo', headerClassName: 'py-5 px-8', contentClassName: 'flex flex-col' } as const;
+const section = { colorTheme: 'indigo', headerClassName: 'py-5 px-[18px] min-[641px]:px-7', contentClassName: 'flex flex-col' } as const;
 
 /** General: the everyday choices, each in plain words with presets instead of raw numbers. */
 export const GeneralSettings = ({ isDarkMode = false }: GeneralSettingsProps) => {
@@ -178,7 +178,7 @@ export const GeneralSettings = ({ isDarkMode = false }: GeneralSettingsProps) =>
           icon={<FiTrash2 size={20} />}
           isDarkMode={isDarkMode}
           colorTheme="indigo"
-          headerClassName="py-5 px-8"
+          headerClassName="py-5 px-[18px] min-[641px]:px-7"
           contentClassName="flex flex-col"
         >
           <div className={`flex flex-wrap items-center justify-between gap-6 px-8 py-6 ${isDarkMode ? 'text-slate-300' : 'text-slate-600'}`}>

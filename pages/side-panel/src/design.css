@@ -424,6 +424,11 @@ a.wg-chip:hover {
 .wg-brand {
   display: flex;
   align-items: center;
+  /* What does not fit (the mode first, then the name) wraps onto a second line, which is cut off: never half a word, and
+     the buttons on the right are never pushed out of the panel. */
+  flex-wrap: wrap;
+  align-content: flex-start;
+  overflow: hidden;
   gap: var(--wg-s2);
   min-width: 0;
   height: 38px;
@@ -444,6 +449,7 @@ button.wg-brand:hover {
 .wg-brand-mark {
   width: 28px;
   height: 28px;
+  margin: 5px 0;
   flex: none;
   object-fit: contain;
 }
@@ -738,7 +744,8 @@ button.wg-brand:hover {
   display: flex;
   flex-direction: column;
   gap: 18px;
-  padding: 18px 16px 20px;
+  /* The scrollbar's own 8 px stand on the right. */
+  padding: 18px 8px 20px 16px;
 }
 
 .wg-turn {
@@ -895,7 +902,8 @@ button.wg-brand:hover {
 }
 .wg-step-time {
   flex: none;
-  margin-top: 2px;
+  /* On the baseline of the step's first line. */
+  line-height: var(--wg-lh-base);
   font-size: var(--wg-fs-micro);
   color: var(--wg-text-3);
   font-variant-numeric: tabular-nums;
@@ -1445,12 +1453,13 @@ button.wg-brand:hover {
   font-variant-numeric: tabular-nums;
 }
 .wg-part-label {
-  display: block;
   font-size: var(--wg-fs-sm);
   color: var(--wg-text);
-  white-space: nowrap;
+  /* Parts often differ only in their last words, so the name gets a second line. */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
 .wg-part-detail {
   display: block;
@@ -1701,13 +1710,13 @@ button.wg-brand:hover {
 }
 
 @media (max-width: 360px) {
-  .wg-trail,
   .wg-composer {
     padding-left: 12px;
     padding-right: 12px;
   }
-  .wg-brand-mode {
-    display: none;
+  .wg-trail {
+    padding-left: 12px;
+    padding-right: 4px;
   }
 }
 

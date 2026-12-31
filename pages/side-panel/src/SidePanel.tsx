@@ -102,12 +102,15 @@ const SidePanel = () => {
   }, []);
 
   // Text put in the box for the user to read and send: it came from a page (see "Explain this"), so it is never auto-sent.
-  const [draft, setDraft] = useState<string | null>(null);
+  const [draft, setDraft] = useState<{ text: string } | null>(null);
+  // The effect can run again before the cleared draft is rendered, which put the words in twice.
+  const draftTaken = useRef<{ text: string } | null>(null);
   // No dependency list: the box may mount on any later render (first run, history). The guard stops a loop.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (draft && setInputTextRef.current) {
-      setInputTextRef.current(draft, true);
+    if (draft && draft !== draftTaken.current && setInputTextRef.current) {
+      draftTaken.current = draft;
+      setInputTextRef.current(draft.text, true);
       setDraft(null);
     }
   });
@@ -131,7 +134,7 @@ const SidePanel = () => {
       const { prompt, draft: text, windowId } = (value ?? {}) as { prompt?: string; draft?: string; windowId?: number };
       if (!(prompt ?? text) || (windowId !== undefined && windowId !== (await here))) return;
       if (prompt) setPendingPrompt(prompt);
-      else setDraft(text ?? null);
+      else setDraft({ text: text ?? '' });
       void chrome.storage.session.remove(PENDING_KEY);
     };
     chrome.storage.session.get(PENDING_KEY, result => void take(result?.[PENDING_KEY]));
@@ -145,7 +148,7 @@ const SidePanel = () => {
     setPendingPrompt(null);
     handleBackToChat();
     // While a task runs or waits, a new request would steer it or answer its question: the person decides instead.
-    if (showStopButton || isWaitingForHuman) setDraft(pendingPrompt);
+    if (showStopButton || isWaitingForHuman) setDraft({ text: pendingPrompt });
     else void handleSendMessage(pendingPrompt);
   }, [pendingPrompt, hasConfiguredModels, disclosureAccepted, showStopButton, isWaitingForHuman, handleBackToChat, handleSendMessage]);
 

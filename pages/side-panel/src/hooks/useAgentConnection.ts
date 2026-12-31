@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import { Actors, type Message } from '@extension/storage';
 import { EventType, ExecutionState, type AgentEvent, type TaskProgress } from '../types/event';
 import { t } from '@extension/i18n';
-import { useAgentEventHandler, type AwayTask } from './useAgentEventHandler';
+import { messageOf, useAgentEventHandler, type AwayTask } from './useAgentEventHandler';
 import type { SwarmPart } from '../components/SwarmParts';
 import type { ResearchPlan } from '../components/ResearchPlanCard';
 
@@ -234,11 +234,10 @@ export const useAgentConnection = ({
                 } else if (runtimeMessage.type === 'swarm_event') {
                     const update = message as { partId?: string; event?: AgentEvent };
                     if (update.partId && update.event) {
-                        const { actor, state } = update.event;
+                        const { state } = update.event;
                         const status = partStatus(state);
-                        // Only a plan or an action says something to a person; the rest are markers ("Sight updated", an id).
-                        const says = state.startsWith('act.') || (actor === Actors.PLANNER && state === ExecutionState.STEP_OK);
-                        const detail = says ? String(update.event.data?.details ?? '').slice(0, 160) : '';
+                        // What the trail of an ordinary task would show; the rest are markers, or an action's result in words for the model.
+                        const detail = (messageOf(update.event)?.content ?? '').slice(0, 160);
                         if (state === ExecutionState.STEP_START && !stoppingRef.current) setShowStopButton(true);
                         setSwarmParts(parts => parts.map(part => (part.id === update.partId ? { ...part, status: status ?? part.status, detail: detail || part.detail } : part)));
                     }

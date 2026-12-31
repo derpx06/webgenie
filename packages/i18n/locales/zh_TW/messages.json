@@ -1266,7 +1266,7 @@
     "message": "請開啟 WebGenie 面板，並閱讀第一次任務前顯示的通知。在您閱讀之前，WebGenie 不會開始執行。"
   },
   "chat_input_steer_placeholder": {
-    "message": "引導它：「只要 Air Portugal」、「不要轉機」…"
+    "message": "補充細節或更改任務…"
   },
   "chat_buttons_steer": {
     "message": "傳送給執行中的任務"
