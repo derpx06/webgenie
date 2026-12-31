@@ -29,6 +29,10 @@ update needs a higher number than the last one.
 - "Cheapest" is not decided by a limit the task never set, and an item must be the kind of thing asked for.
 - A field that redraws itself when clicked gets every key: a price limit of 4000 could arrive as 0.
 - "Don't add it to the basket" no longer leads to being told to add it.
+- "Fill it in with made-up details" now fills in the email and phone too. Unless you ask for that, they are still never invented, and card numbers never are.
+- Putting two different things in the cart no longer stops to ask whether the first one was added twice.
+- When a choice makes a shop drop a filter set earlier, the agent is told and can set it again.
+- On very long pages, something found with the page search can be clicked straight away.
 
 ### Changed: panel and page, 31 December
 - In a narrow panel the mode switch stays and the name makes room. The first screen's button is always in sight.

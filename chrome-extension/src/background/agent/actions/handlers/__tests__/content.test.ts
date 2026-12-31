@@ -23,6 +23,7 @@ function createElement(index: number): DOMElementNode {
 function handlerFor(page: Record<string, unknown>, context: Record<string, unknown> = {}) {
   const agentContext = {
     emitEvent: vi.fn(),
+    foundNodes: new Map(),
     findings: [],
     nSteps: 1,
     browserContext: { getCurrentPage: vi.fn(async () => ({ url: () => 'https://example.test/', ...page })) },
