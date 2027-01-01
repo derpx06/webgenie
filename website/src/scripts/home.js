@@ -29,6 +29,7 @@ const video = $('video', stage);
 const tabs = $$('[role=tab]', stage);
 const play = $('.play', stage);
 const address = $('.address span', stage);
+const speed = $('.speed', stage);
 let paused = still.matches;
 let current = tabs[0].dataset.demo;
 let cue = 0;
@@ -61,7 +62,6 @@ const follow = () => {
     else lookAt(next.x);
   }
   $('[aria-selected=true]', stage).style.setProperty('--done', Math.min(1, video.currentTime / seconds));
-  if (pan < 1 && video.currentTime > seconds - 3.6) panTo(1);
   if (!video.paused) requestAnimationFrame(follow);
 };
 const sync = () => {
@@ -86,6 +86,7 @@ const show = tab => {
   for (const s of $$('source', video)) s.src = `/assets/demo-${current}.${s.type.split('/')[1]}`;
   video.load();
   goTo(book[current].cues[0].url);
+  speed.textContent = `${book[current].speed}× speed`;
   if (!paused) video.play().catch(() => {});
 };
 tabs.forEach((tab, i) => {
@@ -116,6 +117,18 @@ new IntersectionObserver(([e]) => {
   else if (!paused && !video.ended) video.play().catch(() => {});
 }, { threshold: 0.15 }).observe(video);
 sync();
+
+// ── The launch film: in place, with its sound. Without the script the link opens the file.
+const film = $('.film');
+const reel = $('video', film);
+$('#watch').addEventListener('click', e => {
+  e.preventDefault();
+  if (!video.paused) video.pause();
+  film.showModal();
+  reel.play().catch(() => {});
+});
+film.addEventListener('click', e => { if (e.target === film) film.close(); });
+film.addEventListener('close', () => { reel.pause(); if (!paused) video.play().catch(() => {}); });
 
 // ── The request box
 const typed = $('.typed span');

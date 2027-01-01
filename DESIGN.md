@@ -1,90 +1,92 @@
 ---
 name: WebGenie (website)
-description: The lamp's own colours used as whole fields. Deep violet, lilac, saffron and night, with a serif that speaks and a sans that explains.
+description: Quiet near-white and near-black with a breath of the lamp's violet; violet and gold are kept for accents. A serif that speaks and a sans that explains.
 colors:
-  violet: "#36106e"
-  violet-2: "#4a1a92"
-  night: "#190630"
-  saffron: "#ffc64d"
-  ink: "#210842"
-  on-violet: "#ffffff"
-  on-violet-2: "#dccbf6"
-  light-ground: "#f1e8fd"
+  night: "#100b19"
+  gold: "#f2c069"
+  ink: "#1c1330"
+  on-night: "#f3eff9"
+  on-night-2: "#b3a9c4"
+  light-ground: "#faf9fc"
   light-card: "#ffffff"
-  light-text-2: "#503a72"
-  light-text-3: "#67528a"
-  dark-ground: "#1f0a3c"
-  dark-card: "#2b1150"
-  dark-text: "#fbf7ff"
-  dark-text-2: "#d3c1ee"
+  light-band: "#f4f1f9"
+  light-text: "#221a33"
+  light-text-2: "#5b5270"
+  light-accent: "#6b3cc0"
+  dark-ground: "#130e1d"
+  dark-card: "#1a1426"
+  dark-band: "#171122"
+  dark-text: "#f0ecf6"
+  dark-text-2: "#b3a9c4"
+  dark-accent: "#b795f5"
 typography:
   display:
     fontFamily: "'Young Serif', Georgia, serif"
-    fontSize: "clamp(46px, 6.7vw, 96px)"
+    fontSize: "clamp(40px, 5.3vw, 74px)"
     fontWeight: 400
-    lineHeight: 0.98
-    letterSpacing: "-0.03em"
+    lineHeight: 1.06
+    letterSpacing: "-0.024em"
   headline:
     fontFamily: "'Young Serif', Georgia, serif"
-    fontSize: "clamp(38px, 5.4vw, 76px)"
+    fontSize: "clamp(33px, 4vw, 54px)"
     fontWeight: 400
-    lineHeight: 1.02
-    letterSpacing: "-0.025em"
+    lineHeight: 1.1
+    letterSpacing: "-0.02em"
   body:
     fontFamily: "Geist, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
     fontSize: "17px"
     fontWeight: 400
-    lineHeight: 1.55
+    lineHeight: 1.6
 rounded:
-  button: "14px"
-  button-lg: "18px"
-  window: "22px"
-  field: "36px"
+  button: "99px"
+  window: "16px"
+  card: "28px"
 spacing:
   gutter: "32px"
   gutter-mobile: "20px"
-  wrap: "1280px"
+  wrap: "1160px"
 components:
   button-primary:
-    backgroundColor: "{colors.saffron}"
-    textColor: "{colors.ink}"
+    backgroundColor: "{colors.gold}"
+    textColor: "#2b1a06"
     rounded: "{rounded.button}"
-    height: "46px"
+    height: "44px"
   button-primary-lg:
-    backgroundColor: "{colors.saffron}"
-    textColor: "{colors.ink}"
-    rounded: "{rounded.button-lg}"
-    height: "60px"
+    backgroundColor: "{colors.gold}"
+    textColor: "#2b1a06"
+    rounded: "{rounded.button}"
+    height: "52px"
 ---
 
 # Design System: WebGenie (website)
 
-Scope: the marketing site in `website/` (home, guide, privacy, changelog). The extension's own UI in `pages/` shares the serif through `chrome-extension/public/tokens.css`. Its default theme, Lamplight, is warm gold on near-black or warm paper; the Genie theme (id `violet`) wears this site's violet and saffron; its layout is its own. Tokens are custom properties in `website/src/styles/site.css`; light is `:root`, dark overrides it under `prefers-color-scheme: dark`. There is no toggle.
+Scope: the marketing site in `website/` (home, guide, privacy, changelog). The extension's own UI in `pages/` shares the serif through `chrome-extension/public/tokens.css`. Its default theme, Lamplight, is warm gold on near-black or warm paper; the Genie theme (id `violet`) wears the lamp's violet and saffron; its layout is its own. Tokens are custom properties in `website/src/styles/site.css`; light is `:root`, dark overrides it under `prefers-color-scheme: dark`. There is no toggle.
 
 ## Overview
 
-The lamp is the brand, so it is large, and its smoke is the site's one authored piece of motion. The page is built from whole fields of colour, not cards on a neutral: violet opening, lilac middle, a night section for where WebGenie stops, violet again at the close. The hero, the night section and the footer look the same in both schemes; only the lilac middle turns dark.
+Calm and easy on the eyes. The lamp stands above the words, centred, and its smoke is the site's one authored piece of motion. Surfaces are near-neutral with fine lines and soft shadows; colour comes from a faint violet glow, gold for the action, and the product's own pictures. The hero, the close, the header bar and the footer are night in both schemes; everything between follows the visitor's setting.
 
 ## Colors
 
-- **Violet**: the hero, the close, the header bar, the board behind the panel pictures.
-- **Saffron**: the action, the second half of the headline, headings on night, and the Research field. It is also the action colour of the extension's Genie theme in the dark.
-- **Night**: only "Where it stops" and the footer.
-- **Lilac** (dark scheme: deep violet): everything between.
+- **Night**: the hero, the close, the header bar and the footer.
+- **Gold**: the action and the second half of the headline. Nothing larger than a button is filled with it.
+- **Violet**: glows behind the lamp and the panel pictures, links, small marks. Never a whole section.
+- **Ground, card, band**: everything between; the band sets "Where it stops" apart.
 
-Text on saffron is always ink. Body text keeps at least 4.5:1.
+Text on gold is always dark brown. Body text keeps at least 4.5:1.
 
 ## Typography
 
-Young Serif at its one weight for headlines, step names, the request box and the list of providers. Geist for everything else. Both self-hosted. Nothing sits above a heading as a small label.
+Young Serif at its one weight for headlines, step names and the request box. Geist for everything else. Both self-hosted. Nothing sits above a heading as a small label.
 
 ## Components
 
 - **Smoke** (`src/scripts/smoke.js`): a small WebGL 2 fluid simulation. It pours from the lamp's spout; a slight trail follows the pointer, and a click makes a small puff. It is faint and slow, and it never goes over the browser window. Runs only while on screen, softens and then stops on a weak machine, and is one still picture with reduced motion.
-- **Browser window**: six recordings of the real extension on live public websites, made by `website/record-demos.mjs`, behind the window's own tabs. The address bar and a phone's view follow `public/assets/demos.json`. The caption says the AI's replies were written in advance; it must stay while that is true. They advance on their own until paused, and start paused with reduced motion. A phone shows a slice that moves to where WebGenie is acting.
+- **Browser window**: four recordings of the real extension doing real tasks with a real model on live public websites, made by `website/record-demos.mjs`, behind the window's own tabs. The address bar and a phone's view follow `public/assets/demos.json`. The window shows how much the waiting is sped up and the caption gives the real times; both must stay. They advance on their own until paused, and start paused with reduced motion. A phone shows a slice that moves to where WebGenie is acting.
+- **Film**: the 50-second launch film (`public/assets/launch.mp4`) opens over the page from the hero, with its sound. Without the script the link opens the file.
 - **Request box**: real example requests typed out; a click on one stops the rotation.
 - **Walk**: four steps scroll past while the picture stays. Below 961px, and without the script, each picture sits under its step.
-- **Fields**: Research, Parallel and Normal, each a block of its own colour and size.
+- **Fields**: Research and Parallel side by side with their panels, Normal as one line under them.
 - **Route**: your browser, a wire, your AI service, with "WebGenie server" struck through.
 - **Questions**: native `details`.
 

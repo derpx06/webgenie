@@ -1,238 +1,187 @@
-// Records the home page's demos: the real extension (dist/) in Chromium, driven through its real side panel, on real public
-// websites. Only the model's replies are scripted (below), so it needs no key; every open, click and keystroke is WebGenie's.
-//   pnpm build && node website/record-demos.mjs [dist] [--only compare,route,shop,courses,holiday,form]     needs the internet, ffmpeg and ImageMagick
-// Writes public/assets/demo-<name>.{webm,mp4,jpg} and public/assets/demos.json: when each address opened and where each click landed.
+// Records the home page's demos: the real extension doing real tasks with a real model on live public websites. Only the
+// waiting is sped up, and the page says so.
+//   pnpm build && MODEL=<name> [KEY=<key>] node website/record-demos.mjs <OpenAI-compatible address, e.g. http://127.0.0.1:8080/v1> [--only sofa,f1] [--dist dist] [--out dir]
+// Needs the internet, Chromium, ffmpeg and ImageMagick. Writes demo-<name>.{mp4,jpg} and demos.json (addresses, speed, real seconds) to public/assets.
 import fs from 'node:fs';
-import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
+import { parseArgs } from 'node:util';
 
 const HERE = import.meta.dirname;
 const puppeteer = createRequire(path.join(HERE, '../chrome-extension/package.json'))('puppeteer-core');
-const args = process.argv.slice(2);
-const only = args.includes('--only') ? args.splice(args.indexOf('--only'), 2)[1].split(',') : null;
-const DIST = path.resolve(args[0] ?? path.join(HERE, '../dist'));
+const { values: opt, positionals } = parseArgs({ allowPositionals: true, options: { only: { type: 'string' }, dist: { type: 'string', default: path.join(HERE, '../dist') }, out: { type: 'string', default: path.join(HERE, 'public/assets') } } });
+const DIST = path.resolve(opt.dist);
 const SCALE = 1.5;
-const PAGE = { width: 940, height: 660 };
-const PANEL = { width: 400, height: 660, deviceScaleFactor: SCALE };
+const PAGE = { width: 1060, height: 720 };
+const PANEL = { width: 400, height: 720, deviceScaleFactor: SCALE };
+const WORK_SECONDS = 11; // what the waiting is squeezed into
+const HOLD = 6.5; // seconds the answer stays up
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-const at = (state, pattern) => Number(state.split('\n').map(line => /^\s*\*?\[(\d+)\]\^?\s*<.*$/.exec(line)).find(m => m && pattern.test(m[0]))?.[1] ?? 999);
-const plan = next_goal => () => ['plan', { done: false, macro_objective: 'EXPLORE_PAGE', next_goal, final_phase: false, requirements: [] }];
-const finish = final_answer => () => ['plan', { done: true, macro_objective: 'VERIFY_STATE', next_goal: 'Report', final_phase: true, requirements: [], final_answer }];
-const act = (name, given) => state => [name, typeof given === 'function' ? given(state) : given];
-const type = (field, text) => act('input_text', state => ({ index: at(state, field), text }));
-const press = (field, target) => act('click_element', state => ({ index: at(state, field), target, commits: 'none' }));
-const done = text => act('done', { text, success: true });
-
-const DEMOS = {
-  compare: {
-    start: 'https://en.wikipedia.org/wiki/Eiffel_Tower',
-    task: 'Which is taller, the Eiffel Tower or Tokyo Skytree, and by how much?',
-    planner: [plan('Read the height of both towers'), finish('**Tokyo Skytree is taller, by 304 m.**\n\n| Tower | Height | Opened |\n|---|---|---|\n| Tokyo Skytree | **634 m** | 2012 |\n| Eiffel Tower | 330 m | 1889 |')],
-    navigator: [
-      act('save_findings', { text: 'Eiffel Tower: 330 m tall', quote: '330 m' }),
-      press(/Search Wikipedia/, 'Search'),
-      type(/<input.*[Ss]earch/, 'Tokyo Skytree'),
-      act('send_keys', { keys: 'Enter', commits: 'none' }),
-      act('save_findings', { text: 'Tokyo Skytree: 634 m tall', quote: '634' }),
-      done('Tokyo Skytree is taller: 634 m against 330 m, a difference of 304 m.'),
-    ],
-    end: /by 304 m/,
-  },
-  route: {
-    start: 'https://www.openstreetmap.org/directions#map=13/52.3667/4.8900',
-    task: 'Plan a bike ride from Amsterdam Centraal to the Rijksmuseum.',
-    planner: [plan('Set both ends of the ride and choose cycling'), finish('**Your bike route is on the map**, from Amsterdam Centraal to the Rijksmuseum.\n\nThe turns are listed beside it.')],
-    navigator: [type(/From/, 'Amsterdam Centraal'), type(/To/, 'Rijksmuseum, Amsterdam'), press(/Bicycle/, 'Bicycle'), done('The bike route is on the map.')],
-    end: /is on the map/,
-  },
-  shop: {
-    start: 'https://books.toscrape.com/',
-    task: 'Find the cheapest travel book and open its page.',
-    planner: [plan('Open Travel and compare the prices'), finish('**The Road to Little Dribbling** is the cheapest travel book, at **£23.21**. It is in stock, and its page is open.')],
-    navigator: [press(/Travel/, 'Travel'), press(/Road to Little/, 'The Road to Little Dribbling'), done('The Road to Little Dribbling, £23.21, in stock.')],
-    end: /its page is open/,
-  },
-  courses: {
-    start: 'https://ocw.mit.edu/search/?type=course',
-    task: 'Show me MIT’s free physics courses that have lecture videos.',
-    planner: [plan('Filter the courses by topic and by lecture videos'), finish('**The list now shows only physics courses with lecture videos.** They are all free on MIT OpenCourseWare.')],
-    navigator: [act('apply_filter', s => ({ index: at(s, /button.*>Filter/), filter: 'Topics', choice: 'Physics' })), act('apply_filter', s => ({ index: at(s, /button.*>Filter/), filter: 'Features', choice: 'Lecture Videos' })), done('The list shows physics courses with lecture videos.')],
-    end: /now shows only/,
-  },
-  holiday: {
-    start: 'https://www.gov.uk/bank-holidays',
-    // The visitor has answered the cookie question and scrolled down before asking.
-    before: () => { document.querySelector('[data-reject-cookies]')?.click(); document.querySelector('[data-hide-cookie-banner]')?.click(); scrollTo(0, 230); },
-    task: 'Is Easter Monday a bank holiday in Scotland?',
-    planner: [plan('Check Scotland’s list of bank holidays'), finish('**No.** Easter Monday is not on Scotland’s list. It is a bank holiday in England, Wales and Northern Ireland.')],
-    navigator: [press(/tab.*Northern Ireland/, 'Northern Ireland'), press(/tab.*Scotland/, 'Scotland'), done('No, it is not on the list for Scotland.')],
-    end: /not on Scotland/,
-  },
-  form: {
-    start: 'https://www.selenium.dev/selenium/web/web-form.html',
-    task: 'Fill in this form: Sam Rivera, option Two, New York, 14 March 2027, note “Please call after 5 pm.” Don’t send it.',
-    planner: [plan('Fill in the form without sending it'), finish('The form is filled in and **not sent**. Check it, then press **Submit** yourself.')],
-    navigator: [type(/my-text"/, 'Sam Rivera'), type(/my-textarea/, 'Please call after 5 pm.'), act('select_dropdown_option', s => ({ index: at(s, /my-select/), text: 'Two' })), type(/my-datalist/, 'New York'), type(/my-date"/, '03/14/2027'), done('Filled in and not sent.')],
-    end: /not sent/,
-  },
+const TASKS = {
+  route: ['https://www.openstreetmap.org/directions', 'Plan a bike ride from Amsterdam Centraal to the Rijksmuseum. How long does it take?'],
+  sofa: ['https://www.ikea.com/us/en/cat/sofas-sectionals-fu003/', 'Show me gray sofas with 3 seats, cheapest first. Which one costs the least?'],
+  recipe: ['https://www.bbcgoodfood.com/', 'Find me an easy paneer recipe I can make in under 30 minutes, and tell me what to buy'],
+  f1: ['https://en.wikipedia.org/wiki/Main_Page', 'Who won the last Formula 1 championship, and by how many points?'],
 };
 
-let turn = null;
-const text = m => (typeof m.content === 'string' ? m.content : (m.content ?? []).map(p => p.text ?? '').join('\n'));
-const model = http.createServer(async (req, res) => {
-  let raw = '';
-  for await (const chunk of req) raw += chunk;
-  if (!turn || req.method !== 'POST') return void res.writeHead(404).end('{}');
-  const body = JSON.parse(raw);
-  const names = (body.tools ?? []).map(t => t.function.name);
-  const actor = names.includes('plan') ? 'planner' : names.includes('click_element') ? 'navigator' : 'other';
-  const side = { plan_parts: { independent: false, confidence: 0, parts: [] }, facts_about_user: { facts: [] }, intent_check: { asked: true } };
-  const queue = turn[actor] ?? [];
-  const reply = queue.length > 1 ? queue.shift() : queue[0] ?? (() => [names[0], side[names[0]] ?? {}]);
-  const [name, given] = reply(text(body.messages.at(-1)));
-  if (process.env.DEBUG && actor === 'navigator') fs.writeFileSync(path.join(process.env.DEBUG, `state-${Date.now()}.txt`), text(body.messages.at(-1)));
-  if (process.env.DEBUG) console.log(actor, name, JSON.stringify(given).slice(0, 160));
-  if (actor !== 'other') await sleep(700);
-  res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
-    id: 'x', object: 'chat.completion', created: 1, model: body.model,
-    choices: [{ index: 0, finish_reason: 'tool_calls', message: { role: 'assistant', content: null, tool_calls: [{ id: `c${Math.random()}`, type: 'function', function: { name, arguments: JSON.stringify(actor === 'navigator' ? { memory: 'ok', ...given } : given) } }] } }],
-    usage: { prompt_tokens: 1000, completion_tokens: 50, total_tokens: 1050 },
-  }));
-});
-const listen = server => new Promise(r => server.listen(0, '127.0.0.1', () => r(server.address().port)));
-const modelPort = await listen(model);
-const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'wg-demo-'));
-const work = fs.mkdtempSync(path.join(os.tmpdir(), 'wg-demo-frames-'));
-const browser = await puppeteer.launch({
-  executablePath: process.env.CHROMIUM_PATH ?? '/usr/bin/chromium', headless: true, userDataDir: profile, defaultViewport: null,
-  // Room for the tab strip and Chrome's debugging bar; frames are cut to PAGE. A set viewport is lost when WebGenie attaches.
-  args: [`--window-size=${PAGE.width},900`, `--force-device-scale-factor=${SCALE}`, `--disable-extensions-except=${DIST}`, `--load-extension=${DIST}`, '--no-sandbox', '--lang=en-GB'],
-});
-
-/** The page, in front: every frame the browser paints. */
-const watch = async (page, dir) => {
-  fs.mkdirSync(dir, { recursive: true });
-  const cdp = await page.createCDPSession();
-  const frames = [];
-  cdp.on('Page.screencastFrame', ({ data, metadata, sessionId }) => {
-    const file = `f${String(frames.length).padStart(5, '0')}.jpg`;
-    fs.writeFileSync(path.join(dir, file), Buffer.from(data, 'base64'));
-    frames.push({ file, t: metadata.timestamp });
-    cdp.send('Page.screencastFrameAck', { sessionId }).catch(() => {});
+/** Does one task in the real panel and keeps every frame with its time. */
+async function record(browser, id, [start, task], dir) {
+  for (const d of ['page', 'panel']) fs.mkdirSync(path.join(dir, d), { recursive: true });
+  const tab = await browser.newPage();
+  await tab.goto(start, { waitUntil: 'networkidle2', timeout: 45000 }).catch(() => {});
+  await sleep(1500);
+  // The cookie question is answered before the recording, as a returning visitor's would be.
+  for (let i = 0; i < 3; i++) {
+    for (const f of tab.frames()) await f.evaluate(() => [...document.querySelectorAll('button')].find(b => /^\s*(accept( all| additional cookies)?|agree|i agree|yes, i agree|ok)\s*$/i.test(b.innerText))?.click()).catch(() => {});
+    await sleep(900);
+  }
+  const urls = [];
+  const note = () => urls.push({ t: Date.now() / 1000, url: tab.url() });
+  tab.on('framenavigated', f => f === tab.mainFrame() && note());
+  const panel = await browser.newPage();
+  await panel.setViewport(PANEL);
+  // The panel runs in a tab of its own here, so "the active tab" has to mean the page.
+  await panel.evaluateOnNewDocument(() => {
+    const query = chrome.tabs.query.bind(chrome.tabs);
+    chrome.tabs.query = (info, cb) => {
+      const found = query(info?.active ? { url: ['http://*/*', 'https://*/*'] } : info).then(t => (info?.active ? t.slice(0, 1) : t));
+      return cb ? void found.then(cb) : found;
+    };
   });
-  await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 92 });
-  return async () => { await cdp.send('Page.stopScreencast').catch(() => {}); return frames; };
-};
+  await panel.goto(`chrome-extension://${id}/side-panel/index.html`);
+  await panel.waitForSelector('textarea:not([disabled])');
+  await sleep(1200);
+  await tab.bringToFront();
 
-/** The panel, behind it: one picture after another, because a tab that is not in front paints only when it is asked to. */
-const record = (page, dir) => {
-  fs.mkdirSync(dir, { recursive: true });
-  const frames = [];
+  const frames = { page: [], panel: [] };
+  const save = (kind, t, data) => {
+    const file = `f${String(frames[kind].length).padStart(5, '0')}.jpg`;
+    fs.writeFileSync(path.join(dir, kind, file), Buffer.from(data, 'base64'));
+    frames[kind].push({ file, t });
+  };
+  const cast = await tab.createCDPSession();
+  cast.on('Page.screencastFrame', e => {
+    save('page', e.metadata.timestamp, e.data);
+    cast.send('Page.screencastFrameAck', { sessionId: e.sessionId }).catch(() => {});
+  });
+  await cast.send('Page.startScreencast', { format: 'jpeg', quality: 92, everyNthFrame: 2 });
   let on = true;
-  const loop = (async () => {
-    const cdp = await page.createCDPSession();
+  const shots = (async () => {
+    const c = await panel.createCDPSession();
     while (on) {
       const t = Date.now() / 1000;
-      const shot = await cdp.send('Page.captureScreenshot', { format: 'jpeg', quality: 90, optimizeForSpeed: true }).catch(() => null);
-      if (!shot) { await sleep(30); continue; }
-      const file = `f${String(frames.length).padStart(5, '0')}.jpg`;
-      fs.writeFileSync(path.join(dir, file), Buffer.from(shot.data, 'base64'));
-      frames.push({ file, t });
+      const shot = await c.send('Page.captureScreenshot', { format: 'jpeg', quality: 92, optimizeForSpeed: true }).catch(() => null);
+      if (shot) save('panel', t, shot.data);
+      await sleep(60);
     }
   })();
-  return async () => { on = false; await loop; return frames; };
-};
 
+  const T = { start: Date.now() / 1000 };
+  note();
+  await sleep(600);
+  await panel.type('textarea', task, { delay: 22 });
+  await sleep(400);
+  T.sent = Date.now() / 1000;
+  await panel.keyboard.press('Enter');
+  const limit = Date.now() + 330000;
+  const finished = () => panel.evaluate(() => /Done in/.test(document.body.innerText));
+  while (!(await finished()) && Date.now() < limit) await sleep(300);
+  if (!(await finished())) throw new Error(`"${task}" did not finish`);
+  T.done = Date.now() / 1000;
+  await sleep(1200);
+  // The answer from its first line.
+  await panel.evaluate(async () => {
+    const mark = [...document.querySelectorAll('*')].filter(e => e.children.length < 6 && /^\s*Done in/.test(e.innerText ?? '')).at(-1);
+    let box = mark;
+    while (box && !(box.scrollHeight > box.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
+    box?.scrollBy({ top: mark.getBoundingClientRect().top - box.getBoundingClientRect().top - 14, behavior: 'smooth' });
+  });
+  await sleep((HOLD - 1.2) * 1000);
+  T.end = Date.now() / 1000;
+  on = false;
+  await shots;
+  await cast.send('Page.stopScreencast').catch(() => {});
+  console.log((await panel.evaluate(() => document.body.innerText)).split('Show steps').at(-1).trim().slice(0, 400));
+  await panel.close();
+  await tab.close();
+  return { T, urls, frames };
+}
+
+/** Joins page and panel, squeezes the wait, and returns the recording's entry in demos.json. */
+function compose(name, task, dir, { T, urls, frames }) {
+  const typing = T.sent - T.start;
+  const work = T.done - T.sent;
+  const speed = Math.max(1, Math.round((work / WORK_SECONDS) * 2) / 2);
+  const at = t => (t <= T.start ? 0 : t <= T.sent ? t - T.start : t <= T.done ? typing + (t - T.sent) / speed : typing + work / speed + Math.min(t, T.end) - T.done);
+  const length = at(T.end);
+  for (const kind of ['page', 'panel']) {
+    const kept = [];
+    for (const f of frames[kind]) {
+      const t = at(f.t);
+      if (kept.length && t - kept.at(-1).t < 1 / 30) kept.at(-1).file = f.file;
+      else kept.push({ file: f.file, t: kept.length ? t : 0 });
+    }
+    const list = kept.map((f, i) => `file '${f.file}'\nduration ${Math.max(0.02, (kept[i + 1]?.t ?? length) - f.t).toFixed(4)}`);
+    fs.writeFileSync(path.join(dir, kind, 'list.txt'), `${list.join('\n')}\nfile '${kept.at(-1).file}'\n`);
+  }
+  // The page's frames change size when WebGenie attaches, and ffmpeg stops at the first change.
+  const [w, h] = [PAGE.width * SCALE, PAGE.height * SCALE];
+  execFileSync('sh', ['-c', `magick mogrify -crop ${w}x${h}+0+0 +repage -background white -extent ${w}x${h} -quality 92 *.jpg`], { cwd: path.join(dir, 'page') });
+  const ffmpeg = (...a) => execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-threads', '4', ...a], { stdio: 'inherit' });
+  const list = kind => ['-f', 'concat', '-safe', '0', '-i', path.join(dir, kind, 'list.txt')];
+  const out = path.join(opt.out, `demo-${name}`);
+  // JPEG frames are full range; browsers want tagged limited-range bt709, or the colours wash out.
+  const join = '[0]scale=1460:990:flags=lanczos,setsar=1,fps=30[a];[1]scale=550:990:flags=lanczos,setsar=1,fps=30[b];[a][b]hstack,scale=in_range=full:out_range=tv:in_color_matrix=bt601:out_color_matrix=bt709,format=yuv420p';
+  ffmpeg(...list('page'), ...list('panel'), '-filter_complex', join, '-t', length.toFixed(3), '-c:v', 'libx264', '-crf', '24', '-preset', 'slow', '-color_range', 'tv', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-movflags', '+faststart', `${out}.mp4`);
+  ffmpeg('-i', `${out}.mp4`, '-frames:v', '1', '-q:v', '3', `${out}.jpg`);
+  // `url` moves the address bar; `x` is where a phone's slice looks: the page while it works, the panel for the answer.
+  const visited = urls.filter((u, i) => !u.url.startsWith('about:') && u.url !== urls[i - 1]?.url).map((u, i) => ({ t: i ? Number(at(u.t).toFixed(2)) : 0, url: u.url }));
+  const looks = [{ t: typing + 0.6, x: 0.3 }, { t: typing + work / speed, x: 1 }].map(c => ({ ...c, t: Number(c.t.toFixed(2)) }));
+  return { task, seconds: Number(length.toFixed(1)), speed, took: Math.round(work), cues: [...visited, ...looks].sort((a, b) => a.t - b.t) };
+}
+
+const baseUrl = positionals[0];
+const model = process.env.MODEL;
+if (!baseUrl || !model) throw new Error('Give the address of an OpenAI-compatible service, and its model in MODEL.');
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wg-demo-'));
+const browser = await puppeteer.launch({
+  executablePath: process.env.CHROMIUM ?? '/usr/bin/chromium',
+  headless: true,
+  userDataDir: path.join(tmp, 'profile'),
+  defaultViewport: null,
+  args: [`--window-size=${PAGE.width},980`, `--force-device-scale-factor=${SCALE}`, `--disable-extensions-except=${DIST}`, `--load-extension=${DIST}`, '--no-sandbox', '--lang=en-GB'],
+});
 try {
-  const worker = await browser.waitForTarget(t => t.type() === 'service_worker' && t.url().includes('background'), { timeout: 20_000 });
+  const worker = await browser.waitForTarget(t => t.type() === 'service_worker' && t.url().includes('background'), { timeout: 20000 });
   const id = new URL(worker.url()).host;
   const setup = await browser.newPage();
   await setup.goto(`chrome-extension://${id}/options/index.html`);
-  await setup.evaluate(async baseUrl => {
-    const agent = { provider: 'demo', modelName: 'scripted', parameters: {} };
-    await chrome.storage.local.set({
-      'llm-api-keys': { providers: { demo: { type: 'custom_openai', name: 'Demo', apiKey: 'none', baseUrl, modelNames: ['scripted'], createdAt: 1 } } },
-      'agent-models': { agents: { navigator: agent, planner: agent } },
-      'general-settings': { dataDisclosureAcceptedAt: Date.now(), defaultMode: 'normal' },
-      'analytics-settings': { enabled: false },
-    });
-  }, `http://127.0.0.1:${modelPort}/v1`);
+  await setup.evaluate(
+    (url, name, apiKey) => {
+      const agent = { provider: 'demo', modelName: name, parameters: {} };
+      return chrome.storage.local.set({
+        'llm-api-keys': { providers: { demo: { type: 'custom_openai', name: 'Demo', apiKey, baseUrl: url, modelNames: [name], createdAt: 1 } } },
+        'agent-models': { agents: { navigator: agent, planner: agent } },
+        'general-settings': { dataDisclosureAcceptedAt: Date.now(), defaultMode: 'normal' },
+        'analytics-settings': { enabled: false },
+      });
+    },
+    baseUrl,
+    model,
+    process.env.KEY ?? 'none',
+  );
   await setup.close();
-
-  const cueFile = path.join(HERE, 'public/assets/demos.json');
-  const book = fs.existsSync(cueFile) ? JSON.parse(fs.readFileSync(cueFile, 'utf8')) : {};
-  for (const [name, demo] of Object.entries(DEMOS)) {
-    if (only && !only.includes(name)) continue;
-    const tab = await browser.newPage();
-    // Where WebGenie presses, and which address is open, for the window's address bar and the smoke.
-    const cues = [];
-    let t0 = 0;
-    const cue = more => t0 && cues.push({ t: +(Date.now() / 1000 - t0).toFixed(2), ...more });
-    await tab.exposeFunction('__pressed', (x, y) => x > 0 && x < PAGE.width && y > 0 && y < PAGE.height && cue({ x: +(x / (PAGE.width + PANEL.width)).toFixed(4), y: +(y / PAGE.height).toFixed(4) }));
-    await tab.evaluateOnNewDocument(() => addEventListener('mousedown', e => window.__pressed(e.clientX, e.clientY), true));
-    await tab.goto(demo.start, { waitUntil: 'networkidle2', timeout: 40_000 });
-    if (demo.before) { await tab.evaluate(demo.before); await sleep(800); await tab.evaluate(demo.before); }
-    const address = async () => ({ url: tab.url(), title: await tab.title().catch(() => '') });
-    const first = await address();
-    tab.on('domcontentloaded', async () => cue(await address()));
-    const panel = await browser.newPage();
-    await panel.setViewport(PANEL);
-    await panel.evaluateOnNewDocument(() => {
-      const query = chrome.tabs.query.bind(chrome.tabs);
-      chrome.tabs.query = (info, callback) => {
-        const found = query(info?.active ? { url: ['http://*/*', 'https://*/*'] } : info).then(tabs => (info?.active ? tabs.slice(0, 1) : tabs));
-        return callback ? void found.then(callback) : found;
-      };
-    });
-    await panel.goto(`chrome-extension://${id}/side-panel/index.html`);
-    await panel.waitForSelector('textarea:not([disabled])');
-    await sleep(1200);
-    await tab.bringToFront();
-    const stops = [await watch(tab, path.join(work, name, 'page')), record(panel, path.join(work, name, 'panel'))];
-    t0 = Date.now() / 1000;
-    turn = { planner: [...demo.planner], navigator: [...demo.navigator] };
-    await sleep(500);
-    await panel.type('textarea', demo.task, { delay: 14 });
-    await sleep(450);
-    await panel.keyboard.press('Enter');
-    const limit = Date.now() + 60_000;
-    let ended = false;
-    while (!(ended = demo.end.test(await panel.evaluate(() => document.body.innerText))) && Date.now() < limit) await sleep(200);
-    await sleep(3200);
-    const t1 = Date.now() / 1000;
-    const streams = [];
-    for (const stop of stops) streams.push(await stop());
-    turn = null;
-    book[name] = { task: demo.task, seconds: +(t1 - t0).toFixed(1), cues: [{ t: 0, ...first }, ...cues] };
-    console.log(name, ended ? 'ended' : 'NOT FINISHED', `${(t1 - t0).toFixed(1)}s`, streams.map(s => s.length).join('+'), 'frames');
-    await panel.screenshot({ path: path.join(work, `${name}-panel.png`) });
-    if (process.env.KEEP) await tab.screenshot({ path: path.join(work, `${name}-after.png`) });
-    const inputs = streams.map((frames, i) => {
-      const dir = path.join(work, name, ['page', 'panel'][i]);
-      const { width, height } = [PAGE, PANEL][i];
-      if (!i) execFileSync('magick', ['mogrify', '-crop', `${width * SCALE}x${height * SCALE}+0+0`, '+repage', '-quality', '92', path.join(dir, '*.jpg')]);
-      const list = frames.map((f, k) => `file '${f.file}'\nduration ${Math.max(0.01, (frames[k + 1]?.t ?? t1) - (k ? f.t : t0)).toFixed(3)}`).join('\n');
-      fs.writeFileSync(path.join(dir, 'list.txt'), `${list}\nfile '${frames.at(-1).file}'\n`);
-      return ['-f', 'concat', '-safe', '0', '-i', path.join(dir, 'list.txt')];
-    });
-    const size = v => `scale=${v.width * SCALE}:${v.height * SCALE},fps=30`;
-    const graph = ['-filter_complex', `[0]${size(PAGE)}[a];[1]${size(PANEL)}[b];[a][b]hstack=inputs=2,trim=duration=${(t1 - t0).toFixed(2)},format=yuv420p[v]`, '-map', '[v]', '-an'];
-    const out = path.join(HERE, 'public/assets', `demo-${name}`);
-    const ff = (...more) => execFileSync('ffmpeg', ['-y', '-loglevel', 'error', ...inputs.flat(), ...graph, ...more]);
-    ff('-c:v', 'libx264', '-crf', '25', '-preset', 'medium', '-movflags', '+faststart', `${out}.mp4`);
-    ff('-c:v', 'libvpx-vp9', '-crf', '37', '-b:v', '0', '-row-mt', '1', '-cpu-used', '5', '-threads', '6', `${out}.webm`);
-    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-sseof', '-0.3', '-i', `${out}.mp4`, '-frames:v', '1', '-q:v', '4', `${out}.jpg`]);
-    await panel.close();
-    await tab.close();
+  const book = path.join(opt.out, 'demos.json');
+  for (const name of opt.only?.split(',') ?? Object.keys(TASKS)) {
+    const dir = path.join(tmp, name);
+    const entry = compose(name, TASKS[name][1], dir, await record(browser, id, TASKS[name], dir));
+    fs.writeFileSync(book, `${JSON.stringify({ ...(fs.existsSync(book) ? JSON.parse(fs.readFileSync(book, 'utf8')) : {}), [name]: entry }, null, 1)}\n`);
+    console.log(`${name}: ${entry.took} s, shown at ${entry.speed}x in ${entry.seconds} s\n`);
   }
-  fs.writeFileSync(cueFile, `${JSON.stringify(book, null, 1)}\n`);
 } finally {
   await browser.close();
-  model.close();
-  fs.rmSync(profile, { recursive: true, force: true });
-  if (!process.env.KEEP) fs.rmSync(work, { recursive: true, force: true }); else console.log(work);
+  fs.rmSync(tmp, { recursive: true, force: true });
 }
