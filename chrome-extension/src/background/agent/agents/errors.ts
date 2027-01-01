@@ -97,6 +97,8 @@ export class ChatModelBadRequestError extends Error {
  */
 export function isAuthenticationError(error: unknown): boolean {
   if (!(error instanceof Error)) return false;
+  // Amazon's words for a wrong or expired key pair: a 403 that says neither "403" nor "key" in its message.
+  if (/security token included in the request|request signature we calculated/i.test(error.message)) return true;
 
   // Get the error message
   const errorMessage = error.message || '';
@@ -137,6 +139,9 @@ export function isModelNotFoundError(error: unknown): boolean {
   );
 }
 
+/** The HTTP status of an error from the AWS SDK (Bedrock), whose message leaves it out. */
+const awsStatus = (error: Error) => (error as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode;
+
 /**
  * Checks if an error is related 403 Forbidden
  *
@@ -145,6 +150,8 @@ export function isModelNotFoundError(error: unknown): boolean {
  */
 export function isForbiddenError(error: unknown): boolean {
   if (!(error instanceof Error)) return false;
+  // Amazon gives the status only as a field.
+  if (awsStatus(error) === 403) return true;
   // Not only "Forbidden": Google says PERMISSION_DENIED and Anthropic permission_error.
   return /\b403\b/.test(error.message) && /forbidden|permission[ _](denied|error)/i.test(error.message);
 }
@@ -173,7 +180,7 @@ export function isBadRequestError(error: unknown): boolean {
 
   // Some clients (Ollama's) give the status only as a field.
   const { status, status_code: statusCode } = error as { status?: unknown; status_code?: unknown };
-  if (status === 400 || statusCode === 400) return true;
+  if (status === 400 || statusCode === 400 || awsStatus(error) === 400) return true;
 
   // Check if the error name indicates a bad request error
   if (errorName === 'BadRequestError') {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ChatModelForbiddenError, friendlyFailureKey } from '../errors';
+import { ChatModelBadRequestError, ChatModelForbiddenError, friendlyFailureKey } from '../errors';
 import { handleAgentError } from '../utils/error-handler';
 
 describe('friendlyFailureKey', () => {
@@ -32,4 +32,17 @@ describe('a refused (403) model call', () => {
   });
   it('does not take a page number for a refusal', () =>
     expect(friendlyFailureKey(new Error('element 403 not found'))).toBeNull());
+});
+
+describe('an Amazon Bedrock refusal, whose status is only a field', () => {
+  const refuse = (message: string, httpStatusCode: number) => {
+    try {
+      return handleAgentError(Object.assign(new Error(message), { $metadata: { httpStatusCode } }), 'Planning failed');
+    } catch (error) {
+      return error;
+    }
+  };
+  it('a wrong key', () => expect(friendlyFailureKey(refuse('The security token included in the request is invalid.', 403))).toBe('fail_badKey'));
+  it('no access to the model', () => expect(friendlyFailureKey(refuse("You don't have access to this model.", 403))).toBe('fail_noAccess'));
+  it('a bad request ends the task', () => expect(refuse('The provided model identifier is invalid.', 400)).toBeInstanceOf(ChatModelBadRequestError));
 });
