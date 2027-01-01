@@ -22,7 +22,7 @@
 
 [![Watch the WebGenie launch film](website/public/assets/launch.webp)](https://webgenie.derpx06.com/assets/launch.mp4)
 
-**[Watch the launch film](https://webgenie.derpx06.com/assets/launch.mp4)** (72 seconds, with sound; music: “Discovery” by [Scott Buckley](https://www.scottbuckley.com.au), CC BY 4.0) · **[Add to Chrome](https://chromewebstore.google.com/detail/mhagfkijiejnlldapgagkmlgchcpdkki)** · **[Website](https://webgenie.derpx06.com)**
+**[Watch the launch film](https://webgenie.derpx06.com/assets/launch.mp4)** (65 seconds, with sound; music: “Cat Walk” by Arulo, from [Mixkit](https://mixkit.co/free-stock-music/)) · **[Add to Chrome](https://chromewebstore.google.com/detail/mhagfkijiejnlldapgagkmlgchcpdkki)** · **[Website](https://webgenie.derpx06.com)**
 
 </div>
 
