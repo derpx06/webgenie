@@ -24,11 +24,11 @@ Installed from the Chrome Web Store (https://chromewebstore.google.com/detail/mh
 - Light and dark follow the visitor's system setting (confirmed).
 
 ## Brand Commitments
-Name WebGenie; lamp logo (website/public/assets/webgenie-logo.png, icon-128.png). Plain, honest voice: says what it does and where it stops. Visual reference the user pinned for the site: trymirage.app.
+Name WebGenie; app icon: layered browser windows and a gradient pointer (icon-128.png; simpler drawing at 16 and 32 px); the lamp picture (webgenie-logo.png) stays as the illustration in the panel and on the site. Plain, honest voice: says what it does and where it stops. Visual reference the user pinned for the site: trymirage.app.
 
 ## Evidence on Hand
 - Real recorded run: website/footage/hero.webm / hero.mp4 / hero-poster.jpg (extension + live model on books.toscrape.com). Must stay (confirmed).
-- Four real runs with a real model on live public websites (OpenStreetMap, IKEA, BBC Good Food, Wikipedia), recorded 2027-01-01, waiting sped up and the real times shown: website/public/assets/demo-* (website/record-demos.mjs). The launch film website/public/assets/launch.mp4 is about the agent: a plan and clicks on IKEA, five tabs at once (Wikivoyage, OpenStreetMap, Wikipedia, BBC Good Food, Wikimedia Commons), Research mode, changing the task halfway and stopping before you pay; all real runs, sped up, with the pointer redrawn larger; its music is "Electro Dreams" by Arulo (Mixkit Stock Music Free License: web and social media, not TV, radio or games). The older live-model run above is kept but no longer shown.
+- Four real runs with a real model on live public websites (OpenStreetMap, IKEA, BBC Good Food, Wikipedia), recorded 2027-01-01, waiting sped up and the real times shown: website/public/assets/demo-* (website/record-demos.mjs). The launch film website/public/assets/launch.mp4, "Make a wish" (72 s), shows the features as granted wishes: shopping on IKEA, five tabs at once, Research mode, changing the task halfway and the checkout are real runs, sped up, with the pointer redrawn larger; the quick features (voice, memory, tab groups, resume, blocked sites) are drawn. "The best browser agent" at its end is a slogan the owner chose, not a measured result: keep it out of factual copy and the store listing. Music: "Discovery" by Scott Buckley, CC BY 4.0, which must be credited wherever the film is posted. The older live-model run above is kept but no longer shown.
 - Real panel screenshots (light and dark): empty, working, question, answer, research, swarm; options page.
 - No testimonials, user counts, ratings, press or benchmark figures may be shown: none are confirmed. Do not invent them.
 

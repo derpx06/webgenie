@@ -125,7 +125,7 @@ const manifest = withOperaSidebar(
     },
     // Square, at the four sizes the store and the toolbar ask for. One 2400x1704 image used to serve all four, which
     // the store rejects as non-square, and it shipped twice (5.5 MB of a 9.1 MB package). The two small sizes are a
-    // tighter crop on the lamp's globe: the whole lamp with its smoke plume is unreadable at 16px.
+    // simpler drawing (one window, one pointer): the layered windows of the big icon blur at 16px.
     action: {
       default_icon: {
         16: 'icon-16.png',

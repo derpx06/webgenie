@@ -83,7 +83,7 @@ Young Serif at its one weight for headlines, step names and the request box. Gei
 
 - **Smoke** (`src/scripts/smoke.js`): a small WebGL 2 fluid simulation. It pours from the lamp's spout; a slight trail follows the pointer, and a click makes a small puff. It is faint and slow, and it never goes over the browser window. Runs only while on screen, softens and then stops on a weak machine, and is one still picture with reduced motion.
 - **Browser window**: four recordings of the real extension doing real tasks with a real model on live public websites, made by `website/record-demos.mjs`, behind the window's own tabs. The address bar and a phone's view follow `public/assets/demos.json`. The window shows how much the waiting is sped up and the caption gives the real times; both must stay. They advance on their own until paused, and start paused with reduced motion. A phone shows a slice that moves to where WebGenie is acting.
-- **Film**: the 60-second launch film (`public/assets/launch.mp4`) opens over the page from the hero, with its sound. Without the script the link opens the file.
+- **Film**: the 72-second launch film, "Make a wish" (`public/assets/launch.mp4`) opens over the page from the hero, with its sound. Without the script the link opens the file.
 - **Request box**: real example requests typed out; a click on one stops the rotation.
 - **Walk**: four steps scroll past while the picture stays. Below 961px, and without the script, each picture sits under its step.
 - **Fields**: Research and Parallel side by side with their panels, Normal as one line under them.

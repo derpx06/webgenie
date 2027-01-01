@@ -1,7 +1,7 @@
 # WebGenie
 
 <div align="center">
-    <img src="chrome-extension/public/webgenie-logo.png" alt="WebGenie Logo" width="160" style="margin-top: 8px; margin-bottom: 12px;">
+    <img src="chrome-extension/public/icon-128.png" alt="WebGenie icon" width="128" style="margin-top: 8px; margin-bottom: 12px;">
 </div>
 
 > **The Open-Source AI Web Automation Extension** — an LLM browser agent that runs entirely inside your browser.
@@ -20,9 +20,9 @@
 
 <div align="center">
 
-[![Watch the one-minute launch film](website/public/assets/launch.webp)](https://webgenie.derpx06.com/assets/launch.mp4)
+[![Watch the WebGenie launch film](website/public/assets/launch.webp)](https://webgenie.derpx06.com/assets/launch.mp4)
 
-**[Watch the launch film](https://webgenie.derpx06.com/assets/launch.mp4)** (one minute, with sound) · **[Add to Chrome](https://chromewebstore.google.com/detail/mhagfkijiejnlldapgagkmlgchcpdkki)** · **[Website](https://webgenie.derpx06.com)**
+**[Watch the launch film](https://webgenie.derpx06.com/assets/launch.mp4)** (72 seconds, with sound; music: “Discovery” by [Scott Buckley](https://www.scottbuckley.com.au), CC BY 4.0) · **[Add to Chrome](https://chromewebstore.google.com/detail/mhagfkijiejnlldapgagkmlgchcpdkki)** · **[Website](https://webgenie.derpx06.com)**
 
 </div>
 
