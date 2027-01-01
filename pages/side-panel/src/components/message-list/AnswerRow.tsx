@@ -76,6 +76,7 @@ const FAILURE_HELP: [Parameters<typeof t>[0], 'settings' | 'retry'][] = [
   ['fail_badKey', 'settings'],
   ['fail_noCredit', 'settings'],
   ['fail_noAccess', 'settings'],
+  ['models_check_ollamaOrigins', 'settings'],
   ['fail_modelGone', 'settings'],
   ['fail_offline', 'retry'],
   ['fail_rateLimit', 'retry'],

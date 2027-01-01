@@ -30,6 +30,11 @@ describe('a refused (403) model call', () => {
     expect((thrown as Error).message).toContain(message);
     expect(friendlyFailureKey(thrown)).toBe('fail_noAccess');
   });
+  it('by Ollama is about the extension, not a key', () => {
+    const refusal = Object.assign(new Error('403 Forbidden'), { name: 'ResponseError' });
+    expect(() => handleAgentError(refusal, 'Planning failed')).toThrow(expect.objectContaining({ cause: refusal }));
+    expect(friendlyFailureKey(new ChatModelForbiddenError('403 Forbidden', refusal))).toBe('models_check_ollamaOrigins');
+  });
   it('does not take a page number for a refusal', () =>
     expect(friendlyFailureKey(new Error('element 403 not found'))).toBeNull());
 });

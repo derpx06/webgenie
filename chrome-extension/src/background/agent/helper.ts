@@ -344,9 +344,25 @@ function createAzureChatModel(providerConfig: ProviderConfig, modelConfig: Model
   // Check if the Azure deployment is using an "o" series model (GPT-4o, etc.)
   const isOSeriesModel = isOpenAIReasoningModel(deploymentName);
 
+  const endpoint = new URL(providerConfig.baseUrl).origin;
+  if (needsResponsesApi(deploymentName)) {
+    // Azure serves the Responses API at /openai/v1, for every deployment and with no api-version; AzureChatOpenAI asks
+    // for it under the deployment's own path, which does not exist.
+    return fixResponses(
+      new ChatOpenAI({
+        model: deploymentName,
+        apiKey: providerConfig.apiKey,
+        maxRetries: 0,
+        configuration: { baseURL: `${endpoint}/openai/v1` },
+        ...openAIReasoning(deploymentName, modelConfig.reasoningEffort),
+        callbacks,
+      }),
+    );
+  }
+
   // Use AzureChatOpenAI with specific parameters
   const args = {
-    azureOpenAIApiInstanceName: instanceName, // Derived from endpoint
+    azureOpenAIEndpoint: endpoint, // not the instance name: the library puts that on .azure.com, and .us and .cn exist
     azureOpenAIApiDeploymentName: deploymentName,
     azureOpenAIApiKey: providerConfig.apiKey,
     azureOpenAIApiVersion: providerConfig.azureApiVersion,

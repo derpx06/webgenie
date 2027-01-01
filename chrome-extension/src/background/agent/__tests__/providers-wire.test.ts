@@ -412,7 +412,7 @@ describe('every recommended model gets a request its service accepts', () => {
         const text = JSON.stringify(body);
         const claude = name.includes('claude');
         if (type === P.OpenAI || type === P.AzureOpenAI) {
-          expect(url).toContain('/responses');
+          expect(url).toBe(type === P.OpenAI ? 'https://api.openai.com/v1/responses' : 'https://res.openai.azure.com/openai/v1/responses');
           expect(body).toMatchObject({ store: false, tool_choice: 'required', reasoning: { effort: 'low' } });
           expect(body.max_output_tokens).toBeGreaterThan(4096);
           // Nothing is stored there, so no stored item may be named, and no empty reply sent.
@@ -441,6 +441,17 @@ describe('every recommended model gets a request its service accepts', () => {
       }
     });
   }
+
+  it('an Azure resource outside .com is called at its own address', async () => {
+    const urls: string[] = [];
+    wire = (async (input: RequestInfo | URL) => {
+      urls.push(String(input instanceof Request ? input.url : input));
+      return new Response(JSON.stringify(openai), { status: 200, headers: { 'content-type': 'application/json' } });
+    }) as typeof fetch;
+    const provider = { type: P.AzureOpenAI, name: 'Azure', apiKey: 'k', baseUrl: 'https://res.openai.azure.us/', azureDeploymentNames: ['gpt-4.1'], azureApiVersion: '2025-04-01-preview' };
+    await createChatModel(provider, { provider: P.AzureOpenAI, modelName: 'gpt-4.1' }).invoke('hi');
+    expect(urls).toEqual(['https://res.openai.azure.us/openai/deployments/gpt-4.1/chat/completions?api-version=2025-04-01-preview']);
+  });
 
   it('an effort the model does not have is sent as the nearest one it has', async () => {
     expect((await send(P.Grok, 'grok-4.3', 'high')).body.reasoning_effort).toBe('medium');

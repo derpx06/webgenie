@@ -150,7 +150,8 @@ export function getLlmCapabilities(providerType: string | undefined, modelName: 
     case ProviderTypeEnum.Ollama:
       // ChatOllama throws on any tool_choice; local models run slowly and most read no images.
       // One model runs one request at a time (OLLAMA_NUM_PARALLEL=1), so a duplicate would only queue behind the first.
-      return { ...tools(true, false), vision: false, callTimeoutMs: 90_000, hedge: 'off' };
+      // Without a graphics card, reading one prompt can take minutes (0.6B model, laptop CPU: about 130 tokens a second).
+      return { ...tools(true, false), vision: false, callTimeoutMs: 240_000, hedge: 'off' };
     case ProviderTypeEnum.Bedrock: {
       // Every model gets cachePoint blocks. No list of which models take them: one that refuses them is called again
       // without, and remembered for the session (markCachePrefix / BaseAgent), so a new model needs no update here.

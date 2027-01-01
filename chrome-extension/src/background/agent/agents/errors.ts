@@ -438,12 +438,13 @@ export class ResponseParseError extends Error {
  * i18n key, or null when the raw message is all there is to say. The raw message is still shown below it.
  */
 export function friendlyFailureKey(error: unknown):
-  | 'fail_badKey' | 'fail_tokenExpired' | 'fail_noCredit' | 'fail_offline' | 'fail_rateLimit' | 'fail_noAccess' | 'fail_modelGone' | null {
+  | 'fail_badKey' | 'fail_tokenExpired' | 'fail_noCredit' | 'fail_offline' | 'fail_rateLimit' | 'fail_noAccess' | 'fail_modelGone' | 'models_check_ollamaOrigins' | null {
   if (!(error instanceof Error)) return null;
   if (isModelNotFoundError(error)) return 'fail_modelGone';
   if (isQuotaExhaustedError(error) || isPaymentRequiredError(error)) return 'fail_noCredit';
   // Before the key check: the 403 message itself mentions the API key.
-  if (isForbiddenError(error)) return 'fail_noAccess';
+  // ResponseError is what Ollama's client throws. It has no keys: a 403 there is Ollama turning the extension away.
+  if (isForbiddenError(error)) return (error.cause as Error | undefined)?.name === 'ResponseError' ? 'models_check_ollamaOrigins' : 'fail_noAccess';
   // Google's words for an access token past its hour: the key was right when it was pasted.
   if (/\b401\b/.test(error.message) && /ACCESS_TOKEN_(EXPIRED|TYPE_UNSUPPORTED)|Expected OAuth 2 access token/i.test(error.message)) return 'fail_tokenExpired';
   if (isAuthenticationError(error)) return 'fail_badKey';
