@@ -145,6 +145,11 @@ section h2 { font: 400 clamp(33px, 4vw, 54px)/1.1 var(--serif); letter-spacing: 
 .film button { display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 50%; background: rgba(16, 11, 25, 0.7); }
 .film button:hover { background: rgba(16, 11, 25, 0.95); }
 .film svg { stroke: #fff; stroke-width: 1.6; stroke-linecap: round; }
+@media (max-width: 760px) {
+  /* the button sits above the small film, clear of its words */
+  .film { padding-top: 52px; }
+  .film form { top: 6px; right: 6px; }
+}
 
 /* The request box */
 .wish { padding: 128px 0 112px; text-align: center; }
