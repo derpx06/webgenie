@@ -14,7 +14,7 @@ never the word "safe".
 
 WebGenie is a side-panel assistant that carries out a task in your browser while you watch: open a site, read a page, fill a
 form, move through a few pages, bring back what it found. You use your own AI model key. There is no WebGenie server, and
-nothing you do is sent to us.
+nothing is sent to us unless you turn on usage reports.
 
 What it does
 • Reads and works on the pages you point it at, in tabs it opens for the task or the one you are on.
@@ -50,12 +50,13 @@ configures.
 **Data collected (declare):** Website content (page text and structure, sent to the user's chosen AI provider); User activity
 (the task text and the user's answers, same destination); Personal communications are not collected. Personal memory
 (facts the user stated about themselves) is stored on the device and sent only inside prompts to the user's provider.
-Nothing is sent to the developer.
+Nothing is sent to the developer unless the user turns on usage reports (off by default): when a task starts, finishes or fails,
+how long it took, a broad error category and the website's name, under a random ID.
 
 **Certifications:** data is not sold; not used for purposes unrelated to the single purpose; not used for creditworthiness or
 lending.
 
-**Privacy policy URL:** https://github.com/derpx06/webgenie/blob/main/PRIVACY.md  *(resolves only after the repository's `main` is pushed)*
+**Privacy policy URL:** https://webgenie.derpx06.com/privacy.html
 
 ## Permission justifications (one sentence each)
 
@@ -78,10 +79,9 @@ lending.
 
 ## Assets
 
-Produced from the real screens, 1280×800, in `store-assets/` (not committed; regenerate from a build): the first-run notice,
-the ready-for-a-task screen and the options page. Still to capture, because they only exist during a live task: a task
-running with the on-page cursor and goal chip, the hand-back at a checkout, and the confirmation before a subscription.
-Small promo tile 440×280 not yet made.
+Kept outside the repo, ready to upload: the 128 px icon, five 1280×800 screenshots, the 440×280 tile and the 1400×560 marquee.
+Four of the screenshots are real runs with a real model on public sites; the fifth (the panel asking a question) is the real panel
+with scripted replies. The promo video field takes a YouTube link only, so the launch video has to be uploaded there first.
 
 ## Needs the owner
 

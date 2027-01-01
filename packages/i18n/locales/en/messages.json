@@ -1649,13 +1649,13 @@
     "message": "Genie"
   },
   "appearance_theme_genie_desc": {
-    "message": "The lamp's violet and gold, the default"
+    "message": "The lamp's violet and gold"
   },
   "appearance_theme_lamplight": {
     "message": "Lamplight"
   },
   "appearance_theme_lamplight_desc": {
-    "message": "All gold, calm"
+    "message": "Warm gold, the default"
   },
   "appearance_theme_ember": {
     "message": "Ember"

@@ -9,7 +9,7 @@ import { ActivityEngine } from '../engine';
 vi.mock('@extension/storage', async importOriginal => ({
   ...(await importOriginal<object>()),
   tabOrchestrationStore: { setActive: async () => undefined, setTabs: async () => undefined, upsertTab: async () => undefined, removeTab: async () => undefined },
-  appearanceSettingsStore: { getSettings: async () => ({ theme: 'genie' }) },
+  appearanceSettingsStore: { getSettings: async () => ({ theme: 'violet' }) },
   generalSettingsStore: { getSettings: async () => ({ afterTaskTabs: 'keep' }) },
 }));
 

@@ -12,8 +12,8 @@ import type { Appearance } from '../useAppearance';
 import { radioArrows } from './GeneralSettingsComponents';
 
 const THEMES: { id: AppearanceTheme; name: () => string; desc: () => string }[] = [
-  { id: 'genie', name: () => t('appearance_theme_genie'), desc: () => t('appearance_theme_genie_desc') },
   { id: 'lamplight', name: () => t('appearance_theme_lamplight'), desc: () => t('appearance_theme_lamplight_desc') },
+  { id: 'violet', name: () => t('appearance_theme_genie'), desc: () => t('appearance_theme_genie_desc') },
   { id: 'ember', name: () => t('appearance_theme_ember'), desc: () => t('appearance_theme_ember_desc') },
   { id: 'dusk', name: () => t('appearance_theme_dusk'), desc: () => t('appearance_theme_dusk_desc') },
   { id: 'graphite', name: () => t('appearance_theme_graphite'), desc: () => t('appearance_theme_graphite_desc') },

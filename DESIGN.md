@@ -59,7 +59,7 @@ components:
 
 # Design System: WebGenie (website)
 
-Scope: the marketing site in `website/` (home, guide, privacy, changelog). The extension's own UI in `pages/` takes the same colours and serif through `chrome-extension/public/tokens.css` (its default theme, Genie: violet on pale lilac in the light, saffron on deep violet in the dark); its layout is its own. Tokens are custom properties in `website/src/styles/site.css`; light is `:root`, dark overrides it under `prefers-color-scheme: dark`. There is no toggle.
+Scope: the marketing site in `website/` (home, guide, privacy, changelog). The extension's own UI in `pages/` shares the serif through `chrome-extension/public/tokens.css`. Its default theme, Lamplight, is warm gold on near-black or warm paper; the Genie theme (id `violet`) wears this site's violet and saffron; its layout is its own. Tokens are custom properties in `website/src/styles/site.css`; light is `:root`, dark overrides it under `prefers-color-scheme: dark`. There is no toggle.
 
 ## Overview
 
@@ -68,7 +68,7 @@ The lamp is the brand, so it is large, and its smoke is the site's one authored 
 ## Colors
 
 - **Violet**: the hero, the close, the header bar, the board behind the panel pictures.
-- **Saffron**: the action, the second half of the headline, headings on night, and the Research field. It is also the action colour of the extension's dark theme.
+- **Saffron**: the action, the second half of the headline, headings on night, and the Research field. It is also the action colour of the extension's Genie theme in the dark.
 - **Night**: only "Where it stops" and the footer.
 - **Lilac** (dark scheme: deep violet): everything between.
 

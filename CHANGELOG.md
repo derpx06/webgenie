@@ -39,8 +39,8 @@ update needs a higher number than the last one.
   filter first.
 
 ### Changed: a new look, 1 January
-- The panel, the settings and the agent on the page now wear the lamp's own colours, as the website does: violet on pale
-  lilac in the light, saffron on deep violet in the dark. The former gold look is still there as the Lamplight theme.
+- Lamplight, warm gold, is the default theme of the panel, the settings and the agent on the page. The Genie theme now wears
+  the website's colours: violet on pale lilac in the light, saffron on deep violet in the dark.
 - Headings are set in the website's serif. The starting points on the first screen are one clean list.
 - Settings are calmer: plain headings and one surface per group, without coloured icon boxes or cards inside cards.
 - Opening the settings at the address of Help no longer shows an empty page.

@@ -1649,13 +1649,13 @@
     "message": "Genie"
   },
   "appearance_theme_genie_desc": {
-    "message": "神燈的紫與金，預設"
+    "message": "神燈的紫與金"
   },
   "appearance_theme_lamplight": {
     "message": "燈光"
   },
   "appearance_theme_lamplight_desc": {
-    "message": "全金色，沉穩"
+    "message": "溫暖的金色，預設"
   },
   "appearance_theme_ember": {
     "message": "餘燼"

@@ -180,7 +180,7 @@ export class ActivityEngine {
           ? t('overlay_anotherWay')
           : (event.state === ExecutionState.ACT_OK ? this._doing : event.data?.details) || t('overlay_working');
     // The overlay paints its working stages in the theme chosen in Appearance.
-    const theme = THEME_RGB[(await appearanceSettingsStore.getSettings().catch(() => null))?.theme ?? 'genie'] ?? THEME_RGB.genie;
+    const theme = THEME_RGB[(await appearanceSettingsStore.getSettings().catch(() => null))?.theme ?? 'lamplight'] ?? THEME_RGB.lamplight;
 
     // Every tab is told only when a task ends and at this worker's first event: an overlay may be lit in a tab it does not
     // know of. In between only the tabs it lit are, not every open tab at every event.

@@ -82,7 +82,7 @@ try {
   const shoot = async (page, name, size, wide, of) => {
     await page.setViewport(size);
     for (const scheme of ['light', 'dark']) {
-      await options.evaluate(s => chrome.storage.local.set({ 'appearance-settings': { theme: 'genie', scheme: s, textSize: 'md', animations: true, defaultMode: 'auto' } }), scheme);
+      await options.evaluate(s => chrome.storage.local.set({ 'appearance-settings': { theme: 'lamplight', scheme: s, textSize: 'md', animations: true, defaultMode: 'auto' } }), scheme);
       await sleep(1300);
       const png = path.join(profile, 'shot.png');
       // One part of the panel, with a little of the ground around it.
