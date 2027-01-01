@@ -18,6 +18,16 @@
 
 ---
 
+<div align="center">
+
+[![Watch the one-minute launch film](website/public/assets/launch.webp)](https://webgenie.derpx06.com/assets/launch.mp4)
+
+**[Watch the launch film](https://webgenie.derpx06.com/assets/launch.mp4)** (one minute, with sound) · **[Add to Chrome](https://chromewebstore.google.com/detail/mhagfkijiejnlldapgagkmlgchcpdkki)** · **[Website](https://webgenie.derpx06.com)**
+
+</div>
+
+An earlier demo:
+
 https://github.com/user-attachments/assets/f2a8e7eb-eeee-4b39-abce-5368a4facd80
 
 ---
