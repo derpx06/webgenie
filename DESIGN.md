@@ -1,24 +1,24 @@
 ---
 name: WebGenie (website)
-description: Quiet near-white and near-black with a breath of the icon's violet; violet and gold are kept for accents. A serif that speaks and a sans that explains.
+description: Quiet near-white and neutral near-black; gold is the accent, with violet only in the light scheme. A serif that speaks and a sans that explains.
 colors:
-  night: "#100b19"
+  night: "#0f0f0e"
   gold: "#f2c069"
   ink: "#1c1330"
-  on-night: "#f3eff9"
-  on-night-2: "#b3a9c4"
+  on-night: "#f5f3ee"
+  on-night-2: "#b2aea6"
   light-ground: "#faf9fc"
   light-card: "#ffffff"
   light-band: "#f4f1f9"
   light-text: "#221a33"
   light-text-2: "#5b5270"
   light-accent: "#6b3cc0"
-  dark-ground: "#130e1d"
-  dark-card: "#1a1426"
-  dark-band: "#171122"
-  dark-text: "#f0ecf6"
-  dark-text-2: "#b3a9c4"
-  dark-accent: "#b795f5"
+  dark-ground: "#121211"
+  dark-card: "#1a1a18"
+  dark-band: "#171716"
+  dark-text: "#f2f0ea"
+  dark-text-2: "#b2aea6"
+  dark-accent: "#e8c88e"
 typography:
   display:
     fontFamily: "'Young Serif', Georgia, serif"
@@ -64,13 +64,13 @@ Scope: the marketing site in `website/` (home, guide, privacy, changelog). The e
 
 ## Overview
 
-Calm and easy on the eyes. The app icon stands above the words, centred, and the smoke behind the pointer is the site's one authored piece of motion. Surfaces are near-neutral with fine lines and soft shadows; colour comes from a faint violet glow, gold for the action, and the product's own pictures. The hero, the close, the header bar and the footer are night in both schemes; everything between follows the visitor's setting.
+Calm and easy on the eyes. The app icon stands above the words, centred, and the smoke behind the pointer is the site's one authored piece of motion. Surfaces are near-neutral with fine lines and soft shadows; colour comes from a faint warm glow, gold for the action, and the product's own pictures. The hero, the close, the header bar and the footer are night in both schemes; everything between follows the visitor's setting.
 
 ## Colors
 
 - **Night**: the hero, the close, the header bar and the footer.
 - **Gold**: the action and the second half of the headline. Nothing larger than a button is filled with it.
-- **Violet**: glows behind the icon and the panel pictures, links, small marks. Never a whole section.
+- **Violet**: links, small marks and the glow behind the panel pictures, in the light scheme only. Night and the dark scheme are neutral: no violet grounds or glows.
 - **Ground, card, band**: everything between; the band sets "Where it stops" apart.
 
 Text on gold is always dark brown. Body text keeps at least 4.5:1.

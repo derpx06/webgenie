@@ -26,7 +26,7 @@ void main(){o=vec4(texture(v,u).xy-.5*vec2(texture(p,u+vec2(px.x,0)).x-texture(p
   show: `uniform sampler2D s;
 void main(){vec3 c=texture(s,u).xyz;float d=c.x,e=c.y/(d+1e-3),w=clamp(c.z/(d+1e-3),0.,1.);
 float lit=clamp(.5+2.2*(texture(s,u+px*vec2(2,-2)).x-texture(s,u+px*vec2(-2,2)).x),0.,1.);
-vec3 k=mix(vec3(.72,.93,1.),vec3(.8,.62,1.),smoothstep(0.,.55,e));k=mix(k,vec3(1.,.56,.82),smoothstep(.5,1.5,e));k=mix(k,vec3(1.,.74,.45),smoothstep(1.5,3.2,e));k=mix(k,vec3(1.,.8,.36),w);
+vec3 k=mix(vec3(.88,.91,.95),vec3(.93,.9,.86),smoothstep(0.,.55,e));k=mix(k,vec3(1.,.84,.68),smoothstep(.5,1.5,e));k=mix(k,vec3(1.,.74,.45),smoothstep(1.5,3.2,e));k=mix(k,vec3(1.,.8,.36),w);
 k*=.72+.46*lit;float a=(1.-exp(-1.2*d))*.4;
 o=vec4(min(k,1.)*a,a);}`,
 };
