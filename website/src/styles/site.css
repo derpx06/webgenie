@@ -1,4 +1,4 @@
-/* WebGenie site. Quiet near-white and near-black with a breath of the lamp's violet; violet and gold are kept for accents.
+/* WebGenie site. Quiet near-white and near-black with a breath of the icon's violet; violet and gold are kept for accents.
    Young Serif speaks, Geist explains. Both are self-hosted; the site makes no external requests. */
 @font-face { font-family: 'Geist'; src: url('/assets/geist-latin-wght-normal.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
 @font-face { font-family: 'Young Serif'; src: url('/assets/young-serif-latin.woff2') format('woff2'); font-weight: 400; font-display: swap; }
@@ -93,14 +93,14 @@ section h2 { font: 400 clamp(33px, 4vw, 54px)/1.1 var(--serif); letter-spacing: 
 .icon-link { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 99px; color: var(--on-night-2); transition: color 0.2s; }
 .icon-link:hover { color: #fff; }
 
-/* Hero: the lamp, the words, and the thing itself at work. */
+/* Hero: the icon, the words, and the thing itself at work. */
 .hero, .close { position: relative; isolation: isolate; overflow: hidden; background: var(--night); color: var(--on-night); }
 .hero::before { content: ''; position: absolute; inset: 0; z-index: -2; background: radial-gradient(46% 420px at 50% 210px, rgba(118, 66, 214, 0.36), transparent 76%), radial-gradient(60% 520px at 50% 860px, rgba(98, 54, 184, 0.26), transparent 76%); }
 .smoke { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; pointer-events: none; }
-.hero-copy { position: relative; z-index: 2; padding-top: 92px; display: flex; flex-direction: column; align-items: center; text-align: center; }
-.lamp { height: auto; pointer-events: none; filter: drop-shadow(0 18px 22px rgba(4, 0, 12, 0.5)); }
-.hero .lamp { width: clamp(190px, 17vw, 236px); }
-.hero h1 { margin-top: 22px; font: 400 clamp(40px, 5.3vw, 74px)/1.06 var(--serif); letter-spacing: -0.024em; }
+.hero-copy { position: relative; z-index: 2; padding-top: 112px; display: flex; flex-direction: column; align-items: center; text-align: center; }
+.mark { height: auto; pointer-events: none; filter: drop-shadow(0 18px 22px rgba(4, 0, 12, 0.5)); }
+.hero .mark { width: clamp(112px, 10vw, 140px); }
+.hero h1 { margin-top: 26px; font: 400 clamp(40px, 5.3vw, 74px)/1.06 var(--serif); letter-spacing: -0.024em; }
 .hero h1 em { display: block; font-style: normal; color: var(--gold); }
 .lede { margin-top: 22px; max-width: 33em; font-size: clamp(17px, 1.4vw, 19px); color: var(--on-night-2); }
 .actions { margin-top: 30px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
@@ -249,7 +249,7 @@ section h2 { font: 400 clamp(33px, 4vw, 54px)/1.1 var(--serif); letter-spacing: 
 .close h2 { margin-top: 28px; font-size: clamp(38px, 5vw, 68px); }
 .close-copy > p:not(.actions) { margin-top: 18px; font-size: 18px; color: var(--on-night-2); }
 .close .actions { justify-content: center; }
-.close .lamp { width: 260px; }
+.close .mark { width: 128px; }
 .src { margin: 28px auto 0; max-width: 36em; }
 .src summary { cursor: pointer; width: max-content; margin: 0 auto; list-style: none; font-size: 15px; color: var(--on-night-2); text-decoration: underline; text-underline-offset: 0.25em; text-decoration-color: rgba(226, 212, 255, 0.3); }
 .src summary:hover { color: #fff; }
@@ -288,7 +288,7 @@ section h2 { font: 400 clamp(33px, 4vw, 54px)/1.1 var(--serif); letter-spacing: 
   body { font-size: 16.5px; }
   .wrap, .site-head .bar { padding-inline: 20px; }
   .hero-copy { padding-top: 84px; }
-  .hero .lamp { width: 176px; }
+  .hero .mark { width: 104px; }
   .actions { width: 100%; }
   .actions .btn { width: 100%; }
   .icon-link { display: none; }

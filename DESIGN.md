@@ -1,6 +1,6 @@
 ---
 name: WebGenie (website)
-description: Quiet near-white and near-black with a breath of the lamp's violet; violet and gold are kept for accents. A serif that speaks and a sans that explains.
+description: Quiet near-white and near-black with a breath of the icon's violet; violet and gold are kept for accents. A serif that speaks and a sans that explains.
 colors:
   night: "#100b19"
   gold: "#f2c069"
@@ -64,13 +64,13 @@ Scope: the marketing site in `website/` (home, guide, privacy, changelog). The e
 
 ## Overview
 
-Calm and easy on the eyes. The lamp stands above the words, centred, and its smoke is the site's one authored piece of motion. Surfaces are near-neutral with fine lines and soft shadows; colour comes from a faint violet glow, gold for the action, and the product's own pictures. The hero, the close, the header bar and the footer are night in both schemes; everything between follows the visitor's setting.
+Calm and easy on the eyes. The app icon stands above the words, centred, and the smoke behind the pointer is the site's one authored piece of motion. Surfaces are near-neutral with fine lines and soft shadows; colour comes from a faint violet glow, gold for the action, and the product's own pictures. The hero, the close, the header bar and the footer are night in both schemes; everything between follows the visitor's setting.
 
 ## Colors
 
 - **Night**: the hero, the close, the header bar and the footer.
 - **Gold**: the action and the second half of the headline. Nothing larger than a button is filled with it.
-- **Violet**: glows behind the lamp and the panel pictures, links, small marks. Never a whole section.
+- **Violet**: glows behind the icon and the panel pictures, links, small marks. Never a whole section.
 - **Ground, card, band**: everything between; the band sets "Where it stops" apart.
 
 Text on gold is always dark brown. Body text keeps at least 4.5:1.
@@ -81,7 +81,7 @@ Young Serif at its one weight for headlines, step names and the request box. Gei
 
 ## Components
 
-- **Smoke** (`src/scripts/smoke.js`): a small WebGL 2 fluid simulation. It pours from the lamp's spout; a slight trail follows the pointer, and a click makes a small puff. It is faint and slow, and it never goes over the browser window. Runs only while on screen, softens and then stops on a weak machine, and is one still picture with reduced motion.
+- **Smoke** (`src/scripts/smoke.js`): a small WebGL 2 fluid simulation. A slight trail follows the pointer, and a click makes a small puff. It is faint and slow, and it never goes over the browser window. Runs only while on screen, softens and then stops on a weak machine, and is off with reduced motion.
 - **Browser window**: four recordings of the real extension doing real tasks with a real model on live public websites, made by `website/record-demos.mjs`, behind the window's own tabs. The address bar and a phone's view follow `public/assets/demos.json`. The window shows how much the waiting is sped up and the caption gives the real times; both must stay. They advance on their own until paused, and start paused with reduced motion. A phone shows a slice that moves to where WebGenie is acting.
 - **Film**: the 65-second launch film, "Just tell your browser what to do" (`public/assets/launch.mp4`) opens over the page from the hero, with its sound. Without the script the link opens the file.
 - **Request box**: real example requests typed out; a click on one stops the rotation.

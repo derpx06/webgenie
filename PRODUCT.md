@@ -24,7 +24,7 @@ Installed from the Chrome Web Store (https://chromewebstore.google.com/detail/mh
 - Light and dark follow the visitor's system setting (confirmed).
 
 ## Brand Commitments
-Name WebGenie; app icon: layered browser windows and a gradient pointer (icon-128.png; simpler drawing at 16 and 32 px); the lamp picture (webgenie-logo.png) stays as the illustration in the panel and on the site. Plain, honest voice: says what it does and where it stops. Visual reference the user pinned for the site: trymirage.app.
+Name WebGenie; app icon: layered browser windows and a gradient pointer (icon-128.png; simpler drawing at 16 and 32 px); the lamp picture (webgenie-logo.png) stays as the illustration on the panel's first screen; the site shows the app icon. Plain, honest voice: says what it does and where it stops. Visual reference the user pinned for the site: trymirage.app.
 
 ## Evidence on Hand
 - Real recorded run: website/footage/hero.webm / hero.mp4 / hero-poster.jpg (extension + live model on books.toscrape.com). Must stay (confirmed).

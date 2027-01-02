@@ -34,11 +34,18 @@ update needs a higher number than the last one.
 - When a choice makes a shop drop a filter set earlier, the agent is told and can set it again.
 - On very long pages, something found with the page search can be clicked straight away.
 
+### Fixed: AI services, 2 January
+- GPT-6 models on Azure are called at the address Microsoft gives for them, and Azure accounts outside .com keep their own.
+- A wrong Amazon Bedrock key is reported as a key problem at once.
+- When Ollama refuses the extension, the message says what to set. A slow model on your own computer gets four minutes to
+  answer instead of 90 seconds.
+
 ### Fixed: 1 January
 - On a list that says it holds nothing ("0 products"), another link can be opened at once; WebGenie was told to use the
   filter first.
 
 ### Changed: a new look, 1 January
+- A new icon: browser windows and a pointer.
 - Lamplight, warm gold, is the default theme of the panel, the settings and the agent on the page. The Genie theme now wears
   the website's colours: violet on pale lilac in the light, saffron on deep violet in the dark.
 - Headings are set in the website's serif. The starting points on the first screen are one clean list.

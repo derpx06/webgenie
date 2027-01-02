@@ -9,15 +9,7 @@ const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 // ── Smoke
 for (const canvas of $$('canvas.smoke')) {
   const section = canvas.parentElement;
-  const lamp = $('.lamp', section);
-  const inside = el => {
-    const [a, b] = [canvas.getBoundingClientRect(), el.getBoundingClientRect()];
-    return { left: b.left - a.left, right: b.right - a.left, top: b.top - a.top, bottom: b.bottom - a.top, width: b.width, height: b.height };
-  };
-  const smoke = createSmoke(canvas, {
-    still,
-    source: () => { const l = inside(lamp); return [l.left + l.width * 0.945, l.top + l.height * 0.275]; },
-  });
+  const smoke = createSmoke(canvas, still);
   const at = e => { const box = canvas.getBoundingClientRect(); return [e.clientX - box.left, e.clientY - box.top]; };
   section.addEventListener('pointermove', e => smoke.move(...at(e), e.movementX, e.movementY), { passive: true });
   section.addEventListener('pointerdown', e => smoke.puff(...at(e)), { passive: true });

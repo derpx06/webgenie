@@ -4,6 +4,7 @@
   "installCommand": "pnpm --dir website install --ignore-workspace --frozen-lockfile",
   "buildCommand": "pnpm --dir website --ignore-workspace build",
   "outputDirectory": "website/out",
+  "rewrites": [{ "source": "/:page(guide|privacy|changelog)", "destination": "/:page.html" }],
   "headers": [
     {
       "source": "/(.*)",

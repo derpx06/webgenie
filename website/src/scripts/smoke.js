@@ -1,5 +1,4 @@
-// The lamp's smoke: a small fluid simulation (WebGL 2). It rises from the spout, trails faintly behind the pointer,
-// and a click makes a small puff.
+// Smoke: a small fluid simulation (WebGL 2). It trails faintly behind the pointer, and a click makes a small puff.
 // Lengths are in canvas heights, y up. The smoke texture holds density, density × age and density × gold.
 const VERT = `#version 300 es
 in vec2 a;out vec2 u;void main(){u=a*.5+.5;gl_Position=vec4(a,0,1);}`;
@@ -32,7 +31,7 @@ k*=.72+.46*lit;float a=(1.-exp(-1.2*d))*.4;
 o=vec4(min(k,1.)*a,a);}`,
 };
 
-export function createSmoke(canvas, { source, still }) {
+export function createSmoke(canvas, still) {
   const gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, powerPreference: 'low-power' });
   const idle = { move() {}, puff() {} };
   if (!gl || !gl.getExtension('EXT_color_buffer_float')) return idle;
@@ -123,15 +122,6 @@ export function createSmoke(canvas, { source, still }) {
 
   let clock = 0;
   const later = [];
-  const pour = dt => {
-    const [x, y] = source();
-    const k = W < 700 ? 0.6 : 1;
-    // Three threads that wind around each other, so the smoke has strands from the start.
-    for (let i = 0; i < 3; i++) {
-      const phase = clock * (2.1 + i * 0.7) + i * 2.1;
-      add(x + Math.sin(phase) * 4 * k, y - 3, 8.5 * k, [(Math.sin(phase * 0.8) * 260 - 100) * dt * 8 * k, -620 * k * dt * 2.4], 4.5 * dt * (0.75 + 0.25 * Math.sin(phase * 1.7)));
-    }
-  };
   /** A thin thread along the pointer's path: close enough together to be one line, and fainter the less it moves. */
   const trail = (x, y, dx, dy) => {
     const far = Math.min(160, Math.hypot(dx, dy));
@@ -148,7 +138,6 @@ export function createSmoke(canvas, { source, still }) {
 
   const step = dt => {
     clock += dt;
-    pour(dt);
     while (later.length) later.shift()();
     const grid = [1 / speed.now.w, 1 / speed.now.h];
     draw('curl', curl, { v: speed.now, px: grid });
@@ -179,9 +168,7 @@ export function createSmoke(canvas, { source, still }) {
     }
   };
   const wake = () => { if (visible && !frame && !still.matches) { last = performance.now(); frame = requestAnimationFrame(loop); } };
-  const settle = () => { size(); for (let i = 0; i < 110; i++) step(1 / 30); show(); };
   const start = () => {
-    if (still.matches) { settle(); new ResizeObserver(() => still.matches && size() && settle()).observe(canvas); }
     new IntersectionObserver(([e]) => { if (visible !== null) { visible = e.isIntersecting; wake(); } }).observe(canvas);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
     still.addEventListener('change', wake);
